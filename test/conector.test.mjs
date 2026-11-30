@@ -343,3 +343,16 @@ test('a pending provider is only reported for the Gateway that sign-up created, 
   assert.equal((await c3.llamar('status')).provider_pending, 'gemini');
   c.p.kill(); c3.p.kill();
 });
+
+test('save_keys with the Gateway the person named: a keys file for another Gateway is refused before any question or write (0.1.2)', async () => {
+  const d = proyecto();
+  const c = cliente(d, { dialogo: 'yes', debil: '' }); await c.init();
+  const n0 = recibido.length;
+  const otro = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: 'https://abcdef1234.gw.nonimo.ai' });
+  assert.equal(otro.error, 'keys_file_is_for_another_gateway'); assert.equal(otro.expected, 'https://abcdef1234.gw.nonimo.ai');
+  assert.equal(recibido.length, n0, 'nothing sent to any Gateway');
+  assert.ok(!fs.existsSync(path.join(d, '.env')) || !/NONIMO_GATEWAY/.test(fs.readFileSync(path.join(d, '.env'), 'utf8')), 'nothing written');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: 'https://evil.example.com' })).error, 'gateway_argument_is_not_a_nonimo_gateway_address');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
+  c.p.kill();
+});
