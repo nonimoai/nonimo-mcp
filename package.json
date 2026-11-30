@@ -1,6 +1,6 @@
 {
   "name": "@nonimo/mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Nonimo Gateway connector for AI assistants (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf). Runs on your machine: your keys never pass through Nonimo.",
   "keywords": ["mcp", "model-context-protocol", "nonimo", "gateway", "privacy", "gdpr", "pii", "openai", "anthropic", "claude", "gemini"],
   "homepage": "https://nonimo.ai",
