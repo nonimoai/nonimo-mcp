@@ -106,7 +106,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'save_keys', title: 'Nonimo Gateway: save the keys into this project', annotations: SENSIBLE,
     description: 'Read the keys file the person downloaded from "Your Gateway" (Download .txt), and after the person confirms, write the Gateway address and ACCESS key to this project\'s .env (git-ignored) and keep the PANEL key in the user\'s private config, outside the project. Keys are never shown.',
-    inputSchema: { type: 'object', properties: { keys_file: { type: 'string', description: 'Path to the downloaded .txt (Downloads, Desktop or this project).' }, replace_gateway: { type: 'string', enum: ['yes'], description: 'Only if this project already points at a DIFFERENT Gateway and the person wants to switch.' }, ...CODIGO_ARG }, required: ['keys_file'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { keys_file: { type: 'string', description: 'Path to the downloaded .txt (Downloads, Desktop or this project).' }, gateway: { type: 'string', description: 'The Gateway address the person gave you (https://<id>.gw.nonimo.ai, from their Nonimo email). If the keys file belongs to another Gateway, nothing is asked or written.' }, replace_gateway: { type: 'string', enum: ['yes'], description: 'Only if this project already points at a DIFFERENT Gateway and the person wants to switch.' }, ...CODIGO_ARG }, required: ['keys_file'], additionalProperties: false } },
   { name: 'set_provider_key', title: 'Nonimo Gateway: move the AI provider key into the Gateway', annotations: SENSIBLE,
     description: 'Send the project\'s OpenAI, Anthropic, Gemini, Azure OpenAI or Mistral API key straight to the person\'s own Gateway (never to Nonimo), then check the provider accepts it. The key is read by variable NAME from the environment or this project\'s .env; never pass the key itself. Asks the person first.',
     inputSchema: { type: 'object', properties: { provider: PROV_ARG, variable: { type: 'string', description: 'Name of the variable holding the key, e.g. OPENAI_API_KEY, GEMINI_API_KEY.' }, env_file: { type: 'string', description: 'A .env file inside this project. Default: .env' }, ...CODIGO_ARG }, required: ['provider', 'variable'], additionalProperties: false } },
@@ -236,6 +236,13 @@ const H = {
     ctx.secretos.apuntar(k.acceso); ctx.secretos.apuntar(k.panel);
     const gw = gatewayDe(k.url, ctx.env);
     if (!gw) return mal(ctx, 'not_a_nonimo_gateway_address');
+    // The person named their Gateway (the address in their Nonimo email): a keys file for any other one is refused here,
+    // before the question, so a planted or mixed-up file never reaches the person as a yes/no.
+    if (args.gateway !== undefined) {
+      const esperado = gatewayDe(args.gateway, ctx.env);
+      if (!esperado) return mal(ctx, 'gateway_argument_is_not_a_nonimo_gateway_address');
+      if (esperado.base !== gw.base) return mal(ctx, 'keys_file_is_for_another_gateway', { expected: esperado.base, in_file: gw.base, hint: 'Nothing was written. Tell the person; they download the keys file again from "Your Gateway" for the right Gateway.' });
+    }
     if (envEnGit(ctx.cwd)) return mal(ctx, 'env_is_committed_to_git', { hint: 'This project\'s .env is tracked by git; a key there would be pushed. Untrack it first (git rm --cached .env) and commit that.' });
     if (noEsFicheroNormal(path.join(ctx.cwd, '.env'))) return mal(ctx, 'env_is_not_a_plain_file');
     const { url_en_env } = proyecto(ctx);
@@ -422,18 +429,31 @@ function pista(http, tipo) {
   return null;
 }
 
-/** The downloaded keys file: `key=value` or `Label: value`. Exact labels only (Spanish or English, as "Your Gateway" writes them). */
+/**
+ * The downloaded keys file ("Download .txt" / "Copy both" in "Your Gateway"): `Label: value` lines, in the order access key,
+ * panel key, address, dashboard address. The page writes the labels in the person's language (22 markets, each worded by a
+ * native writer), so labels are not matched exactly: the address is the first http(s) value (gatewayDe decides if it is a Gateway), and a 64-hex key is the panel key
+ * when its label names the panel/dashboard in any of the six languages, the access key otherwise; with no telling word, by order
+ * (the page always writes the access key first). The older exact labels (`Access key: …`, `NONIMO_GATEWAY_URL=…`) still work.
+ */
+const PALABRAS_DEL_PANEL = ['panel', 'dashboard', 'tableau', 'pannello', 'painel'];
 export function leerClaves(texto) {
   const k = {};
+  const sueltas = [];
   for (const bruta of String(texto).split(/\r?\n/)) {
     const l = bruta.trim().slice(0, 300);
-    const m = /^([A-Za-z_ áéíóú().-]{2,40}?)\s*[:=]\s*(\S+)$/.exec(l);
+    const m = /^([^:=]{2,80}?)\s*[:=]\s*(\S+)$/u.exec(l);
     if (!m) continue;
-    const nm = m[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
-    if (['direccion', 'gatewayurl', 'gatewayaddress', 'direcciondelgateway', 'baseurl'].includes(nm)) k.url = m[2];
-    else if (['claveacceso', 'clavedeacceso', 'accesskey', 'gatewayaccesskey'].includes(nm)) k.acceso = m[2];
-    else if (['clavepanel', 'clavedelpanel', 'panelkey', 'gatewaypanelkey'].includes(nm)) k.panel = m[2];
+    const nm = m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
+    const v = m[2];
+    if (['direccion', 'gatewayurl', 'gatewayaddress', 'direcciondelgateway', 'baseurl', 'nonimogatewayurl'].includes(nm)) { k.url = v; continue; }
+    if (['claveacceso', 'clavedeacceso', 'accesskey', 'gatewayaccesskey', 'nonimogatewaykey'].includes(nm)) { k.acceso = v; continue; }
+    if (['clavepanel', 'clavedelpanel', 'panelkey', 'gatewaypanelkey'].includes(nm)) { k.panel = v; continue; }
+    if (/^https?:\/\/\S+$/.test(v)) { k.url ??= v.replace(/\/+$/, ''); continue; }
+    if (!/^[0-9a-f]{64}$/i.test(v)) continue;
+    if (PALABRAS_DEL_PANEL.some((p) => nm.includes(p))) k.panel ??= v; else sueltas.push(v);
   }
+  for (const v of sueltas) { if (!k.acceso && v !== k.panel) k.acceso = v; else if (!k.panel && v !== k.acceso) k.panel = v; }
   return k;
 }
 

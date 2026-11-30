@@ -6,7 +6,7 @@ import { Secretos } from './secretos.mjs';
 
 const VERSIONES = ['2025-06-18', '2025-03-26', '2024-11-05'];
 export const NOMBRE = 'nonimo';
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 export const INSTRUCCIONES = [
   'Nonimo Gateway connector. The Gateway covers personal data before a request reaches the AI provider (OpenAI, Anthropic; Gemini, Azure OpenAI and Mistral when the Gateway is set to them) and puts it back in the answer.',
