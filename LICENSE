@@ -1,0 +1,25 @@
+Copyright (c) 2026 Llevant Group Pty Ltd, trading as Nonimo.
+All rights reserved.
+
+@nonimo/mcp - Nonimo Gateway connector for AI assistants
+
+The source code of this package is published so that anyone can read and audit
+what it does with their keys and their project. It is not open source.
+
+You may:
+  1. read and inspect the source code;
+  2. install and run unmodified copies of the package, as published on npm by
+     Nonimo, to connect your own projects to your own Nonimo Gateway.
+
+You may not, without the prior written permission of the copyright holder:
+copy, modify, merge, publish, distribute, sublicense or sell the software or a
+derivative work of it, in whole or in part, or use it to build a product or
+service that competes with Nonimo.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+Nothing in this notice excludes rights that cannot be excluded under
+applicable law.
+
+Contact: hello@nonimo.ai
