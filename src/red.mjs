@@ -1,0 +1,57 @@
+// HTTP to the customer's Gateway and to Nonimo's API. Redirects are NOT followed (a key must never be carried to
+// another host), bodies are size-capped, and only JSON we expect is parsed.
+
+const TOPE = 2 * 1024 * 1024;
+
+async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, segundos = 20, binario = false } = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), segundos * 1000);
+  try {
+    const r = await fetch(url, {
+      method: metodo,
+      headers: { 'user-agent': 'nonimo-mcp/0.1.1', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
+      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      redirect: 'manual',
+      signal: ctl.signal,
+    });
+    // Read the stream and stop at the cap: a hostile server cannot make us buffer gigabytes.
+    const tope = binario ? 20 * TOPE : TOPE;
+    const trozos = [];
+    let total = 0;
+    if (r.body) {
+      for await (const t of r.body) {
+        total += t.length;
+        if (total > tope) { ctl.abort(); return { codigo: r.status, cabeceras: r.headers, json: null, demasiado: true }; }
+        trozos.push(Buffer.from(t));
+      }
+    }
+    const bytes = Buffer.concat(trozos);
+    if (binario) return { codigo: r.status, cabeceras: r.headers, bytes };
+    let json = null;
+    try { json = JSON.parse(bytes.toString('utf8')); } catch { /* not JSON */ }
+    return { codigo: r.status, cabeceras: r.headers, json };
+  } catch (e) {
+    return { codigo: 0, error: e?.name === 'AbortError' ? 'timeout' : 'unreachable', json: null };
+  } finally { clearTimeout(t); }
+}
+
+export const panel = (gw, clave) => ({
+  get: (ruta, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, cabeceras: { authorization: `Bearer ${clave}` } }),
+  post: (ruta, cuerpo, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, metodo: 'POST', cuerpo, cabeceras: { authorization: `Bearer ${clave}` } }),
+});
+
+export const salud = (gw) => pedir(`${gw.base}/health`, { segundos: 10 });
+
+/** One request through the Gateway exactly as the customer's app would make it. */
+export function porElGateway(gw, claveDeAcceso, proveedor, cuerpo) {
+  const anthropic = proveedor === 'anthropic';
+  return pedir(anthropic ? `${gw.anthropic}/v1/messages` : `${gw.openai}/chat/completions`, {
+    metodo: 'POST', cuerpo, segundos: 60,
+    cabeceras: anthropic ? { 'x-api-key': claveDeAcceso, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${claveDeAcceso}` },
+  });
+}
+
+/** GET /v1/models with the access key: tells a wrong ACCESS key (Gateway's own 401) apart without spending anything. */
+export const modelosDelGateway = (gw, claveDeAcceso) => pedir(`${gw.openai}/models`, { cabeceras: { authorization: `Bearer ${claveDeAcceso}` }, segundos: 15 });
+
+export const api = (base) => ({ post: (ruta, cuerpo) => pedir(`${base}${ruta}`, { metodo: 'POST', cuerpo, cabeceras: { origin: 'https://nonimo.ai' } }) });

@@ -1,0 +1,168 @@
+// Where things live, and the guards on every path and URL the assistant can influence.
+//
+//   · Access key  → the project's `.env` (NONIMO_GATEWAY_URL, NONIMO_GATEWAY_KEY): the app needs it.
+//   · Panel key   → ~/.config/nonimo/gateways/<id>.json (0600), NEVER in the project: it is the admin key.
+//   · Provider key (OpenAI, Anthropic, Gemini, Azure OpenAI, Mistral) → read once by variable NAME from the project's
+//     .env or the environment, sent ONLY to the customer's own Gateway, never stored by this program.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+/** The customer's Gateway: https://<id>.gw.nonimo.ai. Anything else needs NONIMO_ALLOW_HOST (self-hosted / tests). */
+export function gatewayDe(url, env = process.env) {
+  let u;
+  try { u = new URL(String(url ?? '').trim()); } catch { return null; }
+  if (u.username || u.password || u.search || u.hash) return null;
+  const alojado = u.protocol === 'https:' && /^[a-z0-9]{6,32}\.gw\.nonimo\.ai$/.test(u.hostname) && !u.port;
+  const permitido = env.NONIMO_ALLOW_HOST && u.host === env.NONIMO_ALLOW_HOST && (u.protocol === 'https:' || ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname));
+  if (!alojado && !permitido) return null;
+  const base = `${u.protocol}//${u.host}`;
+  return { base, id: alojado ? u.hostname.split('.')[0] : u.host.replace(/[^a-z0-9]/gi, '-'), openai: `${base}/v1`, anthropic: base, panel: `${base}/` };
+}
+
+/** Nonimo's own API (sign-up). Production, or the test twin. Nothing else. */
+export function apiDe(env = process.env) {
+  const a = env.NONIMO_API || 'https://api.nonimo.ai';
+  if (env.NONIMO_ALLOW_HOST && a === `http://${env.NONIMO_ALLOW_HOST}` && /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(env.NONIMO_ALLOW_HOST)) return a; // tests
+  return ['https://api.nonimo.ai', 'https://pruebas-api.nonimo.ai'].includes(a) ? a : null;
+}
+
+/** A path the assistant names must stay inside the project. Resolves symlinks of existing parents. */
+export function dentro(raiz, relativa) {
+  const r = fs.realpathSync(raiz);
+  const p = path.resolve(r, String(relativa ?? '.'));
+  let real = p;
+  try { real = fs.realpathSync(p); } catch { try { real = path.join(fs.realpathSync(path.dirname(p)), path.basename(p)); } catch { return null; } }
+  return real === r || real.startsWith(r + path.sep) ? real : null;
+}
+
+/** A project folder we are willing to write into: not `/`, not the home folder itself. */
+export function esProyecto(raiz) {
+  try {
+    const r = fs.realpathSync(raiz);
+    return r !== path.parse(r).root && r !== fs.realpathSync(os.homedir());
+  } catch { return false; }
+}
+
+/** Is it a symlink (or something other than a plain file)? Then we neither read secrets from it nor write into it. */
+export function noEsFicheroNormal(f) {
+  try { const s = fs.lstatSync(f); return !s.isFile(); } catch { return false; } // missing = fine (will be created)
+}
+
+/** Write a file by temp + rename in the same folder: never follows a planted symlink, never leaves half a file. */
+export function escribirSeguro(f, contenido, modo = 0o600) {
+  const tmp = path.join(path.dirname(f), `.${path.basename(f)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const fd = fs.openSync(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW ?? 0), modo);
+  try { fs.writeSync(fd, contenido); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, f);
+  fs.chmodSync(f, modo);
+}
+
+// ── .env ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const RE_LINEA = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)?\s*$/;
+
+export function leerEnv(fichero) {
+  const fuera = {};
+  if (noEsFicheroNormal(fichero)) return fuera;
+  let texto = '';
+  try { texto = fs.readFileSync(fichero, 'utf8'); } catch { return fuera; }
+  for (const l of texto.split(/\r?\n/)) {
+    const m = RE_LINEA.exec(l.slice(0, 4096));
+    if (!m) continue;
+    let v = (m[2] ?? '').trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    else v = v.replace(/\s+#.*$/, '');
+    fuera[m[1]] = v;
+  }
+  return fuera;
+}
+
+/** Set (or replace) some variables in a .env, keeping everything else as it was. Always ends 0600. Refuses symlinks. */
+export function escribirEnv(fichero, valores) {
+  if (noEsFicheroNormal(fichero)) throw Object.assign(new Error('env_is_not_a_plain_file'), { code: 'env_is_not_a_plain_file' });
+  let lineas = [];
+  try { lineas = fs.readFileSync(fichero, 'utf8').split(/\r?\n/); } catch { /* new file */ }
+  const quedan = new Map(Object.entries(valores));
+  lineas = lineas.map((l) => {
+    const m = RE_LINEA.exec(l);
+    if (m && quedan.has(m[1])) { const v = quedan.get(m[1]); quedan.delete(m[1]); return `${m[1]}=${v}`; }
+    return l;
+  });
+  while (lineas.length && lineas[lineas.length - 1] === '') lineas.pop();
+  if (quedan.size) lineas.push('', '# Nonimo Gateway (written by the Nonimo connector)', ...[...quedan].map(([k, v]) => `${k}=${v}`));
+  escribirSeguro(fichero, lineas.join('\n') + '\n', 0o600);
+}
+
+const git = (raiz, args) => execFileSync('git', args, { cwd: raiz, stdio: 'ignore', timeout: 5000 });
+export function enGit(raiz) { try { git(raiz, ['rev-parse', '--is-inside-work-tree']); return true; } catch { return false; } }
+
+/** Make sure `.env` is git-ignored. In a git repo git itself answers (handles `!.env`, sub-folders, global excludes). */
+export function asegurarGitignore(raiz) {
+  if (enGit(raiz)) { try { git(raiz, ['check-ignore', '-q', '.env']); return 'already_ignored'; } catch { /* not ignored */ } }
+  const gi = path.join(raiz, '.gitignore');
+  if (noEsFicheroNormal(gi)) return 'gitignore_is_not_a_plain_file';
+  let t = '';
+  try { t = fs.readFileSync(gi, 'utf8'); } catch { /* none */ }
+  if (!enGit(raiz) && t.split(/\r?\n/).map((l) => l.trim()).some((l) => ['.env', '.env*', '*.env', '/.env'].includes(l))) return 'already_ignored';
+  escribirSeguro(gi, (t && !t.endsWith('\n') ? t + '\n' : t) + '.env\n', 0o644);
+  return 'added';
+}
+
+/** Add one more path to .gitignore (the keys .txt when it was saved inside the project). Same symlink rules. */
+export function ignorarTambien(raiz, rel) {
+  const gi = path.join(raiz, '.gitignore');
+  if (noEsFicheroNormal(gi) || rel.startsWith('..') || /[\n\r\\*?[\]]/.test(rel) || rel.length > 200) return 'skipped_delete_the_file';
+  // Anchored to the project root, with gitignore's own escapes for a leading # or ! and for trailing spaces.
+  rel = '/' + rel.replace(/^([#!])/, '\\$1').replace(/ +$/, (m) => m.replace(/ /g, '\\ '));
+  let t = '';
+  try { t = fs.readFileSync(gi, 'utf8'); } catch { /* none */ }
+  if (t.split(/\r?\n/).map((l) => l.trim()).includes(rel)) return 'already_ignored';
+  escribirSeguro(gi, (t && !t.endsWith('\n') ? t + '\n' : t) + rel + '\n', 0o644);
+  return 'added';
+}
+
+export function txtEnGit(raiz, rel) {
+  try { git(raiz, ['ls-files', '--error-unmatch', '--', rel]); return true; } catch { return false; }
+}
+
+/** Is `.env` already tracked by git (committed)? Then the key would leak on the next push: we refuse to write it. */
+export function envEnGit(raiz) {
+  try { git(raiz, ['ls-files', '--error-unmatch', '.env']); return true; } catch { return false; }
+}
+
+// ── the panel key, outside the project ───────────────────────────────────────────────────────────────────────────
+
+export function carpetaDeConfig(env = process.env) {
+  return env.NONIMO_CONFIG_DIR || path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'nonimo');
+}
+
+export function guardarPanel(env, gw, clavePanel) {
+  const dir = path.join(carpetaDeConfig(env), 'gateways');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const f = path.join(dir, `${gw.id}.json`);
+  escribirSeguro(f, JSON.stringify({ url: gw.base, panel_key: clavePanel, saved: new Date().toISOString() }) + '\n', 0o600);
+  return f;
+}
+
+export function leerPanel(env, gw) {
+  // From the environment ONLY when the Gateway address also comes from the environment (both set by the human).
+  if (env.NONIMO_PANEL_KEY && env.NONIMO_GATEWAY_URL && gatewayDe(env.NONIMO_GATEWAY_URL, env)?.base === gw.base) return env.NONIMO_PANEL_KEY;
+  const f = path.join(carpetaDeConfig(env), 'gateways', `${gw.id}.json`);
+  if (noEsFicheroNormal(f)) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return j.url === gw.base && typeof j.panel_key === 'string' ? j.panel_key : null;
+  } catch { return null; }
+}
+
+/** The Gateway this project uses: environment first, then the project's .env. */
+export function gatewayDelProyecto(raiz, env = process.env) {
+  const e = leerEnv(path.join(raiz, '.env'));
+  const url = env.NONIMO_GATEWAY_URL || e.NONIMO_GATEWAY_URL;
+  const clave = env.NONIMO_GATEWAY_KEY || e.NONIMO_GATEWAY_KEY || null;
+  const gw = url ? gatewayDe(url, env) : null;
+  return { gw, clave, url_puesta: Boolean(url), url_en_env: e.NONIMO_GATEWAY_URL ?? null };
+}
