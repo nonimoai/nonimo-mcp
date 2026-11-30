@@ -1,0 +1,42 @@
+# Lives at .github/workflows/npm-publicar.yml of the PUBLIC repo nonimoai/nonimo-mcp (provenance needs a public repo).
+# Source of truth: mcp/publicar/npm-publicar.yml in nonimoai/nonimo; publicar/preparar-repo-publico.sh copies it there.
+# Publishes when a tag vX.Y.Z is pushed (or by hand for an existing tag). No npm token anywhere:
+# npm "trusted publishing" (OIDC) lets ONLY this workflow, in this repo, in the environment `npm`, publish @nonimo/mcp,
+# and npm signs the provenance (the "Provenance" badge on npmjs.com).
+name: Publish @nonimo/mcp to npm
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Existing tag to publish (vX.Y.Z)', required: true }
+permissions:
+  contents: read
+concurrency: { group: npm-publish, cancel-in-progress: false }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm   # the trusted publisher on npmjs.com names this environment
+    permissions:
+      contents: read
+      id-token: write  # OIDC: trusted publishing + provenance
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', registry-url: 'https://registry.npmjs.org' }
+      - name: npm with trusted publishing (11.5.1 or newer)
+        run: npm install -g npm@11.6.2 && npm -v
+      - name: Tag, package.json and the code say the same version
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          test "v$V" = "$TAG" || { echo "tag $TAG != package.json $V"; exit 1; }
+          grep -q "export const VERSION = '$V';" src/servidor.mjs || { echo "src/servidor.mjs VERSION != $V"; exit 1; }
+          grep -q "nonimo-mcp/$V'" src/red.mjs || { echo "src/red.mjs user-agent != $V"; exit 1; }
+      - run: npm test
+      - run: npm pack --dry-run
+      - name: Publish with provenance, no token (OIDC)
+        run: npm publish --provenance --access public
+        env: { NPM_CONFIG_PROVENANCE: 'true' }   # the guard (publicar/guarda-publicar.mjs) checks it
