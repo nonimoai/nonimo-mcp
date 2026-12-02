@@ -10,11 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       tag: { description: 'Existing tag to publish (vX.Y.Z)', required: true }
+      only_registry: { description: 'Only the MCP Registry job (npm and .mcpb already done for this tag)', type: boolean, default: false }
 permissions:
   contents: read
 concurrency: { group: npm-publish, cancel-in-progress: false }
 jobs:
   publish:
+    if: ${{ !inputs.only_registry }}
     runs-on: ubuntu-latest
     environment: npm   # the trusted publisher on npmjs.com names this environment
     permissions:
@@ -83,6 +85,8 @@ jobs:
   # io.github.nonimoai/*), never a token. It points at the npm package just published, which carries `mcpName` to prove ownership.
   registry:
     needs: publish
+    # by hand with only_registry, publish is skipped on purpose; otherwise it must have succeeded
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || (inputs.only_registry && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -90,9 +94,9 @@ jobs:
       id-token: write
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      MCP_PUBLISHER: '1.4.0'   # pinned; its sha256 is checked below
+      MCP_PUBLISHER: '1.8.21'   # pinned; its sha256 is checked below (1.4.0 asked for the old OIDC audience "mcp-registry": 401 on 2-dec-2026)
       # (revisor C, MEDIO) Set by a person who checked it against the release's published checksums file, never from a first download.
-      MCP_PUBLISHER_SHA256: 'c4b402b43a85166c3f840641ca1c9e6de5bfa1cf533c22576d663ccbda0711bb'
+      MCP_PUBLISHER_SHA256: 'ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
