@@ -1,0 +1,57 @@
+{
+  "manifest_version": "0.3",
+  "name": "nonimo",
+  "display_name": "Nonimo Gateway",
+  "version": "0.2.0",
+  "description": "Nonimo Gateway from your AI assistant: connect your app, keys, usage, reports, plan and billing. Runs on your machine; keys never pass through Nonimo.",
+  "author": {
+    "name": "Nonimo",
+    "url": "https://nonimo.eu"
+  },
+  "homepage": "https://nonimo.eu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nonimoai/nonimo-mcp"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "bin/nonimo-mcp.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/bin/nonimo-mcp.mjs"
+      ],
+      "env": {
+        "NONIMO_PROJECT_DIR": "${user_config.project_dir}"
+      }
+    }
+  },
+  "user_config": {
+    "project_dir": {
+      "type": "directory",
+      "title": "Project folder",
+      "description": "The folder of the app you want to connect to your Nonimo Gateway. Keys are asked later, on this computer, never here.",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "privacy",
+    "gdpr",
+    "pii",
+    "gateway",
+    "openai",
+    "anthropic",
+    "gemini"
+  ]
+}

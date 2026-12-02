@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nonimoai/nonimo-mcp",
+  "title": "Nonimo Gateway",
+  "description": "Nonimo Gateway from your AI assistant: connect your app, keys, usage, reports, plan and billing. Run",
+  "repository": {
+    "url": "https://github.com/nonimoai/nonimo-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://nonimo.eu",
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@nonimo/mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "NONIMO_PROJECT_DIR",
+          "description": "Project folder, if your assistant does not start servers in it.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

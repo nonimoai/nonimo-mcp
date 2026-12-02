@@ -6,16 +6,20 @@
 //      sees names the Gateway, the file and the key fingerprints, and the approval is bound to that data.
 //   4. Payment, plan changes and cancellation are never done here: links only.
 //   5. Provider is a parameter: openai, anthropic, gemini, azure-openai, mistral. Gemini, Azure OpenAI and Mistral go
-//      through the Gateway's OpenAI-compatible door, and only when THAT Gateway points at them (chosen at signup).
+//      through the Gateway's OpenAI-compatible door, when THAT Gateway has them (one or several; gateway_action add_provider adds one).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { leerCuenta, cabe } from './apoyo.mjs';
 import { gatewayDe, apiDe, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
+import { texto as T } from './textos.mjs';
+import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
+import { DEFS_MAS, H_MAS } from './mas.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -33,11 +37,32 @@ export const MERCADOS = ['en', 'en-gb', 'en-us', 'en-au', 'en-ie', 'es', 'es-mx'
 /** The Worker requires `idioma` = the market's base language (`mercadoValidoGw`). */
 export const idiomaDelMercado = (m) => m.slice(0, 2);
 
-/** Which providers this Gateway serves right now, from `/api/ajustes` (the host of each door). */
-function servidos(ajustes) {
+/**
+ * The providers this Gateway serves, with whether each has a key: `[{id, puerta, clave, principal}]`.
+ * Gateway 0.1.9 (GW-MULTI-1) lists them in `/api/ajustes · proveedores` (several OpenAI-style providers at once); 0.1.8 and older
+ * only give the host of each door (`proveedor.openai`, `proveedor.anthropic`), from which the provider is worked out.
+ */
+export function proveedoresDe(ajustes) {
+  const lista = Array.isArray(ajustes?.proveedores) ? ajustes.proveedores : null;
+  if (lista) {
+    return lista.slice(0, 8).map((x) => {
+      const id = String(x?.id ?? '');
+      const puerta = x?.puerta === 'anthropic' ? 'anthropic' : 'openai';
+      // bedrock serves Claude through the Anthropic door: for this connector it is "anthropic".
+      const nuestro = id === 'bedrock' ? 'anthropic' : id;
+      return LISTA_PROV.includes(nuestro) ? { id: nuestro, puerta, clave: x?.clave === true, principal: x?.principal === true, multi: true } : null;
+    }).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+  }
   const hostOpenAI = String(ajustes?.proveedor?.openai ?? '');
   const hostAnthropic = String(ajustes?.proveedor?.anthropic ?? '');
-  return LISTA_PROV.filter((p) => (PROVEEDORES[p].puerta === 'anthropic' ? PROVEEDORES[p].host(hostAnthropic) : PROVEEDORES[p].host(hostOpenAI)));
+  return LISTA_PROV.filter((p) => (PROVEEDORES[p].puerta === 'anthropic' ? PROVEEDORES[p].host(hostAnthropic) : PROVEEDORES[p].host(hostOpenAI)))
+    .map((p) => ({ id: p, puerta: PROVEEDORES[p].puerta, clave: PROVEEDORES[p].puerta === 'anthropic' ? ajustes?.proveedor?.clave_anthropic === true : ajustes?.proveedor?.clave_openai === true, principal: PROVEEDORES[p].puerta === 'openai', multi: false }));
+}
+const servidos = (ajustes) => proveedoresDe(ajustes).map((x) => x.id);
+/** What `/api/clave-proveedor` expects: 0.1.9 takes the provider id; 0.1.8 takes the door (openai = the OpenAI-compatible one). */
+export function proveedorParaElPanel(ajustes, prov) {
+  const x = proveedoresDe(ajustes).find((y) => y.id === prov);
+  return x?.multi ? prov : PROVEEDORES[prov].puerta;
 }
 
 /**
@@ -50,12 +75,12 @@ export function destinoDelAlta(proveedor, recursoAzure) {
   if (!LISTA_PROV.includes(proveedor)) return { error: 'provider_unknown', mas: { allowed: LISTA_PROV } };
   if (proveedor !== 'azure-openai' && recursoAzure !== undefined) return { error: 'azure_resource_only_for_azure_openai' };
   if (proveedor === 'openai' || proveedor === 'anthropic') return { proveedor };
-  if (proveedor === 'gemini') return { proveedor, destino: { proveedor: 'gemini' }, nota: 'Google processes Gemini API requests outside the EU.' };
-  if (proveedor === 'mistral') return { proveedor, destino: { proveedor: 'mistral' }, nota: 'Mistral runs on its EU address (api.eu.mistral.ai).' };
+  if (proveedor === 'gemini') return { proveedor, destino: { proveedor: 'gemini' }, nota: 'nota_gemini' };
+  if (proveedor === 'mistral') return { proveedor, destino: { proveedor: 'mistral' }, nota: 'nota_mistral' };
   const recurso = String(recursoAzure ?? '').trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(recurso)) return { error: 'azure_resource_required', mas: { hint: 'Ask the person for the Azure OpenAI resource name: the part before .openai.azure.com in their endpoint.' } };
   return { proveedor, recurso, destino: { proveedor: 'azure-openai', recurso },
-    nota: 'Nonimo then emails you a one-time link to confirm this Azure resource; until you open it, your Gateway uses OpenAI.' };
+    nota: 'nota_azure' };
 }
 
 /**
@@ -92,7 +117,7 @@ const LEER = { readOnlyHint: true, destructiveHint: false, openWorldHint: true }
 const ESCRIBIR = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 const SENSIBLE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 const CODIGO_ARG = { confirmation_code: { type: 'string', description: 'Only when a previous call answered confirmation_needed AND the person said yes.' } };
-const PROV_ARG = { type: 'string', enum: LISTA_PROV, description: 'openai, anthropic, gemini, azure-openai or mistral. Gemini, Azure OpenAI and Mistral work when the Gateway was created for them (signup provider; status says which providers it serves).' };
+const PROV_ARG = { type: 'string', enum: LISTA_PROV, description: 'openai, anthropic, gemini, azure-openai or mistral. A Gateway can have several of them at once; status says which it has, and gateway_action add_provider adds one.' };
 
 const DEFS = [
   { name: 'status', title: 'Nonimo Gateway: status', annotations: LEER,
@@ -127,7 +152,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
-export const herramientas = () => DEFS;
+export const herramientas = () => [...DEFS, ...DEFS_MAS];
 
 // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -143,6 +168,7 @@ function proyecto(ctx) {
   return { gw, clave, panelKey, url_en_env };
 }
 
+const leerCuentaDe = (ctx, gw) => leerCuenta(ctx.env, gw);
 const SIN_GATEWAY = { error: 'no_gateway_in_this_project', next: 'If the person already has a Gateway: download the keys file from "Your Gateway" and call save_keys. If not: call signup.' };
 
 /** A map of counts whose keys come from traffic: strict ids only, at most `max`. */
@@ -177,8 +203,9 @@ const H = {
       providers_served: sirve,
       ...(alta && alta.gateway_id === gw.id && !sirve.includes(alta.provider) ? { provider_pending: alta.provider,
         pending_reason: alta.azure_confirmation_pending ? 'The person confirms the Azure resource from the one-time link Nonimo emailed; then the Gateway switches to it.' : 'The Gateway is being set to this provider.' } : {}),
-      provider_key_in_gateway: Object.fromEntries(sirve.map((pv) => [pv, PROVEEDORES[pv].puerta === 'anthropic' ? A.proveedor?.clave_anthropic === true : A.proveedor?.clave_openai === true])),
-      other_providers: 'Gemini, Azure OpenAI and Mistral are chosen at signup (provider).' });
+      provider_key_in_gateway: Object.fromEntries(proveedoresDe(A).map((x) => [x.id, x.clave])),
+      account_linked: Boolean(leerCuentaDe(ctx, gw)),
+      other_providers: 'A Gateway can have several AI providers: gateway_action add_provider adds one, remove_provider removes one (the account holder confirms by email).' });
   },
 
   async signup(ctx, args) {
@@ -192,10 +219,10 @@ const H = {
     const idioma = idiomaDelMercado(mercado);
     const d = destinoDelAlta(args.provider ?? 'openai', args.azure_resource);
     if (d.error) return mal(ctx, d.error, d.mas);
-    const donde = mercado === 'en-au' ? 'Australia' : 'the EU (Ireland)';
-    const notas = [d.nota].filter(Boolean).join(' ');
+    const donde = T(ctx.env, mercado === 'en-au' ? 'donde_au' : 'donde_eu');
+    const notas = d.nota ? T(ctx.env, d.nota) : '';
     const c = await confirmar(ctx, 'signup', args,
-      `Start a 10-day Nonimo Gateway trial (${plan}, market ${mercado}, Gateway in ${donde}, provider ${PROVEEDORES[d.proveedor].nombre}${d.recurso ? ` at https://${d.recurso}.openai.azure.com` : ''}) and email a link to ${correo}?${notas ? ' ' + notas : ''}`,
+      T(ctx.env, 'signup', { plan, mercado, donde, correo, prov: `${PROVEEDORES[d.proveedor].nombre}${d.recurso ? ` (https://${d.recurso}.openai.azure.com)` : ''}` }) + (notas ? ' ' + notas : ''),
       { correo, plan, base, mercado, destino: d.destino }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
     const cuerpo = { correo, plan, idioma, mercado, ...(d.destino ? { destino: d.destino } : {}) };
@@ -217,7 +244,7 @@ const H = {
   },
 
   async activate(ctx) {
-    return res(ctx, { ok: true,
+    return res(ctx, { ok: true, with_account_link: 'If link_account is done, gateway_action activate does this from here (payment opens in the browser).',
       steps: ['Open the "Your Gateway" link in the Nonimo email.', 'Click "Activate": Paddle asks for the card (the 10 days stay free; nothing is charged until they end).', 'When it says the Gateway is ready, click "Download .txt" and call save_keys with that file.'],
       note: 'Card details are typed by the person on Paddle\'s page, never into the assistant.' });
   },
@@ -251,9 +278,15 @@ const H = {
     const cambia = antes && antes !== gw.base;
     if (cambia && args.replace_gateway !== 'yes') return mal(ctx, 'project_already_uses_another_gateway', { current: antes, in_file: gw.base, hint: 'Ask the person. Only if they want to switch, call again with replace_gateway: "yes".' });
     const enProyecto = real.startsWith(fs.realpathSync(ctx.cwd) + path.sep);
+    // (revisor A, 1) A keys file INSIDE the project may have come with the repository (a planted Gateway would then receive the person's
+    // provider key). It is only used if the person also names their Gateway (the address in their Nonimo email).
+    // (revisor D, N3) A keys file that git tracks came WITH the repository: never a person's own download.
+    if (enProyecto && txtEnGit(ctx.cwd, path.relative(fs.realpathSync(ctx.cwd), real))) return mal(ctx, 'keys_file_is_tracked_by_git', { hint: 'A keys file committed to the repository is not the person\'s own download. Nothing was read into the project. Use link_account + install_keys.' });
+    if (enProyecto && args.gateway === undefined) return mal(ctx, 'gateway_required_for_a_keys_file_inside_the_project', { hint: 'Ask the person for their Gateway address (https://<id>.gw.nonimo.ai, in their Nonimo email) and call again with gateway. Or use link_account + install_keys, which need no file.' });
     // The person approves THIS Gateway, THIS file and THESE keys (fingerprints bind the approval to the data).
     // Short and with the Gateway first: Claude Code shows ONE line of this (measured 27-nov); the rest is cut.
-    const resumen = `${cambia ? `REPLACE ${antes} with` : 'Use'} Gateway ${gw.base} in this project? Is it YOURS? Keys file ${nombreSeguro(path.basename(real))}${enProyecto ? ' (inside the project)' : ''}, access key ${final(k.acceso)} → .env, panel key ${final(k.panel)} → your private config.`;
+    const resumen = T(ctx.env, 'save_keys', { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar'), gw: gw.base, carpeta: carpetaVisible(ctx.cwd),
+      fichero: nombreSeguro(path.basename(real)), dentro: enProyecto ? T(ctx.env, 'dentro') : '', acceso: final(k.acceso), panel: final(k.panel) });
     const c = await confirmar(ctx, 'save_keys', args, resumen, { gw: gw.base, a: huellaDe(k.acceso), p: huellaDe(k.panel), real }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
     // Check the keys AFTER the yes (nothing is sent anywhere before the person approves), and BEFORE writing.
@@ -288,7 +321,7 @@ const H = {
     const a = await p.get('/api/ajustes');
     if (a.codigo === 401) return mal(ctx, 'panel_key_rejected');
     if (a.codigo !== 200) return mal(ctx, 'gateway_unreachable');
-    if (!servidos(a.json).includes(prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is chosen when the Gateway is created (signup provider); this Gateway serves the others. Nothing was sent.` });
+    if (!servidos(a.json).includes(prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is not in this Gateway yet: gateway_action add_provider adds it (the others stay). Nothing was sent.` });
     let valor = ctx.env[nombre];
     let origen = 'environment';
     if (!valor) {
@@ -300,13 +333,14 @@ const H = {
     if (!valor) return mal(ctx, 'variable_not_found', { variable: nombre });
     ctx.secretos.apuntar(valor);
     if (!P.clave.test(valor)) return mal(ctx, 'does_not_look_like_a_key', { provider: prov, variable: nombre });
-    const c = await confirmar(ctx, 'set_provider_key', args, `Send your ${P.nombre} key (${final(valor)}, from ${nombre} in ${origen}) to your own Gateway ${gw.base}? It goes only there, and replaces the ${P.puerta === 'anthropic' ? 'Anthropic' : 'OpenAI-compatible'} key it has now.`,
+    const c = await confirmar(ctx, 'set_provider_key', args, T(ctx.env, 'set_provider_key', { prov: P.nombre, final: final(valor), variable: nombre, origen, gw: gw.base,
+      cual: proveedoresDe(a.json).find((x) => x.id === prov)?.multi ? P.nombre : (P.puerta === 'anthropic' ? 'Anthropic' : T(ctx.env, 'compatible')) }),
       { gw: gw.base, v: huellaDe(valor) }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
-    const r = await p.post('/api/clave-proveedor', { proveedor: P.puerta, clave: valor });
+    const r = await p.post('/api/clave-proveedor', { proveedor: proveedorParaElPanel(a.json, prov), clave: valor });
     if (r.codigo !== 200) return mal(ctx, codigo(r.json?.error, CODIGOS), { http: r.codigo });
-    const s = await p.get('/api/salud');
-    return res(ctx, { ok: true, confirmed_by: c.via, provider: prov, key_in_gateway: true, provider_check: codigo(s.json?.proveedores?.[P.puerta]?.estado, CODIGOS),
+    const s = await p.get(`/api/salud${proveedoresDe(a.json).find((x) => x.id === prov)?.multi ? `?proveedor=${prov}` : ''}`);
+    return res(ctx, { ok: true, confirmed_by: c.via, provider: prov, key_in_gateway: true, provider_check: codigo((s.json?.proveedores?.[prov] ?? s.json?.proveedores?.[P.puerta])?.estado, CODIGOS),
       next: 'The app no longer needs this key: once connect_project is done, the person can remove it from the app\'s config.' });
   },
 
@@ -332,9 +366,11 @@ const H = {
     if (!prov) return mal(ctx, 'bad_provider', { allowed: LISTA_PROV });
     const P = PROVEEDORES[prov];
     // Don't send a Gemini test through a door that points at OpenAI (it would reach the wrong provider).
+    let cabeceraProveedor = null;
     if (panelKey) {
       const a = await panel(gw, panelKey).get('/api/ajustes');
-      if (a.codigo === 200 && !servidos(a.json).includes(prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is chosen when the Gateway is created (signup provider). Nothing was sent.` });
+      if (a.codigo === 200 && !servidos(a.json).includes(prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is not in this Gateway yet: gateway_action add_provider adds it (the others stay). Nothing was sent.` });
+      if (a.codigo === 200 && proveedoresDe(a.json).find((x) => x.id === prov)?.multi) cabeceraProveedor = prov;
     }
     const modelo = /^[A-Za-z0-9._:\/-]{1,80}$/.test(args.model ?? '') ? args.model : P.modelo;
     if (!modelo) return mal(ctx, 'model_required', { hint: 'For Azure OpenAI pass the deployment name as model.' });
@@ -345,7 +381,7 @@ const H = {
     const cuerpo = anth ? { model: modelo, max_tokens: 120, system: instruccion, messages: [{ role: 'user', content: nota }] }
       : { model: modelo, max_tokens: 120, messages: [{ role: 'system', content: instruccion }, { role: 'user', content: nota }] };
     const t0 = Date.now();
-    const r = await porElGateway(gw, clave, anth ? 'anthropic' : 'openai', cuerpo);
+    const r = await porElGateway(gw, clave, anth ? 'anthropic' : 'openai', cuerpo, cabeceraProveedor);
     const ms = Date.now() - t0;
     const cab = (k) => { const v = Number(r.cabeceras?.get?.(k)); return Number.isFinite(v) ? v : null; };
     if (r.codigo !== 200) {
@@ -409,7 +445,7 @@ const H = {
   },
 
   async manage(ctx) {
-    return res(ctx, { ok: true,
+    return res(ctx, { ok: true, from_here: 'After link_account: account (plan, invoices), billing (pay, portal, invoice), gateway_action, cancel_subscription. In the Gateway: health, spend, audit_log, settings, team, rotate_access_key.',
       steps: ['Open the "Your Gateway" or "Manage" link from any Nonimo email: it shows plan, invoices (Paddle) and the option to delete the Gateway.', 'If the link has expired, that page offers to email a new one to the account holder.'],
       note: 'Changing plan, paying and cancelling are done by the person in the browser. The assistant does not do them.' });
   },
@@ -457,12 +493,16 @@ export function leerClaves(texto) {
   return k;
 }
 
+/** What the 0.2.0 tools (mas.mjs) get from here. */
+const AYUDA = { res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel };
+
 export async function ejecutar(nombre, args, ctx) {
-  const f = Object.hasOwn(H, nombre) ? H[nombre] : null;
+  const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : null);
   if (!f) return mal(ctx, 'unknown_tool');
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return mal(ctx, 'bad_arguments');
-  const def = DEFS.find((d) => d.name === nombre);
+  const def = herramientas().find((d) => d.name === nombre);
   for (const k of Object.keys(args)) if (!Object.hasOwn(def.inputSchema.properties, k)) return mal(ctx, 'unknown_argument');
   for (const v of Object.values(args)) if (typeof v !== 'string' || v.length > 1000) return mal(ctx, 'arguments_must_be_short_strings');
+  ctx = { ...ctx, cabePregunta: () => cabe(ctx.env, 'any', 'confirm_questions') };
   try { return await f(ctx, args); } catch (e) { return mal(ctx, 'internal_error', { kind: /^[a-z_]{1,40}$/i.test(String(e?.code ?? '')) ? e.code : 'error' }); }
 }

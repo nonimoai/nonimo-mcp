@@ -9,7 +9,7 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, segundos = 2
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.1.2', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
+      headers: { 'user-agent': 'nonimo-mcp/0.2.0', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
       body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
       redirect: 'manual',
       signal: ctl.signal,
@@ -43,11 +43,13 @@ export const panel = (gw, clave) => ({
 export const salud = (gw) => pedir(`${gw.base}/health`, { segundos: 10 });
 
 /** One request through the Gateway exactly as the customer's app would make it. */
-export function porElGateway(gw, claveDeAcceso, proveedor, cuerpo) {
+export function porElGateway(gw, claveDeAcceso, proveedor, cuerpo, proveedorNombrado = null) {
   const anthropic = proveedor === 'anthropic';
+  // Gateway 0.1.9 with several providers: `x-nonimo-provider` names which one (GW-MULTI-1 §1).
+  const extra = proveedorNombrado && /^[a-z-]{3,20}$/.test(proveedorNombrado) ? { 'x-nonimo-provider': proveedorNombrado } : {};
   return pedir(anthropic ? `${gw.anthropic}/v1/messages` : `${gw.openai}/chat/completions`, {
     metodo: 'POST', cuerpo, segundos: 60,
-    cabeceras: anthropic ? { 'x-api-key': claveDeAcceso, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${claveDeAcceso}` },
+    cabeceras: anthropic ? { 'x-api-key': claveDeAcceso, 'anthropic-version': '2023-06-01', ...extra } : { authorization: `Bearer ${claveDeAcceso}`, ...extra },
   });
 }
 

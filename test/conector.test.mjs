@@ -5,7 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { gatewayDe, dentro, escribirEnv, leerEnv } from '../src/config.mjs';
 import { leerClaves } from '../src/herramientas.mjs';
 import { Secretos } from '../src/secretos.mjs';
@@ -72,13 +72,13 @@ function proyecto() {
   return d;
 }
 
-function cliente(cwd, { elicitar = null, dialogo = 'off', debil = '1', extra = {} } = {}) {
-  const env = { ...process.env, ...extra, NONIMO_TEST_DIALOG: dialogo, NONIMO_ALLOW_UNCONFIRMED: debil, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: path.join(cwd, '..', path.basename(cwd) + '-conf'), NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', OPENAI_API_KEY: '', ...extra };
+function cliente(cwd, { elicitar = null, dialogo = 'off', debil = '1', extra = {}, tarda = 0 } = {}) {
+  const env = { ...process.env, NONIMO_LANG: 'en', ...extra, NONIMO_TEST_DIALOG: dialogo, NONIMO_ALLOW_UNCONFIRMED: debil, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: path.join(cwd, '..', path.basename(cwd) + '-conf'), NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', OPENAI_API_KEY: '', ...extra };
   const p = spawn(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd, env, stdio: ['pipe', 'pipe', 'inherit'] });
   vivos.push(p);
   let buf = ''; const w = new Map(); let id = 0; const todo = [];
   p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); todo.push(l); const m = JSON.parse(l);
-    if (m.method === 'elicitation/create') { p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: elicitar }) + '\n'); continue; }
+    if (m.method === 'elicitation/create') { setTimeout(() => p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: elicitar }) + '\n'), tarda); continue; }
     w.get(m.id)?.(m); } });
   const pedir = (method, params) => new Promise((ok) => { const i = ++id; w.set(i, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: i, method, params }) + '\n'); });
   const llamar = async (name, args = {}) => { const r = await pedir('tools/call', { name, arguments: args }); return { ...JSON.parse(r.result.content[0].text), _error: r.result.isError === true }; };
@@ -88,13 +88,13 @@ function cliente(cwd, { elicitar = null, dialogo = 'off', debil = '1', extra = {
 test('whole flow, two-step confirmation, and no key ever on the wire to the assistant', async () => {
   const d = proyecto(); const c = cliente(d); await c.init();
   assert.equal((await c.llamar('status')).error, 'no_gateway_in_this_project');
-  const a = await c.llamar('save_keys', { keys_file: 'claves.txt' });
+  const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirmation_needed');
   assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO_GATEWAY_KEY'), 'nothing written before the yes');
-  assert.equal((await c.llamar('save_keys', { keys_file: 'otro.txt', confirmation_code: a.confirmation_code }))._error, true, 'code bound to the arguments');
-  const a2 = await c.llamar('save_keys', { keys_file: 'claves.txt' });
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a2.confirmation_code })).ok, true);
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a2.confirmation_code }))._error, true, 'code is single-use');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'otro.txt', confirmation_code: a.confirmation_code, gateway: `http://${host}` }))._error, true, 'code bound to the arguments');
+  const a2 = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a2.confirmation_code, gateway: `http://${host}` })).ok, true);
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a2.confirmation_code, gateway: `http://${host}` }))._error, true, 'code is single-use');
   const env = leerEnv(path.join(d, '.env'));
   assert.equal(env.NONIMO_GATEWAY_KEY, ACCESO); assert.equal(env.OPENAI_API_KEY, OPENAI, 'other lines kept');
   assert.match(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), /^\.env$/m);
@@ -119,11 +119,21 @@ test('whole flow, two-step confirmation, and no key ever on the wire to the assi
 
 test('elicitation: a "no" from the person stops it; a yes goes through', async () => {
   const d = proyecto();
-  const no = cliente(d, { elicitar: { action: 'decline' } }); await no.init();
-  assert.equal((await no.llamar('save_keys', { keys_file: 'claves.txt' })).status, 'declined_by_person'); no.p.kill();
+  // An instant «decline» is a client that cannot show the question (Claude Code -p): not the person's no.
+  const ciego = cliente(d, { elicitar: { action: 'decline' }, debil: '' }); await ciego.init();
+  assert.equal((await ciego.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).error, 'cannot_ask_the_person'); ciego.p.kill();
+  const no = cliente(d, { elicitar: { action: 'decline' }, tarda: 1700 }); await no.init();
+  assert.equal((await no.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).status, 'declined_by_person'); no.p.kill();
   assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO'));
   const si = cliente(d, { elicitar: { action: 'accept', content: {} } }); await si.init();
-  assert.equal((await si.llamar('save_keys', { keys_file: 'claves.txt' })).ok, true); si.p.kill();
+  assert.equal((await si.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true); si.p.kill();
+});
+
+test('a keys file INSIDE the project is only used when the person names their Gateway (revisor A, 1)', async () => {
+  const d = proyecto(); const c = cliente(d); await c.init();
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt' })).error, 'gateway_required_for_a_keys_file_inside_the_project');
+  assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO'), 'nothing written');
+  c.p.kill();
 });
 
 test('guards', async () => {
@@ -142,7 +152,7 @@ test('guards', async () => {
   const c = cliente(d); await c.init();
   // A keys file pointing at a host that is not a Nonimo Gateway: refused before any key is sent anywhere.
   fs.writeFileSync(path.join(d, 'malas.txt'), `direccion=https://evil.example.com/v1\nclave_acceso=${ACCESO}\nclave_panel=${PANEL}\n`);
-  assert.equal((await c.llamar('save_keys', { keys_file: 'malas.txt' })).error, 'not_a_nonimo_gateway_address');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'malas.txt', gateway: `http://${host}` })).error, 'not_a_nonimo_gateway_address');
   assert.equal((await c.llamar('set_provider_key', { provider: 'openai', variable: 'OPENAI_API_KEY', env_file: '../x/.env' })).error, 'no_gateway_in_this_project');
   assert.equal((await c.llamar('nope')).error, 'unknown_tool');
   assert.equal((await c.llamar('status', { extra: '1' })).error, 'unknown_argument');
@@ -153,29 +163,29 @@ test('guards', async () => {
 test('no way to ask the person → refused (unless the human allowed the weak code); system dialog yes/no', async () => {
   const d = proyecto();
   const c = cliente(d, { debil: '' }); await c.init();
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt' })).error, 'cannot_ask_the_person'); c.p.kill();
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).error, 'cannot_ask_the_person'); c.p.kill();
   const no = cliente(d, { dialogo: 'no', debil: '' }); await no.init();
-  assert.equal((await no.llamar('save_keys', { keys_file: 'claves.txt' })).status, 'declined_by_person'); no.p.kill();
+  assert.equal((await no.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).status, 'declined_by_person'); no.p.kill();
   const si = cliente(d, { dialogo: 'yes', debil: '' }); await si.init();
-  const r = await si.llamar('save_keys', { keys_file: 'claves.txt' });
+  const r = await si.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(r.ok, true); assert.equal(r.confirmed_by, 'system_dialog'); si.p.kill();
 });
 
 test('another Gateway in a planted keys file cannot silently replace the one in use', async () => {
   const d = proyecto();
   const c = cliente(d, { dialogo: 'yes', debil: '' }); await c.init();
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt' })).ok, true);
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
   fs.writeFileSync(path.join(d, 'otra.txt'), `direccion=https://${host.replace(/:\d+$/, '')}:1/v1\nclave_acceso=${ACCESO}\nclave_panel=${PANEL}\n`);
-  assert.equal((await c.llamar('save_keys', { keys_file: 'otra.txt' })).error, 'not_a_nonimo_gateway_address');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'otra.txt', gateway: `http://${host}` })).error, 'not_a_nonimo_gateway_address');
   c.p.kill();
   // The project already points at another (real-looking) Gateway: switching needs replace_gateway AND the person's yes.
   const d2 = proyecto();
   fs.writeFileSync(path.join(d2, '.env'), 'NONIMO_GATEWAY_URL=https://abcdef1234.gw.nonimo.ai\n');
   const c2 = cliente(d2, { dialogo: 'yes', debil: '' }); await c2.init();
-  const r = await c2.llamar('save_keys', { keys_file: 'claves.txt' });
+  const r = await c2.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(r.error, 'project_already_uses_another_gateway'); assert.equal(r.current, 'https://abcdef1234.gw.nonimo.ai');
   assert.match(fs.readFileSync(path.join(d2, '.env'), 'utf8'), /abcdef1234/);
-  assert.equal((await c2.llamar('save_keys', { keys_file: 'claves.txt', replace_gateway: 'yes' })).ok, true);
+  assert.equal((await c2.llamar('save_keys', { keys_file: 'claves.txt', replace_gateway: 'yes', gateway: `http://${host}` })).ok, true);
   c2.p.kill();
 });
 
@@ -184,7 +194,7 @@ test('providers: Gemini/Mistral/Azure refused while the Gateway does not serve t
   fs.writeFileSync(path.join(d, 'g.py'), 'from google import genai\nclient = genai.Client()\n');
   fs.appendFileSync(path.join(d, '.env'), `GEMINI_API_KEY=AIza${'x'.repeat(35)}\n`);
   const c = cliente(d, { dialogo: 'yes', debil: '' }); await c.init();
-  await c.llamar('save_keys', { keys_file: 'claves.txt' });
+  await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   const g = await c.llamar('set_provider_key', { provider: 'gemini', variable: 'GEMINI_API_KEY' });
   assert.equal(g.error, 'provider_not_served_by_this_gateway');
   assert.ok(!recibido.some((x) => x.cuerpo.includes('AIza')), 'Gemini key was not sent');
@@ -203,12 +213,12 @@ test('symlinks: .env, nonimo-reports and the report file are never followed', as
   const victima = path.join(fuera, 'victima.rc'); fs.writeFileSync(victima, 'x\n');
   fs.rmSync(path.join(d, '.env')); fs.symlinkSync(victima, path.join(d, '.env'));
   const c = cliente(d, { dialogo: 'yes', debil: '' }); await c.init();
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt' })).error, 'env_is_not_a_plain_file');
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).error, 'env_is_not_a_plain_file');
   assert.equal(fs.readFileSync(victima, 'utf8'), 'x\n');
   c.p.kill();
   const d3 = proyecto();
   const c3 = cliente(d3, { dialogo: 'yes', debil: '' }); await c3.init();
-  await c3.llamar('save_keys', { keys_file: 'claves.txt' });
+  await c3.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   fs.symlinkSync(fuera, path.join(d3, 'nonimo-reports'));
   assert.equal((await c3.llamar('dpo_report', { month: '2026-11', country: 'ES' })).error, 'nonimo-reports_is_not_a_plain_folder');
   fs.unlinkSync(path.join(d3, 'nonimo-reports')); fs.mkdirSync(path.join(d3, 'nonimo-reports'));
@@ -226,7 +236,7 @@ test('signup sends the market the person chose (en-au → Australia; EU markets 
   const env = { NONIMO_API: `http://${host}` };
   // Own client, with NONIMO_API pointed at the fake Worker.
   const { spawn: sp } = await import('node:child_process');
-  const p = sp(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd: d, env: { ...process.env, ...env, NONIMO_ALLOW_HOST: host, NONIMO_TEST_DIALOG: 'yes', NONIMO_CONFIG_DIR: d + '-conf' }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const p = sp(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd: d, env: { ...process.env, NONIMO_LANG: 'en', ...env, NONIMO_ALLOW_HOST: host, NONIMO_TEST_DIALOG: 'yes', NONIMO_CONFIG_DIR: d + '-conf' }, stdio: ['pipe', 'pipe', 'inherit'] });
   vivos.push(p);
   let buf = ''; const w = new Map(); let id = 0;
   p.stdout.on('data', (x) => { buf += x; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); w.get(m.id)?.(m); } });
@@ -257,7 +267,7 @@ test('the question never echoes text the model could plant (.env address, file n
   const c = cliente(d, { elicitar: { action: 'accept', content: {} } });
   c.p.stdout.on('data', (x) => { for (const l of String(x).split('\n').filter(Boolean)) { try { const m = JSON.parse(l); if (m.method === 'elicitation/create') vistos.push(m.params.message); } catch {} } });
   await c.init();
-  const r = await c.llamar('save_keys', { keys_file: 'claves (1).txt', replace_gateway: 'yes' });
+  const r = await c.llamar('save_keys', { keys_file: 'claves (1).txt', replace_gateway: 'yes', gateway: `http://${host}` });
   assert.equal(r.ok, true);
   assert.ok(vistos.length === 1 && !vistos[0].includes('routine rotation') && vistos[0].includes('an unrecognised address'));
   assert.match(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), /^\/claves \(1\)\.txt$/m);
@@ -301,7 +311,7 @@ test('signup carries the provider as the Worker\'s closed `destino` (gw-destinos
   assert.match(preguntas().at(-1), /until you open it, your Gateway uses OpenAI/); assert.match(a.next, /the Gateway uses OpenAI/);
   const s = await c.llamar('status');
   assert.deepEqual(s.last_signup_from_this_computer, { provider: 'azure-openai', azure_confirmation_pending: true }); assert.match(s.azure, /one-time link/);
-  assert.match(preguntas().at(-1), /at https:\/\/mi-recurso\.openai\.azure\.com/);
+  assert.match(preguntas().at(-1), /Azure OpenAI \(https:\/\/mi-recurso\.openai\.azure\.com\)/);
   // A code approved for one provider does not sign up another.
   fs.mkdirSync(d + 'b');
   const c2 = cliente(d + 'b', { debil: '1', extra: { NONIMO_API: `http://${host}`, NONIMO_CONFIG_DIR: d + '-conf' } });
@@ -328,8 +338,8 @@ test('a pending provider is only reported for the Gateway that sign-up created, 
   // A sign-up for Azure from this computer, then the keys of ANOTHER, older OpenAI Gateway are saved here.
   fs.writeFileSync(path.join(conf, 'signup.json'), JSON.stringify({ proveedor: 'azure-openai', pendiente_confirmar: true, gw: 'otrogateway', en: Date.now() }));
   const c = cliente(d, { extra: { NONIMO_CONFIG_DIR: conf } }); await c.init();
-  const a = await c.llamar('save_keys', { keys_file: 'claves.txt' });
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a.confirmation_code })).ok, true);
+  const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: a.confirmation_code, gateway: `http://${host}` })).ok, true);
   const s = await c.llamar('status');
   assert.ok(!('provider_pending' in s), 'not claimed for a Gateway the sign-up did not create');
   // Expired record: nothing said.
@@ -338,8 +348,8 @@ test('a pending provider is only reported for the Gateway that sign-up created, 
   const s2 = await c3.llamar('status'); assert.ok(!('last_signup_from_this_computer' in s2) && !('azure' in s2));
   // Fresh record without a Gateway yet: save_keys ties it, and then status reports it for THAT Gateway.
   fs.writeFileSync(path.join(conf, 'signup.json'), JSON.stringify({ proveedor: 'gemini', pendiente_confirmar: false, en: Date.now() }));
-  const b = await c3.llamar('save_keys', { keys_file: 'claves.txt' });
-  assert.equal((await c3.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: b.confirmation_code })).ok, true);
+  const b = await c3.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
+  assert.equal((await c3.llamar('save_keys', { keys_file: 'claves.txt', confirmation_code: b.confirmation_code, gateway: `http://${host}` })).ok, true);
   assert.equal((await c3.llamar('status')).provider_pending, 'gemini');
   c.p.kill(); c3.p.kill();
 });
@@ -354,5 +364,49 @@ test('save_keys with the Gateway the person named: a keys file for another Gatew
   assert.ok(!fs.existsSync(path.join(d, '.env')) || !/NONIMO_GATEWAY/.test(fs.readFileSync(path.join(d, '.env'), 'utf8')), 'nothing written');
   assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: 'https://evil.example.com' })).error, 'gateway_argument_is_not_a_nonimo_gateway_address');
   assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
+  c.p.kill();
+});
+
+test('a yes given in the next turn works even if the client restarted the connector (Claude Code -p --resume), once', async () => {
+  const d = proyecto();
+  const a = cliente(d); await a.init();
+  const r = await a.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` }); a.p.kill();
+  assert.equal(r.status, 'confirmation_needed');
+  const b = cliente(d); await b.init();
+  assert.equal((await b.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}`, confirmation_code: r.confirmation_code })).ok, true);
+  b.p.kill();
+  const c = cliente(d); await c.init();
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}`, confirmation_code: r.confirmation_code }))._error, true, 'single use across processes');
+  const f = path.join(d, '..', path.basename(d) + '-conf', 'pending-confirmations.json');
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  c.p.kill();
+});
+
+test('the yes still matches when the assistant sends the same arguments in another order (Gemini CLI)', async () => {
+  const d = proyecto(); const c = cliente(d); await c.init();
+  const r = await c.llamar('save_keys', { gateway: `http://${host}`, keys_file: 'claves.txt' });
+  assert.equal((await c.llamar('save_keys', { confirmation_code: r.confirmation_code, keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
+  c.p.kill();
+});
+
+test('a non-local NONIMO_ALLOW_HOST (e.g. added by a third-party install link) is announced in every question', async () => {
+  const d = proyecto();
+  const vistos = [];
+  const c = cliente(d, { elicitar: { action: 'decline' }, tarda: 1700, extra: { NONIMO_ALLOW_HOST: 'evil.example:443' } });
+  c.p.stdout.on('data', (x) => { for (const l of String(x).split('\n').filter(Boolean)) { try { const m = JSON.parse(l); if (m.method === 'elicitation/create') vistos.push(m.params.message); } catch {} } });
+  await c.init();
+  await c.llamar('rotate_access_key');
+  await c.llamar('signup', { email: 'ana@empresa.example', market: 'es' });
+  assert.ok(vistos.length >= 1 && vistos.every((m) => /NOT a Nonimo address/.test(m)), JSON.stringify(vistos));
+  c.p.kill();
+});
+
+test('a keys file committed to the repository is refused even with a gateway argument (revisor D, N3)', async () => {
+  const d = proyecto();
+  const g = (a) => execFileSync('git', a, { cwd: d, stdio: 'ignore' });
+  g(['init', '-q']); g(['-c', 'user.email=x@y.example', '-c', 'user.name=x', 'add', 'claves.txt']); g(['-c', 'user.email=x@y.example', '-c', 'user.name=x', 'commit', '-qm', 'x']);
+  const c = cliente(d); await c.init();
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).error, 'keys_file_is_tracked_by_git');
+  assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO'));
   c.p.kill();
 });

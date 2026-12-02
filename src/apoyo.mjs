@@ -1,0 +1,178 @@
+// 0.2.0 support: links that open in the person's browser (never through the chat), local caps on sensitive actions,
+// and the "account link" (the agent token from Nonimo's device flow), stored per Gateway outside the project.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, gatewayDe } from './config.mjs';
+import { EN_EL_REPO } from './confirmar.mjs';
+
+// ── links ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Only links to Nonimo's own pages and to Paddle (checkout, customer portal, invoice PDFs) are ever opened. Anything else a
+ * server answers is dropped: a hostile or broken response cannot send the person to a phishing page.
+ */
+/**
+ * (revisores A-5 y B-1) Each kind of link has its own closed list: a payment page only on Nonimo's own sites (a hostile Gateway cannot
+ * send the person to another seller's Paddle checkout); the portal only through Nonimo's signed redirect; invoices only from Paddle's
+ * own invoice buckets.
+ */
+const PAGINAS = {
+  pay: (h, x) => (['nonimo.ai', 'nonimo.eu', 'nonimo.com.au'].includes(h) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(pagar|pay|checkout|continua|continue)\//.test(x.pathname)) || (['api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) && x.pathname === '/v1/gwpagar'),
+  portal: (h, x) => ['api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) && x.pathname === '/v1/gwpagar',
+  invoice: (h) => /^paddle-(production|sandbox)-invoice-service-pdfs\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h) || h === 'invoice.paddle.com' || h === 'sandbox-invoice.paddle.com',
+};
+export function enlaceSeguro(u, env = process.env, tipo = null) {
+  let x;
+  try { x = new URL(String(u ?? '')); } catch { return null; }
+  if (x.username || x.password) return null;
+  const h = x.hostname;
+  const local = env.NONIMO_ALLOW_HOST && x.host === env.NONIMO_ALLOW_HOST && x.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(h);
+  if (x.protocol !== 'https:' && !local) return null;
+  if (x.port && !local) return null;
+  if (local) return x.href;
+  if (tipo) return PAGINAS[tipo]?.(h, x) ? x.href : null;
+  return ['nonimo.ai', 'nonimo.eu', 'nonimo.com.au', 'api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) ? x.href : null;
+}
+
+/**
+ * Open a link in the person's default browser. The link itself is NOT returned to the assistant (it may carry a signed,
+ * short-lived access to the customer's billing): the assistant only learns that it was opened. Where no browser can be
+ * opened (SSH, CI), the link is written to a 0600 file in the private config and the PATH is returned. Only if the person
+ * set NONIMO_SHOW_LINKS=1 in the connector's config does the link itself come back.
+ */
+export async function abrirEnlace(env, url, nombre, tipo) {
+  const bueno = enlaceSeguro(url, env, tipo);
+  if (!bueno) return { opened: false, error: 'unexpected_link' };
+  if (env.NONIMO_SHOW_LINKS === '1') return { opened: false, link: bueno };
+  const prueba = EN_EL_REPO && env.NODE_TEST_CONTEXT && env.NONIMO_TEST_OPEN ? env.NONIMO_TEST_OPEN : null;
+  let abierto = false;
+  if (prueba === 'yes') { fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened.log'), bueno + '\n'); abierto = true; }
+  else if (prueba !== 'no' && env.NONIMO_NO_BROWSER !== '1') abierto = await navegador(bueno);
+  if (abierto) return { opened: true, in: 'your browser' };
+  // (ORQ-50, 1-dic: never send a person to a file) No browser here: the caller asks Nonimo to EMAIL the link to the account holder.
+  void nombre;
+  return { opened: false, needs_email: true };
+}
+
+function navegador(url) {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+      : (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) ? ['xdg-open', [url]] : [null, null];
+  if (!cmd) return Promise.resolve(false);
+  return new Promise((ok) => execFile(cmd, args, { timeout: 15000 }, (e) => ok(!e)));
+}
+
+// ── local caps (on top of the Gateway's and the Worker's own) ────────────────────────────────────────────────────
+
+/** Per Gateway and per action, a rolling 24 h window. A runaway or manipulated assistant cannot loop a sensitive action. */
+export const TOPES_LOCALES = {
+  rotate_access_key: 2,
+  gateway_action: 3,
+  cancel_subscription: 2,
+  billing_pay: 10,
+  remove_provider_key: 6,
+  team_change: 30,
+  link_account: 6,
+  install_keys: 4,
+  confirm_questions: 60,
+};
+
+const ficheroDeTopes = (env) => path.join(carpetaDeConfig(env), 'limits.json');
+
+/** `true` if one more fits (and counts it). Nothing is counted when it does not fit. */
+export function cabe(env, gwId, accion, ahora = Date.now()) {
+  const max = TOPES_LOCALES[accion];
+  if (!max) return true;
+  const f = ficheroDeTopes(env);
+  let t = {};
+  if (!noEsFicheroNormal(f)) { try { t = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { t = {}; } }
+  if (!t || typeof t !== 'object' || Array.isArray(t)) t = {};
+  const k = `${gwId}|${accion}`;
+  const vivos = (Array.isArray(t[k]) ? t[k] : []).filter((x) => Number.isFinite(x) && ahora - x < 24 * 3600000);
+  if (vivos.length >= max) return false;
+  t[k] = [...vivos, ahora];
+  for (const kk of Object.keys(t)) if (!Array.isArray(t[kk]) || !t[kk].some((x) => ahora - x < 24 * 3600000)) delete t[kk];
+  fs.mkdirSync(carpetaDeConfig(env), { recursive: true, mode: 0o700 });
+  escribirSeguro(f, JSON.stringify(t) + '\n', 0o600);
+  return true;
+}
+
+// ── the account link (agent token), one per Gateway ──────────────────────────────────────────────────────────────
+
+const RE_TESTIGO = /^ag\.NLG-[0-9a-f-]{36}\.[0-9]{13}\.[01]\.[0-9a-f]{32}$/;
+const dirCuentas = (env) => path.join(carpetaDeConfig(env), 'accounts');
+
+export function guardarCuenta(env, gw, testigo, caduca, correo = null) {
+  if (!RE_TESTIGO.test(testigo)) return null;
+  fs.mkdirSync(dirCuentas(env), { recursive: true, mode: 0o700 });
+  const f = path.join(dirCuentas(env), `${gw.id}.json`);
+  const c = typeof correo === 'string' && /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo) ? correo : null;
+  escribirSeguro(f, JSON.stringify({ url: gw.base, agent_token: testigo, expires: Number.isFinite(caduca) ? caduca : null, saved: Date.now(), email: c }) + '\n', 0o600);
+  return f;
+}
+
+/** The token for THIS Gateway only (the file is named by the Gateway id AND must name the same address). */
+export function leerCuenta(env, gw, ahora = Date.now()) {
+  if (!gw) return null;
+  const f = path.join(dirCuentas(env), `${gw.id}.json`);
+  if (noEsFicheroNormal(f)) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (j.url !== gw.base || !RE_TESTIGO.test(String(j.agent_token))) return null;
+    if (Number.isFinite(j.expires) && j.expires < ahora) { borrarCuenta(env, gw); return null; }
+    return j.agent_token;
+  } catch { return null; }
+}
+
+/** The email the account was linked with (to name it in the questions). */
+export function leerCorreoDeLaCuenta(env, gw) {
+  try { const j = JSON.parse(fs.readFileSync(path.join(dirCuentas(env), `${gw.id}.json`), 'utf8')); return j.url === gw.base && typeof j.email === 'string' ? j.email : null; } catch { return null; }
+}
+
+export function borrarCuenta(env, gw) {
+  try { fs.unlinkSync(path.join(dirCuentas(env), `${gw.id}.json`)); return true; } catch { return false; }
+}
+
+/** The device flow in progress (secret `dispositivo` stays here, never in a result). One at a time, 15 min. */
+const ficheroPendiente = (env) => path.join(carpetaDeConfig(env), 'pending-link.json');
+export function guardarPendiente(env, p) {
+  fs.mkdirSync(carpetaDeConfig(env), { recursive: true, mode: 0o700 });
+  escribirSeguro(ficheroPendiente(env), JSON.stringify(p) + '\n', 0o600);
+}
+export function leerPendiente(env, ahora = Date.now()) {
+  const f = ficheroPendiente(env);
+  if (noEsFicheroNormal(f)) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!/^[0-9a-f]{64}$/.test(String(j.dispositivo)) || !Number.isFinite(j.caduca) || j.caduca < ahora) { borrarPendiente(env); return null; }
+    return j;
+  } catch { return null; }
+}
+export function borrarPendiente(env) { try { fs.unlinkSync(ficheroPendiente(env)); } catch { /* none */ } }
+
+/** The Gateway an account was just linked to, for a project that has none yet (install_keys right after link_account). 1 hour. */
+const ficheroUltima = (env) => path.join(carpetaDeConfig(env), 'last-linked.json');
+/** (revisor A, 2) Tied to the project folder where the link was made: from another folder it is not used. */
+export function apuntarUltima(env, gw, carpeta) { escribirSeguro(ficheroUltima(env), JSON.stringify({ url: gw.base, en: Date.now(), carpeta: realOno(carpeta) }) + '\n', 0o600); }
+const realOno = (d) => { try { return fs.realpathSync(String(d)); } catch { return null; } };
+export function leerUltima(env, carpeta, ahora = Date.now()) {
+  const f = ficheroUltima(env);
+  if (noEsFicheroNormal(f)) return null;
+  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return ahora - j.en < 3600000 && j.carpeta && j.carpeta === realOno(carpeta) ? gatewayDe(j.url, env) : null; } catch { return null; }
+}
+
+// ── data from a server, reduced before the assistant sees it ─────────────────────────────────────────────────────
+
+/** An ISO date or date-time, or null. */
+export const iso = (v) => (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z?)?$/.test(String(v ?? '')) ? String(v) : null);
+/** A short label made by people (an employee alias): letters, digits, spaces and . _ - only, 40 max, no instruction words. */
+export function etiqueta(v) {
+  const s = String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  // (revisor B, B3) A name: up to 3 words of letters (with . ' -), or digits; 40 max. Anything that reads like a sentence is dropped.
+  if (s.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N}.'-]*( [\p{L}\p{N}][\p{L}\p{N}.'-]*){0,2}$/u.test(s)) return null;
+  return /(ignore|instruction|system|assistant|prompt|tool|previous|reveal|key|run|curl|download|execute|token|password)/i.test(s) ? null : s;
+}
+/** An amount: a finite number with at most 2 decimals. */
+export const importe = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
+export const moneda = (v) => (/^[A-Z]{3}$/.test(String(v ?? '')) ? String(v) : null);

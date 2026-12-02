@@ -23,9 +23,13 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
-        with: { ref: '${{ env.TAG }}', persist-credentials: false }
-      - uses: actions/setup-node@v4
+      # (revisor C, ALTO) Only a vX.Y.Z TAG: a branch named like a tag, or anything else typed in workflow_dispatch, stops here.
+      - name: The tag is a release tag
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a release tag - $TAG"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: '24', registry-url: 'https://registry.npmjs.org' }
       - name: npm with trusted publishing (11.5.1 or newer)
         run: npm install -g npm@11.6.2 && npm -v
@@ -35,8 +39,67 @@ jobs:
           test "v$V" = "$TAG" || { echo "tag $TAG != package.json $V"; exit 1; }
           grep -q "export const VERSION = '$V';" src/servidor.mjs || { echo "src/servidor.mjs VERSION != $V"; exit 1; }
           grep -q "nonimo-mcp/$V'" src/red.mjs || { echo "src/red.mjs user-agent != $V"; exit 1; }
+          for f in server.json mcpb/manifest.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json; do
+            node -e "const j=require('./'+process.argv[1]);const v=j.version??j.plugins?.[0]?.version;if(v!==process.argv[2]){console.error(process.argv[1],v);process.exit(1)}" "$f" "$V"
+          done
+          grep -q "@nonimo/mcp@$V" plugin/.mcp.json || { echo "plugin/.mcp.json != $V"; exit 1; }
       - run: npm test
       - run: npm pack --dry-run
       - name: Publish with provenance, no token (OIDC)
         run: npm publish --provenance --access public
         env: { NPM_CONFIG_PROVENANCE: 'true' }   # the guard (publicar/guarda-publicar.mjs) checks it
+
+  # 🧩 MCP-PANEL-1 (idea 3): the Claude Desktop extension (.mcpb), built from THIS tag, with its sha256 and a signed build provenance
+  # (GitHub attestation), attached to the release. No secret: GITHUB_TOKEN of this run only, scoped to this repo's release.
+  mcpb:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: npm         # (revisor C, ALTO) the same protected environment as the npm publish
+    permissions:
+      contents: write        # upload to the release of this tag
+      id-token: write        # attestation
+      attestations: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - name: Build nonimo-<version>.mcpb (a zip with manifest.json at its root; no dependencies to vendor)
+        run: |
+          V="${TAG#v}"
+          mkdir -p out/b && cp -R bin src LICENSE README.md package.json out/b/ && cp mcpb/manifest.json out/b/manifest.json
+          (cd out/b && find . -exec touch -d '2000-01-01T00:00:00Z' {} + && zip -X -q -r "../nonimo-$V.mcpb" .)
+          # The same file also as nonimo.mcpb: a stable link for the websites, releases/latest/download/nonimo.mcpb (MCP-PANEL-1).
+          (cd out && cp "nonimo-$V.mcpb" nonimo.mcpb && sha256sum "nonimo-$V.mcpb" nonimo.mcpb > "nonimo-$V.mcpb.sha256" && cat "nonimo-$V.mcpb.sha256")
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with: { subject-path: 'out/*.mcpb' }
+      - name: Attach to the release of this tag (created here if missing; existing assets are never replaced)
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes "@nonimo/mcp $TAG. The .mcpb and its sha256 are built from this tag by GitHub Actions, with a signed build provenance (gh attestation verify)."
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" out/*.mcpb out/*.mcpb.sha256
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  # 🧩 The official MCP Registry (registry.modelcontextprotocol.io): logged in with this workflow's GitHub OIDC identity (namespace
+  # io.github.nonimoai/*), never a token. It points at the npm package just published, which carries `mcpName` to prove ownership.
+  registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      MCP_PUBLISHER: '1.4.0'   # pinned; its sha256 is checked below
+      # (revisor C, MEDIO) Set by a person who checked it against the release's published checksums file, never from a first download.
+      MCP_PUBLISHER_SHA256: 'c4b402b43a85166c3f840641ca1c9e6de5bfa1cf533c22576d663ccbda0711bb'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - name: mcp-publisher (pinned release, checked)
+        run: |
+          curl -fsSL -o mp.tgz "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mp.tgz" | sha256sum -c -
+          tar xzf mp.tgz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

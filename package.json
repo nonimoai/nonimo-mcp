@@ -1,20 +1,50 @@
 {
   "name": "@nonimo/mcp",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Nonimo Gateway connector for AI assistants (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf). Runs on your machine: your keys never pass through Nonimo.",
-  "keywords": ["mcp", "model-context-protocol", "nonimo", "gateway", "privacy", "gdpr", "pii", "openai", "anthropic", "claude", "gemini"],
-  "homepage": "https://nonimo.ai",
-  "bugs": { "email": "hello@nonimo.ai" },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "nonimo",
+    "gateway",
+    "privacy",
+    "gdpr",
+    "pii",
+    "openai",
+    "anthropic",
+    "claude",
+    "gemini"
+  ],
+  "homepage": "https://nonimo.eu",
+  "bugs": {
+    "email": "hello@nonimo.ai"
+  },
   "author": "Nonimo (Llevant Group Pty Ltd)",
   "license": "SEE LICENSE IN LICENSE",
-  "repository": { "type": "git", "url": "git+https://github.com/nonimoai/nonimo-mcp.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nonimoai/nonimo-mcp.git"
+  },
   "type": "module",
-  "bin": { "nonimo-mcp": "bin/nonimo-mcp.mjs" },
-  "files": ["bin/", "src/", "llms.txt", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
-  "publishConfig": { "access": "public" },
+  "bin": {
+    "nonimo-mcp": "bin/nonimo-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "llms.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test --test-timeout=15000 test/*.test.mjs",
     "prepublishOnly": "node publicar/guarda-publicar.mjs && npm test"
-  }
+  },
+  "mcpName": "io.github.nonimoai/nonimo-mcp"
 }

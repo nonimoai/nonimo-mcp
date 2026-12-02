@@ -1,0 +1,15 @@
+{
+  "name": "nonimo",
+  "owner": {
+    "name": "Nonimo",
+    "url": "https://nonimo.eu"
+  },
+  "plugins": [
+    {
+      "name": "nonimo",
+      "source": "./plugin",
+      "description": "Nonimo Gateway from your AI assistant: connect your app, keys, usage, reports, plan and billing. Runs on your machine; keys never pass through Nonimo.",
+      "version": "0.2.0"
+    }
+  ]
+}
