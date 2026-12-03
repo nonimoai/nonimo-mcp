@@ -35,6 +35,8 @@ before(async () => {
         const campos = ['anuncio', 'correo', 'idioma', 'mercado', 'periodo', 'plan', 'via', ...(c.correo?.startsWith('viejo') ? [] : ['destino'])];
         if (Object.keys(c).some((k) => !campos.includes(k))) return j(400, { ok: false, error: 'campo_desconocido' });
         if (c.via) return j(400, { ok: false, error: 'via_invalida' });
+        if (c.correo?.startsWith('cliente')) return j(200, { ok: true, mandado: 'acceso' });
+        if (c.correo?.startsWith('colega')) return j(200, { ok: true, mandado: 'titular' });
         if ('destino' in c) { const d = destinoDelAltaDeclarado(c.destino); if (!d.ok) return j(400, { ok: false, error: d.motivo }); }
         return j(200, { ok: true });
       }
@@ -256,6 +258,15 @@ test('signup sends the market the person chose (en-au → Australia; EU markets 
     assert.equal(e.mercado, m); assert.equal(e.idioma, idioma);
   }
   assert.equal((await llamar('signup', { email: 'x@empresa.eu', market: 'xx' })).error, 'market_required');
+  // (D1, NOCHE-1) Card markets: straight to payment; the Americas: "Your Gateway" with no card.
+  assert.match((await llamar('signup', { email: 'p@empresa.eu', market: 'es' })).next, /straight to the payment page/);
+  assert.match((await llamar('signup', { email: 'p@empresa.com.au', market: 'en-au' })).next, /straight to the payment page/);
+  for (const m of ['es-mx', 'en-us', 'pt-br', 'en']) { const r = await llamar('signup', { email: `p${m}@empresa.com`, market: m }); assert.match(r.next, /opens "Your Gateway"/); assert.doesNotMatch(r.next, /payment page/); }
+  // Already a customer / the company already has a Gateway: nothing new, and it says so.
+  const ac = await llamar('signup', { email: 'cliente@empresa.eu', market: 'es' });
+  assert.equal(ac.already_a_customer, true); assert.equal(ac.new_trial, false); assert.match(ac.next, /Do not sign up again/);
+  const ti = await llamar('signup', { email: 'colega@empresa.eu', market: 'de' });
+  assert.equal(ti.company_has_a_gateway, true); assert.equal(ti.new_trial, false); assert.equal(ti.sent_to, undefined, 'the answer does not repeat whose Gateway it is');
   p.kill();
 });
 
