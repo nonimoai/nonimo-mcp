@@ -8,11 +8,11 @@ Cursor, GitHub Copilot in VS Code, Windsurf…) uses it to set up and run the cu
 only to the customer's own `https://<id>.gw.nonimo.ai`. No key goes back to the assistant; Nonimo sees nothing new.
 
 **Tools.** `status`, `signup`, `activate`, `save_keys`, `set_provider_key`, `connect_project`, `test`, `usage`,
-`dpo_report`, `manage`. Provider is a parameter: `openai`, `anthropic`, `gemini`, `azure-openai`, `mistral` (the last
+`dpo_report`, `manage`, plus the panel and account tools (`apps`: one access key per app). `install_keys` with `provider` and `variable` saves the Gateway keys and moves that provider key in one confirmation. Provider is a parameter: `openai`, `anthropic`, `gemini`, `azure-openai`, `mistral` (the last
 three are chosen at `signup` with `provider`, Azure with `azure_resource` and an email link the person opens; the
 connector checks what the Gateway serves and sends nothing otherwise).
 
-**The person confirms** `signup`, `save_keys` and `set_provider_key`: in the assistant's own prompt (MCP elicitation),
+**The person confirms** `signup`, `save_keys`, `install_keys`, `set_provider_key`, `apps` create and revoke, and the other sensitive steps: in the assistant's own prompt (MCP elicitation),
 or in a system dialog (macOS, Windows, Linux with zenity). `NONIMO_CONFIRM_WITH=dialog` in the MCP config always uses the system window
 (easier to spot than a prompt inside a terminal). With neither, the step is refused unless the person set
 `NONIMO_ALLOW_UNCONFIRMED=1` in the MCP config (then the assistant relays their yes with a one-time code).
