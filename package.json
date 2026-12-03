@@ -1,6 +1,6 @@
 {
   "name": "@nonimo/mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Nonimo Gateway connector for AI assistants (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf). Runs on your machine: your keys never pass through Nonimo.",
   "keywords": [
     "mcp",
@@ -17,7 +17,7 @@
   ],
   "homepage": "https://nonimo.eu",
   "bugs": {
-    "email": "hello@nonimo.ai"
+    "email": "support@nonimo.ai"
   },
   "author": "Nonimo (Llevant Group Pty Ltd)",
   "license": "SEE LICENSE IN LICENSE",
