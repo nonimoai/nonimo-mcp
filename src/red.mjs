@@ -9,7 +9,7 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, segundos = 2
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.2.0', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
+      headers: { 'user-agent': 'nonimo-mcp/0.2.1', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
       body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
       redirect: 'manual',
       signal: ctl.signal,

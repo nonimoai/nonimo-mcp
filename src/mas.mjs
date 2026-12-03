@@ -46,8 +46,11 @@ export const DEFS_MAS = [
     description: 'Revoke THIS assistant\'s access to the account and forget it on this computer (other assistants the holder linked keep theirs; the holder can disconnect all of them from the email Nonimo sent when this one was linked). The project keeps working.',
     inputSchema: obj({}) },
   { name: 'install_keys', title: 'Nonimo Gateway: put the Gateway keys into this project (no download needed)', annotations: SENSIBLE,
-    description: 'After link_account: fetch the Gateway address and keys straight from Nonimo (only once, as on the "Your Gateway" page), write the address and ACCESS key to this project\'s .env (git-ignored) and the PANEL key to the user\'s private config. Keys are never shown. Asks the person first.',
-    inputSchema: obj({ replace_gateway: { type: 'string', enum: ['yes'], description: 'Only if this project already points at a DIFFERENT Gateway and the person wants to switch.' }, ...CODIGO_ARG }) },
+    description: 'After link_account: fetch the Gateway address and keys straight from Nonimo (only once, as on the "Your Gateway" page), write the address and ACCESS key to this project\'s .env (git-ignored) and the PANEL key to the user\'s private config. Keys are never shown. With provider + variable it ALSO moves that AI provider key into the Gateway, as set_provider_key does, in the SAME confirmation: prefer this when the project already has the provider key (connect_project finds the variable), so the person confirms once. Asks the person first.',
+    inputSchema: obj({ replace_gateway: { type: 'string', enum: ['yes'], description: 'Only if this project already points at a DIFFERENT Gateway and the person wants to switch.' },
+      provider: { type: 'string', enum: ['openai', 'anthropic', 'gemini', 'azure-openai', 'mistral'], description: 'Optional, with variable: the AI provider whose key moves into the Gateway in the same step.' },
+      variable: { type: 'string', description: 'Optional, with provider: NAME of the variable holding that provider key (e.g. OPENAI_API_KEY). Never the key itself.' },
+      env_file: { type: 'string', description: 'With variable: a .env file inside this project. Default: .env' }, ...CODIGO_ARG }) },
   { name: 'account', title: 'Nonimo Gateway: plan, trial, billing and Gateway state', annotations: LEER,
     description: 'Plan and price, trial days, payment state, the hosted Gateway (being created, ready, region, AI providers, update available, scheduled deletion) and the latest invoices. Needs link_account.',
     inputSchema: obj({}) },
@@ -66,11 +69,14 @@ export const DEFS_MAS = [
   { name: 'remove_provider_key', title: 'Nonimo Gateway: remove the AI provider key from the Gateway', annotations: SENSIBLE,
     description: 'Remove the key stored in the Gateway for ONE provider (openai, anthropic, gemini, mistral or azure-openai); the other providers keep theirs. Requests to that provider fail until a key is set again. To stop using a provider altogether, use gateway_action remove_provider. Asks the person first.',
     inputSchema: obj({ provider: { type: 'string', enum: ['openai', 'anthropic', 'gemini', 'mistral', 'azure-openai'] }, ...CODIGO_ARG }, ['provider']) },
+  { name: 'apps', title: 'Nonimo Gateway: my apps (one access key per app)', annotations: SENSIBLE,
+    description: '"My apps" of the Gateway panel: one access key per app (CRM, chatbot, n8n…), so usage and spend are counted per app and one app can be cut off without touching the others; the usual access key keeps working. list = the apps with their last 4 characters and their last 30 days (requests, items covered, providers, estimated spend); create = a new key for an app, written to this project\'s .env (never shown); revoke = that app\'s key stops working at once; rename. create and revoke ask the person first. Counted per app, never per person.',
+    inputSchema: obj({ action: { type: 'string', enum: ['list', 'create', 'revoke', 'rename'] }, name: { type: 'string', description: 'For create and rename: the app\'s name, 1-40 characters (e.g. CRM, chatbot).' }, app_id: { type: 'string', description: 'For revoke and rename: the id from list (app_ and 8 hex).' }, variable: { type: 'string', description: 'For create: the variable in this project\'s .env that gets the key. Default NONIMO_GATEWAY_KEY (this project then counts as that app).' }, ...CODIGO_ARG }, ['action']) },
   { name: 'health', title: 'Nonimo Gateway: health', annotations: LEER,
     description: 'Licence, engine and whether each AI provider answers with the stored key (ok, key_rejected, unreachable…), plus the "get started" steps done.',
     inputSchema: obj({}) },
   { name: 'spend', title: 'Nonimo Gateway: AI spend', annotations: LEER,
-    description: 'Estimated AI provider spend for a month (USD), by provider and model, and the last 12 months. format csv saves a file under nonimo-reports/.',
+    description: 'Estimated AI provider spend for a month, by provider and model, and the last 12 months. In Europe and Australia, total_for_the_person gives it in EUR or AUD: tell the person that, not USD. Months are counted as the Gateway counts them; never mention a time zone to the person. format csv saves a file under nonimo-reports/.',
     inputSchema: obj({ month: { type: 'string', description: 'YYYY-MM. Default: this month.' }, format: { type: 'string', enum: ['json', 'csv'] } }) },
   { name: 'audit_log', title: 'Nonimo Gateway: audit log', annotations: LEER,
     description: 'The Gateway\'s audit log (counts and codes only, never the text): list a page of rows, export to a file under nonimo-reports/ (csv or jsonl), or verify that the log chain is intact.',
@@ -123,6 +129,21 @@ function errorDeCuenta(ctx, h, gw, r) {
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { hint: 'This Nonimo server does not offer assistant account links yet.' });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { hint: 'Too many account actions; try again later.' });
   return h.mal(ctx, e, { http: r.codigo });
+}
+
+const n0 = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+/** The market's currency from the Gateway (`moneda_local`: EUR in Europe, AUD in Australia; absent elsewhere = USD). */
+function local(m) {
+  const c = m && typeof m === 'object' ? m : null;
+  const cod = ['EUR', 'AUD'].includes(c?.codigo) ? c.codigo : null;
+  const k = Number(c?.por_usd);
+  return cod && Number.isFinite(k) && k > 0.3 && k < 3 ? { currency: cod, per_usd: k } : null;
+}
+/** (Joaquín: in Europe only €, in Australia only AUD) The amount the PERSON should hear: in their market's currency when known. */
+function gastoVisible(usd, L) {
+  // Converted from the raw USD (rounding twice would move the cents).
+  if (!Number.isFinite(usd) || usd < 0) return null;
+  return L ? { amount: importe(usd * L.per_usd), currency: L.currency, approximate: true, say: `about ${importe(usd * L.per_usd)} ${L.currency}` } : { amount: importe(usd), currency: 'USD', approximate: true };
 }
 
 function vistaDelAlojado(c) {
@@ -178,6 +199,14 @@ const esTipo = (r, tipo) => r.codigo === 200 && String(r.cabeceras?.get?.('conte
 
 /** Connector id ↔ Worker id, and the names people read. */
 const DEL_WORKER = { openai: 'openai', gemini: 'gemini', mistral: 'mistral', azure: 'azure-openai' };
+/** The providers the account's Gateway has, from the Worker's `estado` (destino). `null` = not known (then the panel decides later). */
+export function proveedoresDelEstado(est) {
+  const d = est?.destino && typeof est.destino === 'object' ? est.destino : null;
+  if (!d) return null;
+  const compat = (Array.isArray(d.proveedores) && d.proveedores.length ? d.proveedores.map((x) => x?.proveedor) : [d.proveedor ?? 'openai']).map((x) => DEL_WORKER[x]).filter(Boolean);
+  const claude = ['anthropic', 'bedrock'].includes(d.claude ?? 'anthropic') ? ['anthropic'] : [];
+  return [...new Set([...compat, ...claude])];
+}
 const AL_WORKER = { openai: 'openai', gemini: 'gemini', mistral: 'mistral', 'azure-openai': 'azure' };
 const NOMBRE_PROV = { openai: 'OpenAI', gemini: 'Gemini', mistral: 'Mistral', 'azure-openai': 'Azure OpenAI' };
 const RE_RECURSO = /^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -352,8 +381,22 @@ export const H_MAS = {
     const antes = url_en_env ? gatewayDe(url_en_env, ctx.env)?.base ?? 'an unrecognised address' : null;
     const cambia = antes && antes !== c.gw.base;
     if (cambia && args.replace_gateway !== 'yes') return h.mal(ctx, 'project_already_uses_another_gateway', { current: antes, linked: c.gw.base, hint: 'Ask the person. Only if they want to switch, call again with replace_gateway: "yes".' });
-    const conf = await confirmar(ctx, 'install_keys', args, T(ctx.env, 'install_keys', { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar2'), gw: c.gw.base, cuenta: c.correo ?? T(ctx.env, 'cuenta_aqui'), carpeta: carpetaVisible(ctx.cwd) }),
-      { gw: c.gw.base }, (o, e) => h.res(ctx, o, e));
+    // (PASOS-1 B, Joaquín 2-dic) Keys + provider key in ONE window: what is saved and where, and which provider is connected.
+    const conProveedor = args.provider !== undefined || args.variable !== undefined;
+    let k = null;
+    if (conProveedor) {
+      if (args.provider === undefined || args.variable === undefined) return h.mal(ctx, 'provider_and_variable_go_together', { hint: 'Pass both, or neither (then set_provider_key afterwards).' });
+      k = h.leerClaveDeProveedor(ctx, args);
+      if (k.r) return k.r;
+      // Known not to be in this Gateway (the account says which providers it has): say so before asking anything.
+      const e = await c.w('estado');
+      const sirve = e.codigo === 200 ? proveedoresDelEstado(e.json) : null;
+      if (sirve && !sirve.includes(k.prov)) return h.mal(ctx, 'provider_not_served_by_this_gateway', { provider: k.prov, served: sirve, hint: `${k.P.nombre} is not in this Gateway yet: gateway_action add_provider adds it, or call install_keys without provider. Nothing was asked or written.` });
+    }
+    const base = { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar2'), gw: c.gw.base, cuenta: c.correo ?? T(ctx.env, 'cuenta_aqui'), carpeta: carpetaVisible(ctx.cwd) };
+    const pregunta = k ? T(ctx.env, 'install_keys_prov', { ...base, prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen }) : T(ctx.env, 'install_keys', base);
+    const conf = await confirmar(ctx, 'install_keys', args, pregunta,
+      { gw: c.gw.base, ...(k ? { p: k.prov, v: k.huella } : {}) }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'install_keys')) return h.mal(ctx, 'rate_limited_here');
     const r = await c.w('claves');
@@ -377,7 +420,17 @@ export const H_MAS = {
     const donde = guardarPanel(ctx.env, c.gw, pk);
     // Bind the account to this project's Gateway now that it has one.
     await c.w('claves_guardadas');
-    return h.res(ctx, { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(acceso)})`], gitignore: gi, panel_key_saved_in: donde, next: 'set_provider_key, then connect_project.' });
+    const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(acceso)})`], gitignore: gi, panel_key_saved_in: donde };
+    if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key, then connect_project.' });
+    // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
+    const p = panel(c.gw, pk);
+    const a = await p.get('/api/ajustes');
+    if (a.codigo !== 200) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: a.codigo === 401 ? 'panel_key_rejected' : 'gateway_unreachable' }, next: 'set_provider_key (the Gateway keys are saved), then connect_project.' });
+    if (!h.servidos(a.json).includes(k.prov)) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'provider_not_served_by_this_gateway', served: h.servidos(a.json) }, next: `gateway_action add_provider ${k.prov}, then set_provider_key. Nothing was sent to the Gateway for ${k.prov}.` });
+    const m = await h.mandarClaveDeProveedor(p, a.json, k);
+    if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then connect_project.' });
+    return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: true, key_in_gateway: true, provider_check: m.check },
+      next: 'connect_project. The app no longer needs the provider key: once the change is made, the person can remove it from the app\'s config.' });
   },
 
   async account(ctx, args, h) {
@@ -529,6 +582,81 @@ export const H_MAS = {
     return h.res(ctx, { ok: true, confirmed_by: conf.via, provider: pv, key_in_gateway: false });
   },
 
+  async apps(ctx, args, h) {
+    const k = conPanel(ctx, h); if (k.r) return k.r;
+    const accion = args.action;
+    const nombreApp = (v) => { const t = String(v ?? '').replace(/[^\p{L}\p{N} ._()&+-]/gu, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 40); return t || null; };
+    const idApp = (v) => (/^app_[0-9a-f]{8}$/.test(String(v ?? '')) ? String(v) : null);
+    const ver = async () => {
+      const r = await k.p.get('/api/aplicaciones');
+      if (r.codigo !== 200) return { e: errorDelPanel(ctx, h, r) };
+      return { J: r.json ?? {} };
+    };
+    if (accion === 'list') {
+      const v = await ver(); if (v.e) return v.e;
+      const J = v.J; const L = local(J.moneda_local);
+      const apps = (Array.isArray(J.aplicaciones) ? J.aplicaciones : []).slice(0, 50).map((x) => {
+        const u = x?.uso_30 && typeof x.uso_30 === 'object' ? x.uso_30 : null;
+        const usd = Number(u?.gasto?.usd);
+        return { app_id: idApp(x?.id), name: nombreApp(x?.nombre), key_ends_with: /^[0-9a-f]{4}$/.test(String(x?.fin)) ? x.fin : null, created: fechaDia(x?.creada), ...(fechaDia(x?.anulada) ? { revoked: fechaDia(x.anulada) } : {}),
+          ...(u ? { last_30_days: { requests: n0(u.peticiones), items_covered: n0(u.tapados),
+            by_provider: (Array.isArray(u.por_proveedor) ? u.por_proveedor : []).slice(0, 8).map((y) => ({ provider: idEstricto(String(y?.nombre ?? y?.host ?? '').toLowerCase().replace(/ /g, '-')) ?? 'other', requests: n0(y?.peticiones) })),
+            estimated_spend: gastoVisible(usd, L) } } : {}) };
+      }).filter((x) => x.app_id);
+      const R = J.resumen_30 && typeof J.resumen_30 === 'object' ? J.resumen_30 : null;
+      return h.res(ctx, { ok: true, apps, audit_log_on: J.auditoria_activa === true, ...(R ? { last_30_days: { requests: n0(R.peticiones), with_the_usual_key: n0(R.de_la_clave_de_siempre) } } : {}),
+        ...(J.danado === true ? { warning: 'The Gateway cannot read its apps file: nothing can be created, revoked or renamed until Nonimo support fixes it. Existing keys are unaffected.' } : {}),
+        ...(J.auditoria_activa === true ? {} : { note: 'Usage per app needs the audit log on (Gateway panel).' }) });
+    }
+    if (accion === 'create') {
+      if (!esProyecto(ctx.cwd)) return h.mal(ctx, 'no_project_folder');
+      const nombre = nombreApp(args.name);
+      if (!nombre) return h.mal(ctx, 'name_required');
+      const variable = args.variable ?? 'NONIMO_GATEWAY_KEY';
+      if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(variable) || variable === 'NONIMO_GATEWAY_URL') return h.mal(ctx, 'bad_variable_name');
+      if (envEnGit(ctx.cwd)) return h.mal(ctx, 'env_is_committed_to_git');
+      if (noEsFicheroNormal(path.join(ctx.cwd, '.env'))) return h.mal(ctx, 'env_is_not_a_plain_file');
+      const conf = await confirmar(ctx, 'apps', args, T(ctx.env, 'app_create', { nombre, gw: k.gw.base, variable, carpeta: carpetaVisible(ctx.cwd) }),
+        { gw: k.gw.base, a: 'create', nombre, variable }, (o, e) => h.res(ctx, o, e));
+      if (!conf.si) return conf.r;
+      if (!cabe(ctx.env, k.gw.id, 'apps_create')) return h.mal(ctx, 'rate_limited_here');
+      const r = await k.p.post('/api/aplicaciones', { accion: 'crear', nombre });
+      if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
+      const clave = String(r.json?.clave ?? '');
+      ctx.secretos.apuntar(clave);
+      if (!/^nmo_[0-9a-f]{40}$/.test(clave)) return h.mal(ctx, 'unexpected_response', { hint: 'The app may have been created without its key reaching here: list shows it; revoke it and create another.' });
+      escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: k.gw.base, [variable]: clave });
+      const gi = asegurarGitignore(ctx.cwd);
+      return h.res(ctx, { ok: true, confirmed_by: conf.via, app_id: idApp(r.json?.id), name: nombreApp(r.json?.nombre) ?? nombre, env_file: '.env', wrote: [`${variable} (${final(clave)})`], gitignore: gi,
+        note: variable === 'NONIMO_GATEWAY_KEY' ? 'This project now uses its own app key; the usual access key still works wherever else it is used.' : `Point the app at ${variable} as its Gateway key.` });
+    }
+    if (accion === 'revoke' || accion === 'rename') {
+      const id = idApp(args.app_id);
+      if (!id) return h.mal(ctx, 'app_id_required', { hint: 'apps with action list gives the ids.' });
+      const v = await ver(); if (v.e) return v.e;
+      const app = (Array.isArray(v.J.aplicaciones) ? v.J.aplicaciones : []).find((x) => x?.id === id);
+      if (!app) return h.mal(ctx, 'app_not_found');
+      if (accion === 'rename') {
+        const nombre = nombreApp(args.name);
+        if (!nombre) return h.mal(ctx, 'name_required');
+        const r = await k.p.post('/api/aplicaciones', { accion: 'renombrar', id, nombre });
+        return r.codigo === 200 ? h.res(ctx, { ok: true, app_id: id, name: nombre }) : errorDelPanel(ctx, h, r);
+      }
+      if (app.anulada) return h.res(ctx, { ok: true, app_id: id, already_revoked: fechaDia(app.anulada) });
+      const conf = await confirmar(ctx, 'apps', args, T(ctx.env, 'app_revoke', { nombre: nombreApp(app.nombre) ?? id, fin: /^[0-9a-f]{4}$/.test(String(app.fin)) ? app.fin : '????', gw: k.gw.base }),
+        { gw: k.gw.base, a: 'revoke', id }, (o, e) => h.res(ctx, o, e));
+      if (!conf.si) return conf.r;
+      if (!cabe(ctx.env, k.gw.id, 'apps_revoke')) return h.mal(ctx, 'rate_limited_here');
+      const r = await k.p.post('/api/aplicaciones', { accion: 'anular', id, confirmar: true });
+      if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
+      // (prueba real 0.2.1) If THIS project uses that key, say so: its app fails from now on.
+      const enEste = h.proyecto(ctx).clave;
+      const esteUsa = typeof enEste === 'string' && enEste.startsWith('nmo_') && enEste.endsWith(String(app.fin ?? '~'));
+      return h.res(ctx, { ok: true, confirmed_by: conf.via, app_id: id, revoked: true, ...(esteUsa ? { this_project_uses_it: true, next: 'This project\'s .env still holds the revoked key: apps create gives it a new one.' } : { note: 'The app that used this key gets errors until it is given another key (apps create).' }) });
+    }
+    return h.mal(ctx, 'bad_action', { allowed: ['list', 'create', 'revoke', 'rename'] });
+  },
+
   async health(ctx, args, h) {
     const k = conPanel(ctx, h); if (k.r) return k.r;
     const r = await k.p.get('/api/salud');
@@ -556,7 +684,8 @@ export const H_MAS = {
     const total = J.total ?? {};
     const lista = (o) => (Array.isArray(o) ? o : Object.entries(o && typeof o === 'object' ? o : {}).map(([kk, v]) => ({ k: kk, ...(v && typeof v === 'object' ? v : {}) })));
     const fila = (x) => { const id = idEstricto(String(x?.k ?? x?.id ?? x?.modelo ?? x?.proveedor ?? '').toLowerCase()); return id ? { id, usd: importe(x.usd), requests: Number.isFinite(x.peticiones) ? x.peticiones : null } : null; };
-    return h.res(ctx, { ok: true, month: mes, timezone: 'UTC', estimated: true, total_usd: importe(total.usd), requests: Number.isFinite(total.peticiones) ? total.peticiones : null,
+    const L = local(J.moneda_local);
+    return h.res(ctx, { ok: true, month: mes, estimated: true, total_usd: importe(total.usd), ...(L ? { total_for_the_person: gastoVisible(Number(total.usd), L), currency_note: `Tell the person amounts in ${L.currency} only (approximate, from the USD list prices); USD fields are for reference.` } : {}), requests: Number.isFinite(total.peticiones) ? total.peticiones : null,
       by_provider: lista(J.por_proveedor).map(fila).filter(Boolean).slice(0, 12), by_model: lista(J.por_modelo).map(fila).filter(Boolean).slice(0, 12),
       last_12_months: (Array.isArray(J.meses) ? J.meses : []).slice(-12).map((m) => ({ month: /^\d{4}-\d{2}$/.test(String(m?.mes)) ? m.mes : null, usd: importe(m?.usd) })).filter((m) => m.month) });
   },

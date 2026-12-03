@@ -75,6 +75,8 @@ export const TOPES_LOCALES = {
   team_change: 30,
   link_account: 6,
   install_keys: 4,
+  apps_create: 10,
+  apps_revoke: 10,
   confirm_questions: 60,
 };
 

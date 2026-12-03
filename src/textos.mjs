@@ -16,6 +16,7 @@ export function idiomaDe(env = process.env) {
 }
 
 const EN = {
+  entorno: 'the environment',
   nota_gemini: 'Google processes Gemini API requests outside the EU.', nota_mistral: 'Mistral runs on its EU address (api.eu.mistral.ai).',
   nota_azure: 'Nonimo then emails you a one-time link to confirm this Azure resource; until you open it, your Gateway uses OpenAI.',
 
@@ -28,6 +29,9 @@ const EN = {
   usar: 'Use', reemplazar: 'REPLACE {antes} with', dentro: ' (inside the project)',
   set_provider_key: 'Send your {prov} key ({final}, from {variable} in {origen}) to your own Gateway {gw}? It goes only there, and replaces the {cual} key it has now.',
   compatible: 'OpenAI-compatible',
+  install_keys_prov: '{accion} the Gateway {gw} of the Nonimo account {cuenta} in the folder {carpeta}, and connect {prov} to it? Only if that account is YOURS. Saved: the access key in that folder\'s .env and the panel key in your private config (Nonimo shows them only once). Connected: your {prov} key ({final}, from {variable} in {origen}) goes only to your own Gateway and replaces the {prov} key it has now.',
+  app_create: 'Create an access key for the app {nombre} in your Gateway {gw}? It goes to {variable} in the .env of {carpeta} and is not shown. Requests with it are counted as {nombre}; the usual access key keeps working.',
+  app_revoke: 'Revoke the access key of the app {nombre} (ending {fin}) in your Gateway {gw}? The app that uses it stops working AT ONCE. The other keys keep working.',
   install_keys: '{accion} the Gateway {gw} of the Nonimo account {cuenta} in the folder {carpeta}? Only if that account is YOURS. Its access key goes to that folder\'s .env and its panel key to your private config. Nonimo shows the keys only once.',
   cuenta_aqui: 'linked here', usar2: 'Use',
   billing_pay: 'Open Paddle\'s checkout for your Nonimo Gateway {gw}{plan} in your browser? You type the card there; nothing is charged here.',
@@ -49,6 +53,7 @@ const EN = {
   code_office: 'Office code: {codigo} . Give it to the people in your office; they type it in the Nonimo browser extension.',
 };
 const ES = {
+  entorno: 'las variables de entorno',
   nota_gemini: 'Google procesa las peticiones a la API de Gemini fuera de la UE.', nota_mistral: 'Mistral funciona a través de su dirección de la UE (api.eu.mistral.ai).',
   nota_azure: 'Después, Nonimo te manda un enlace de un solo uso para confirmar este recurso de Azure; hasta que lo abras, tu Gateway usa OpenAI.',
 
@@ -61,6 +66,9 @@ const ES = {
   usar: 'Usar', reemplazar: 'SUSTITUIR {antes} por', dentro: ' (dentro del proyecto)',
   set_provider_key: '¿Mandar tu clave de {prov} ({final}, de {variable} en {origen}) a tu propio Gateway {gw}? Solo va allí y sustituye a la clave de {cual} que tiene ahora.',
   compatible: 'la salida compatible con OpenAI',
+  install_keys_prov: '¿{accion} el Gateway {gw} de la cuenta de Nonimo {cuenta} en la carpeta {carpeta} y conectarle {prov}? Solo si esa cuenta es TUYA. Se guardan dos claves: la clave de acceso, en el .env de esa carpeta, y la clave del panel, en tu configuración privada (Nonimo solo las muestra una vez). Se conecta {prov}: tu clave de {prov} ({final}, sacada de {variable} en {origen}) va solo a tu propio Gateway y sustituye a la que tenga ahora.',
+  app_create: '¿Crear una clave de acceso para la aplicación {nombre} en tu Gateway {gw}? Se guarda en {variable}, en el .env de {carpeta}, y no se muestra en pantalla. Lo que se haga con ella se cuenta a nombre de {nombre}. Tu clave de acceso de siempre sigue funcionando.',
+  app_revoke: '¿Anular la clave de acceso de la aplicación {nombre} (termina en {fin}) en tu Gateway {gw}? La aplicación que la use dejará de funcionar EN EL ACTO. Las demás claves siguen funcionando.',
   install_keys: '¿{accion} el Gateway {gw} de la cuenta de Nonimo {cuenta} en la carpeta {carpeta}? Solo si esa cuenta es TUYA. La clave de acceso va al .env de esa carpeta y la clave del panel a tu configuración privada. Nonimo muestra las claves una sola vez.',
   cuenta_aqui: 'enlazada aquí', usar2: 'Usar',
   billing_pay: '¿Abrir en tu navegador el pago de Paddle de tu Nonimo Gateway {gw}{plan}? La tarjeta la escribes tú allí; aquí no se cobra nada.',
@@ -94,6 +102,7 @@ const ES_VOS = {
   code_office: 'Código de oficina: {codigo} . Pasáselo a las personas de tu oficina; lo escriben en la extensión de Nonimo de su navegador.',
 };
 const DE = {
+  entorno: 'den Umgebungsvariablen',
   nota_gemini: 'Google verarbeitet Anfragen an die Gemini-API außerhalb der EU.', nota_mistral: 'Mistral läuft über seine EU-Adresse (api.eu.mistral.ai).',
   nota_azure: 'Danach schickt Ihnen Nonimo einen Einmal-Link zur Bestätigung dieser Azure-Ressource; bis Sie ihn öffnen, nutzt Ihr Gateway OpenAI.',
 
@@ -106,6 +115,9 @@ const DE = {
   usar: 'verwenden', reemplazar: 'statt {antes} verwenden', dentro: ' (im Projekt)',
   set_provider_key: 'Ihren Schlüssel für {prov} ({final}, aus {variable} in {origen}) an Ihr eigenes Gateway {gw} senden? Er geht nur dorthin und ersetzt den bisherigen Schlüssel für {cual}.',
   compatible: 'den OpenAI-kompatiblen Anbieter',
+  install_keys_prov: 'Im Ordner {carpeta} das Gateway {gw} des Nonimo-Kontos {cuenta} {accion} und {prov} damit verbinden? Bestätigen Sie nur, wenn dieses Konto IHNEN gehört. Gespeichert werden: der Zugangsschlüssel in der .env dieses Ordners und der Dashboard-Schlüssel in Ihrer privaten Konfiguration. Nonimo zeigt beide nur einmal. Verbunden wird {prov}: Ihr Schlüssel für {prov} ({final}, aus {variable} in {origen}) geht nur an Ihr eigenes Gateway und ersetzt dort den bisherigen.',
+  app_create: 'Einen Zugangsschlüssel für die Anwendung {nombre} in Ihrem Gateway {gw} erstellen? Er wird in {variable} in der .env von {carpeta} gespeichert und nicht angezeigt. Anfragen mit diesem Schlüssel werden der Anwendung {nombre} zugeordnet. Ihr bisheriger Zugangsschlüssel bleibt gültig.',
+  app_revoke: 'Den Zugangsschlüssel der Anwendung {nombre} (endet auf {fin}) in Ihrem Gateway {gw} sperren? Die Anwendung, die ihn nutzt, funktioniert SOFORT nicht mehr. Ihre anderen Zugangsschlüssel bleiben gültig.',
   install_keys: 'Das Gateway {gw} des Nonimo-Kontos {cuenta} im Ordner {carpeta} {accion}? Nur wenn dieses Konto IHNEN gehört. Der Zugangsschlüssel kommt in die .env dieses Ordners, der Dashboard-Schlüssel in Ihre private Konfiguration. Nonimo zeigt die Schlüssel nur einmal.',
   cuenta_aqui: ' (hier verbunden)', usar2: 'verwenden',
   billing_pay: 'Die Zahlungsseite von Paddle für Ihr Nonimo Gateway {gw}{plan} im Browser öffnen? Ihre Karte geben Sie dort selbst ein; hier wird nichts berechnet.',

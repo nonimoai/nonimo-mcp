@@ -40,8 +40,8 @@ export function textoDeLaOrden(nombre, args = {}) {
       'Connect this project to the person\'s Nonimo Gateway using the nonimo tools, in this order:',
       '1. status.',
       `2. If there is no Gateway in this project: link_account${correo ? ` with email ${correo}` : ' (ask the person for the email their Gateway was created with)'}; Nonimo shows the PERSON a code in its own window (never write a code in the chat); wait until they say they typed it on the page their Nonimo email opens; then link_account again with no arguments.`,
-      `3. install_keys${gw ? ` (the Gateway should be ${gw})` : ''}. If the person has no Gateway yet, use signup instead (ask for a work email and their country).`,
-      '4. connect_project to find every AI client; for each provider it finds, set_provider_key with the NAME of the variable that holds that key.',
+      '3. connect_project to find every AI client and the NAME of the variable that holds each provider key.',
+      `4. install_keys${gw ? ` (the Gateway should be ${gw})` : ''} with provider and variable for the main provider found: the person confirms the Gateway keys and that provider key in ONE window. Then set_provider_key for each other provider found. If the person has no Gateway yet, use signup instead (ask for a work email and their country).`,
       '5. Edit the code exactly as connect_project says (only base URL and key), show the diff, then test with each provider.',
       '6. Finish with a short summary: what changed, test results, and that the old provider key can be removed from the app.',
       IDIOMA].join('\n');
