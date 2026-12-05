@@ -33,6 +33,9 @@
    `gateway_action` (activate, update, keep, add_provider / remove_provider / set_providers: a Gateway can have several), `cancel_subscription` (Nonimo emails the account holder the links),
    `usage`, `health`, `spend`, `audit_log`, `dpo_report`, `licence_report`, `settings`, `team`, `apps` (one access key per app, with its own
    usage and spend; revoke one without touching the others), `rotate_access_key`, `remove_provider_key`.
+   `team` gives colleagues the browser extension: `invite` (their work emails, the account holder's own domain only: Nonimo emails each one
+   the extension and their own line to connect; never ask for or show a code; if the holder's email is a personal one like gmail, use `add` instead) and `deploy_file` (mac or windows: the file the company's IT
+   person loads on every computer so the extension installs already connected; it is written under nonimo-deploy/, git-ignored).
    Never tell the person a time zone for usage or spend; give amounts in their market's currency (EUR in Europe, AUD in Australia).
 
 ## Rules (with or without the connector)
