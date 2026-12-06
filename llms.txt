@@ -21,7 +21,7 @@
 2. Run the connector's command "connect" (Claude Code: `/mcp__nonimo__connect`; Gemini CLI: `/connect`; VS Code: `/mcp.nonimo.connect`).
    If your assistant has no commands, call the tools in this order:
    `status` → no Gateway yet? `signup` (ask the person for a WORK email and their country: never guess) → the person opens the email
-   from Nonimo and its button takes them straight to Nonimo's payment page (nothing charged today, 10 days free; card on Paddle's page; in the Americas, no card: the link opens "Your Gateway") → `link_account` (Nonimo shows the
+   from Nonimo and its button takes them straight to Nonimo's payment page (nothing charged today, 10 days free; card on Paddle's page) → `link_account` (Nonimo shows the
    person a 6-letter code in a window on THEIR screen; Nonimo emails the account holder, who types that code on the email's page —
    the person themselves, or whoever signed up, to whom the person gives the code; you never see, type or relay it)
    → `connect_project` (finds every AI client and the NAME of the variable holding each provider key) → `install_keys` with
