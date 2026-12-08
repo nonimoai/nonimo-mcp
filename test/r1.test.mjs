@@ -1,0 +1,224 @@
+// 0.2.3 · PLANES-CLAVES-R1 · plans Pro/Business/Enterprise with aliases, the EU/AU APIs, the ONE page confirmation (no system window),
+// and the tools that finish the setup: import_custom_terms, open_panel, finish_connection, forget_gateway. Against a FAKE Worker and a
+// FAKE Gateway on 127.0.0.1. At the end, planted reds: mutated copies of src/ that these checks MUST catch.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ACCESO = 'a'.repeat(30) + 'ACCESO' + '1'.repeat(28);
+const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
+const DISP = 'c'.repeat(64);
+const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}.1765000000000.1.${'e'.repeat(32)}`;
+const ENTRADA = `https://abcdef1234.gw.nonimo.ai/#entrada=${'Q'.repeat(43)}`;
+const TERMINOS = ['Talleres Gómez Hermanos', 'Proyecto Halcón Azul', 'Clínica Santa Brígida'];
+let servidor, host;
+const S = { recibido: [], aprobado: true, avances: [], revocados: 0, guardados: [], documentos: [] };
+
+before(async () => {
+  servidor = http.createServer((q, r) => {
+    const trozos = []; q.on('data', (d) => trozos.push(d)); q.on('end', () => {
+      const bytes = Buffer.concat(trozos);
+      const j = (c, o, h = {}) => { r.writeHead(c, { 'content-type': 'application/json', ...h }); r.end(JSON.stringify(o)); };
+      if (q.url.startsWith('/api/personalizar/documento')) {
+        if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
+        S.documentos.push({ ext: new URL(q.url, 'http://x').searchParams.get('ext'), bytes: bytes.length, tipo: q.headers['content-type'] });
+        return j(200, { ok: true, leido: true, candidatos: 7 });
+      }
+      const c = bytes.length ? JSON.parse(bytes.toString('utf8')) : null;
+      S.recibido.push({ url: q.url, cuerpo: c });
+      if (q.url === '/v1/gwagente') {
+        if (c.accion === 'iniciar') return j(200, { ok: true, dispositivo: DISP, codigo: 'RSTVWX', caduca_ms: Date.now() + 900000, intervalo: 5 });
+        if (c.accion === 'recoger') return S.aprobado ? j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar' }) : j(409, { ok: false, error: 'pendiente' });
+        if (c.accion === 'avance') { S.avances.push(c); return j(200, { ok: true }); }
+        if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
+        if (c.accion === 'entrada_panel') return j(200, { ok: true, url: ENTRADA });
+        if (c.accion === 'revocar') { S.revocados += 1; return j(200, { ok: true }); }
+        return j(400, { ok: false, error: 'accion_desconocida' });
+      }
+      if (q.url === '/v1/gwprueba') return j(200, { ok: true });
+      if (q.url.startsWith('/api/')) {
+        if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
+        if (q.url === '/api/licencia') return j(200, { plan: 'empresa', plan_id: 'business', estado: 'valid', dias_restantes: 8 });
+        if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.11', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: true, clave_anthropic: false } });
+        if (q.url === '/api/personalizar/guardar') { S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
+        return j(404, { error: 'not_found' });
+      }
+      if (q.url === '/v1/chat/completions') return j(200, { choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }, { 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
+      return j(404, {});
+    });
+  });
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  host = `127.0.0.1:${servidor.address().port}`;
+});
+const vivos = [];
+after(() => { for (const p of vivos) p.kill(); servidor.close(); });
+
+/** A home folder with a project inside (and the person's lists next to it). */
+function casa() {
+  const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-r1-')));
+  const d = path.join(h, 'mi-app'); fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'app.py'), 'from openai import OpenAI\n');
+  fs.writeFileSync(path.join(d, '.env'), `OPENAI_API_KEY=sk-proj-${'z'.repeat(40)}\n`);
+  fs.writeFileSync(path.join(d, 'claves.txt'), `direccion=http://${host}/v1\nclave_acceso=${ACCESO}\nclave_panel=${PANEL}\n`);
+  fs.mkdirSync(path.join(h, 'Documentos'));
+  fs.writeFileSync(path.join(h, 'Documentos', 'clientes.csv'), `Nombre;Ciudad\n${TERMINOS[0]};Madrid\n${TERMINOS[1]};Bilbao\n${TERMINOS[0]};Madrid\n${TERMINOS[2]};12345\n`);
+  fs.writeFileSync(path.join(h, 'Documentos', 'contrato.docx'), Buffer.from('PK\u0003\u0004 fake docx'));
+  fs.mkdirSync(path.join(h, '.secreto')); fs.writeFileSync(path.join(h, '.secreto', 'lista.txt'), 'Nada\n');
+  return { h, d };
+}
+function cliente(h, cwd, { dialogo = 'off' } = {}) {
+  const env = { ...process.env, NONIMO_LANG: 'en', NONIMO_TEST_DIALOG: dialogo, NONIMO_TEST_OPEN: 'yes', NONIMO_ALLOW_HOST: host, NONIMO_API: `http://${host}`, NONIMO_LINK_WAIT_MS: '200',
+    NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_HOME_FOR_TESTS: h, NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_SHOW_LINKS: '', OPENAI_API_KEY: '' };
+  const p = spawn(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd, env, stdio: ['pipe', 'pipe', 'inherit'] });
+  vivos.push(p);
+  let buf = ''; const w = new Map(); let id = 0; const todo = [];
+  p.stdout.on('data', (dd) => { buf += dd; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); todo.push(l); const m = JSON.parse(l); w.get(m.id)?.(m); } });
+  const pedir = (method, params) => new Promise((ok) => { const i = ++id; w.set(i, ok); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: i, method, params }) + '\n'); });
+  const llamar = async (name, args = {}) => { const r = await pedir('tools/call', { name, arguments: args }); return { ...JSON.parse(r.result.content[0].text), _error: r.result.isError === true }; };
+  return { p, llamar, todo, init: () => pedir('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'antigravity', version: '1' } }) };
+}
+/** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
+async function conectado() {
+  const { h, d } = casa();
+  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = [];
+  const c = cliente(h, d); await c.init();
+  const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
+  assert.equal(a.status, 'confirm_on_the_nonimo_page');
+  const ini = S.recibido.find((x) => x.cuerpo?.accion === 'iniciar').cuerpo;
+  assert.equal(ini.cliente, 'antigravity', 'the page shows which assistant');
+  assert.equal(ini.carpeta, 'mi-app', 'and the folder (its last part only)');
+  S.aprobado = true;
+  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
+  return { h, d, c };
+}
+const nadaSecreto = (c) => { const t = c.todo.join('\n'); for (const s of [ACCESO, PANEL, DISP, TESTIGO, ENTRADA, 'Q'.repeat(43), ...TERMINOS]) assert.ok(!t.includes(s), `reached the assistant: ${s.slice(0, 20)}`); };
+
+// ── the checks a planted red must break (also run on the real src/) ─────────────────────────────────────────────────
+async function comprobaciones(dir) {
+  const m = async (f) => import(pathToFileURL(path.join(dir, f)).href + `?v=${Math.random()}`);
+  const P = await m('planes.mjs'); const C = await m('config.mjs'); const K = await m('confirmar.mjs'); const R = await m('r1.mjs');
+  const mal = [];
+  const ok = (c, que) => { if (!c) mal.push(que); };
+  for (const [x, y] of [['pro', 'pro'], ['Pro', 'pro'], [' business ', 'business'], ['despacho', 'pro'], ['empresa', 'business'], ['medida', 'enterprise'], ['a', 'pro'], ['b', 'business'], ['office', 'pro'], ['company', 'business'], ['gw-pro', 'pro'], ['gateway-empresa', 'business'], ['__proto__', null], ['constructor', null], ['toString', null], ['', null], [null, null]]) ok(P.canonPlan(x) === y, `canonPlan(${x})`);
+  ok(P.planParaElAlta('pro') === 'despacho' && P.planParaElAlta('business') === 'empresa' && P.planParaElAlta('despacho') === 'despacho', 'planParaElAlta: the word every Worker accepts');
+  ok(P.letraDelPlan('business') === 'b' && P.letraDelPlan('company') === 'b' && P.letraDelPlan('pro') === 'a', 'letraDelPlan');
+  ok(JSON.stringify(P.planVisible(null, 'empresa')) === JSON.stringify({ plan: 'business', plan_name: 'Business' }), 'planVisible from the old key');
+  ok(!P.PLANES_DE_LA_PRUEBA_ACEPTADOS.includes('enterprise') && !P.PLANES_DE_LA_PRUEBA_ACEPTADOS.includes('medida'), 'Enterprise has no web trial');
+  for (const a of ['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au']) ok(C.apiDe({ NONIMO_API: a }) === a, `apiDe ${a}`);
+  ok(C.apiDe({ NONIMO_API: 'https://api.nonimo.evil' }) === null && C.apiDe({ NONIMO_API: 'http://api.nonimo.eu' }) === null, 'apiDe: nothing else');
+  ok(C.apiDe({ NONIMO_REGION: 'au' }) === 'https://api.nonimo.com.au' && C.apiDe({}, 'https://api.nonimo.com.au') === 'https://api.nonimo.com.au', 'apiDe: AU by region or by the account');
+  for (const [n, a, op] of [['install_keys', {}, 'conectar'], ['save_keys', {}, 'conectar'], ['link_account', {}, 'conectar'], ['set_provider_key', {}, 'poner_clave'], ['rotate_access_key', {}, 'rotar_claves'], ['remove_provider_key', {}, 'quitar_proveedor'], ['team', { action: 'remove' }, 'dar_acceso'], ['gateway_action', { action: 'add_provider' }, 'anadir_proveedor'], ['apps', { action: 'create' }, 'otro_proyecto']]) ok(K.operacionDe(n, a) === op, `${n} is confirmed on the page as ${op}`);
+  for (const n of ['signup', 'billing', 'cancel_subscription', 'status', 'usage']) ok(K.operacionDe(n, {}) === null, `${n}: no question here`);
+  ok(K.operacionDe('gateway_action', { action: 'activate' }) === null, 'activate: its own page');
+  const t = R.terminosDeLista(`A\n${TERMINOS[0]}\n${TERMINOS[0].toUpperCase()}\n12345\nana@x.example\n${'x'.repeat(121)}\n  ${TERMINOS[1]}  \n`, 'txt');
+  ok(JSON.stringify(t.terminos) === JSON.stringify([TERMINOS[0], TERMINOS[1]]) && t.repetidos === 1 && t.descartados === 4, 'terminosDeLista: clean, deduplicated, no numbers/emails/too long');
+  ok(JSON.stringify(R.terminosDeLista(`Cliente;Ciudad\n${TERMINOS[2]};Bilbao\n`, 'csv').terminos) === JSON.stringify([TERMINOS[2]]), 'csv with ; : first column, no header');
+  const src = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  ok(!/osascript|zenity|notify-send|powershell|MessageBox|display dialog/.test(src), 'no native dialog anywhere in the connector');
+  return mal;
+}
+
+test('0.2.3 checks on the real src/: plans, APIs, which steps the page confirms, term lists, no native dialog', async () => {
+  assert.deepEqual(await comprobaciones(fileURLToPath(new URL('../src/', import.meta.url))), []);
+});
+
+test('0.2.3 plans: sign-up says Pro/Business (sends the word every Worker knows), Enterprise is not a trial; status says Business; billing pay sends the letter', async () => {
+  const { h, d, c } = await conectado();
+  const s = await c.llamar('status');
+  assert.equal(s.plan, 'business'); assert.equal(s.plan_name, 'Business');
+  assert.equal((await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'enterprise' })).error, 'bad_plan');
+  const r = await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'business' });
+  assert.equal(r._error, false, JSON.stringify(r));
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'empresa');
+  await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'despacho' });
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'despacho', 'the old word still works');
+  void h; void d; c.p.kill(); nadaSecreto(c);
+});
+
+test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, counts only to the assistant; refuses hidden, outside-home and .env files', async () => {
+  const { h, c } = await conectado();
+  const r = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.sent, 3, 'the first column without its header; the repeat once'); assert.equal(r.duplicates_skipped, 1); assert.equal(r.left_out, 0);
+  assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort(), 'no header, no cities');
+  assert.ok(S.guardados.every((x) => x.k === 'empresa'));
+  const p = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person' });
+  assert.equal(p.ok, true); assert.ok(S.guardados.slice(-3).every((x) => x.k === 'persona'));
+  const doc = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx' });
+  assert.equal(doc.read_by, 'your Gateway'); assert.equal(doc.candidates_found, 7);
+  assert.deepEqual(S.documentos.at(-1), { ext: 'docx', bytes: fs.statSync(path.join(h, 'Documentos', 'contrato.docx')).size, tipo: 'application/octet-stream' });
+  assert.equal((await c.llamar('import_custom_terms', { path: '~/.secreto/lista.txt' })).error, 'hidden_files_are_not_read');
+  assert.equal((await c.llamar('import_custom_terms', { path: '/etc/hosts' })).error, 'file_outside_your_home_folder');
+  assert.equal((await c.llamar('import_custom_terms', { path: '.env' })).error, 'hidden_files_are_not_read');
+  assert.equal((await c.llamar('import_custom_terms', { path: '~/conf/accounts' })).error === undefined, false);
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('0.2.3 open_panel: the one-time entry opens in the browser and never reaches the assistant', async () => {
+  const { h, c } = await conectado();
+  const r = await c.llamar('open_panel');
+  assert.equal(r.opened, true, JSON.stringify(r)); assert.equal(r.signed_in, true);
+  assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim(), ENTRADA);
+  assert.ok(!/panel key|clave del panel/i.test(JSON.stringify(r)), 'never «the panel key»');
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('0.2.3 finish_connection: test through the Gateway → the page shows step 3 with the covered count; the provider key leaves the .env only when asked', async () => {
+  const { d, c } = await conectado();
+  const r = await c.llamar('finish_connection', { provider: 'openai', remove_provider_key_from_env: 'OPENAI_API_KEY' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.covered_in_test, 3); assert.equal(r.shown_on_the_nonimo_page, true);
+  assert.deepEqual(S.avances.at(-1), { accion: 'avance', dispositivo: DISP, hechos: 3, tapados: 3 });
+  assert.equal(r.removed_from_env, 'OPENAI_API_KEY');
+  const env = fs.readFileSync(path.join(d, '.env'), 'utf8');
+  assert.ok(!env.includes('OPENAI_API_KEY') && env.includes('NONIMO_GATEWAY_KEY'));
+  assert.ok(r.offer_the_person.length >= 4 && r.offer_the_person.some((x) => /import_custom_terms/.test(x)));
+  assert.equal((await c.llamar('finish_connection', { provider: 'openai', remove_provider_key_from_env: 'NONIMO_GATEWAY_KEY' })).error, 'bad_variable', 'never its own lines');
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('0.2.3 forget_gateway: only THIS Gateway\'s files, the link revoked, the project lines only when asked; never a folder', async () => {
+  const { h, d, c } = await conectado();
+  const gwFile = fs.readdirSync(path.join(h, 'conf', 'gateways'))[0];
+  fs.writeFileSync(path.join(h, 'conf', 'gateways', 'otro123456.json'), '{}');
+  const r0 = S.revocados;
+  const r = await c.llamar('forget_gateway', { remove_project_lines: 'yes' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(S.revocados, r0 + 1);
+  assert.ok(!fs.existsSync(path.join(h, 'conf', 'gateways', gwFile)));
+  assert.ok(fs.existsSync(path.join(h, 'conf', 'gateways', 'otro123456.json')), 'another Gateway\'s file stays');
+  assert.ok(fs.existsSync(path.join(h, 'conf')), 'the folder stays');
+  const env = fs.readFileSync(path.join(d, '.env'), 'utf8');
+  assert.ok(!/NONIMO_GATEWAY/.test(env) && /OPENAI_API_KEY/.test(env));
+  c.p.kill(); nadaSecreto(c);
+});
+
+// ── planted reds: each mutation of src/ must make comprobaciones() fail ─────────────────────────────────────────────
+test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog that comes back, a dedupe that goes… are caught', async () => {
+  const SRC = fileURLToPath(new URL('../src/', import.meta.url));
+  const muta = [
+    ['un alias viejo olvidado', 'planes.mjs', "despacho: 'pro', ", ''],
+    ['__proto__ como plan', 'planes.mjs', 'return Object.hasOwn(ALIAS, k) ? ALIAS[k] : null;', 'return ALIAS[k] ?? null;'],
+    ['enterprise con prueba', 'planes.mjs', "['pro', 'business', 'despacho', 'empresa']", "['pro', 'business', 'enterprise', 'despacho', 'empresa']"],
+    ['install_keys sin preguntar', 'confirmar.mjs', "case 'link_account': case 'install_keys': case 'save_keys':", "case 'link_account': case 'save_keys':"],
+    ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai'", "'https://pruebas-api.nonimo.ai'"],
+    ['vuelve una ventana del sistema', 'r1.mjs', "import fs from 'node:fs';", "import fs from 'node:fs';\nconst _v = 'osascript';"],
+    ['los repetidos dos veces', 'r1.mjs', 'if (vistos.has(k)) { repetidos += 1; continue; }', ''],
+  ];
+  for (const [que, f, de, a] of muta) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-'));
+    try {
+      fs.cpSync(SRC, t, { recursive: true });
+      const s = fs.readFileSync(path.join(t, f), 'utf8');
+      assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
+      fs.writeFileSync(path.join(t, f), s.replace(de, a));
+      // The test hooks look for ../test/ next to src/: give the copy one too, so it behaves like the repo.
+      fs.mkdirSync(path.join(t, '..', path.basename(t) + '-test'), { recursive: true });
+      assert.ok((await comprobaciones(t)).length > 0, `🌱 ${que} → NOT caught`);
+    } finally { fs.rmSync(t, { recursive: true, force: true }); }
+  }
+});

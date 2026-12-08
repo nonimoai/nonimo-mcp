@@ -10,7 +10,7 @@ const PROVEEDOR = /^(openai|anthropic|gemini|mistral|azure-openai)$/;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PAIS = /^[A-Za-z]{2}$/;
 
-const IDIOMA = 'Talk to the person in their own language. Never ask them to paste a key into the chat, never print one, and never answer a confirmation dialog yourself.';
+const IDIOMA = 'Talk to the person in their own language. Never ask them to paste a key into the chat, never print one, and never confirm anything on the Nonimo page yourself: the person does.';
 
 export const ORDENES = [
   { name: 'connect', title: 'Connect this project to Nonimo Gateway',
@@ -39,21 +39,21 @@ export function textoDeLaOrden(nombre, args = {}) {
     case 'connect': return [
       'Connect this project to the person\'s Nonimo Gateway using the nonimo tools, in this order:',
       '1. status.',
-      `2. If there is no Gateway in this project: link_account${correo ? ` with email ${correo}` : ' (ask the person for the email their Gateway was created with)'}; Nonimo shows the PERSON a code in its own window (never write a code in the chat); wait until they say they typed it on the page their Nonimo email opens; then link_account again with no arguments.`,
-      '3. connect_project to find every AI client and the NAME of the variable that holds each provider key.',
-      `4. install_keys${gw ? ` (the Gateway should be ${gw})` : ''} with provider and variable for the main provider found: the person confirms the Gateway keys and that provider key in ONE window. Then set_provider_key for each other provider found. If the person has no Gateway yet, use signup instead (ask for a work email and their country).`,
-      '5. Edit the code exactly as connect_project says (only base URL and key), show the diff, then test with each provider.',
-      '6. Finish with a short summary: what changed, test results, and that the old provider key can be removed from the app.',
+      '2. connect_project to find every AI client, the NAME of the variable that holds each provider key, and the files to change. If the person has no Gateway yet, use signup instead (ask for a work email and their country).',
+      `3. link_account with gateway${gw ? ` ${gw}` : ' (the Gateway address from the text the person pasted)'}, plus provider, variable and files from step 2. Do NOT ask for an email${correo ? ` (only if the tool answers account_email_needed_once, use ${correo})` : ' unless the tool answers account_email_needed_once'}. Show the person the 6-letter code IN THE CHAT and tell them to type it on the Nonimo page and confirm there; when they say they did, call link_account again with the same arguments.`,
+      '4. install_keys with the same provider and variable: already confirmed on the Nonimo page, so no second question. set_provider_key for each other provider found.',
+      '5. Edit the code exactly as connect_project says (only base URL and key), show the diff, then finish_connection with the main provider: it tests through the Gateway and, only if it passes and the person agrees, removes the old provider key from the .env (remove_provider_key_from_env).',
+      '6. Finish with a short summary in plain words, then OFFER (do not do) the next steps finish_connection lists: their own confidential names (import_custom_terms: you never read the file), a test with their real app, another provider, their team, usage. If they need the Gateway panel, open_panel (never mention a panel key).',
       IDIOMA].join('\n');
     case 'status': return ['Tell the person how their Nonimo Gateway is doing. Call status, then health and usage with period today. If an account is linked, also account (plan, trial, invoices). Summarise in five lines at most.', IDIOMA].join('\n');
     case 'test': return [`Call the nonimo test tool${prov ? ` with provider ${prov}` : ' with each provider status says this Gateway serves'}. Explain the result in one or two sentences: how many items were covered on the way out and whether the made-up name, email and IBAN came back.`, IDIOMA].join('\n');
     case 'report': return [`Call dpo_report${mes ? ` for month ${mes}` : ' for last month (YYYY-MM)'}${pais ? ` and country ${pais}` : ' (ask the person for their country if you do not know it)'}, format pdf. Tell the person where the file was saved and that it holds counts only, no personal data.`, IDIOMA].join('\n');
-    case 'rotate_key': return ['The person wants a new Gateway access key. Explain first that the current key stops working at once in every app that uses it, then call rotate_access_key (they confirm in a dialog). Afterwards remind them to update other apps or servers that use the Gateway.', IDIOMA].join('\n');
+    case 'rotate_key': return ['The person wants a new Gateway access key. Explain first that the current key stops working at once in every app that uses it, then call rotate_access_key (they confirm once on the Nonimo page, with the code you show them in the chat). Afterwards remind them to update other apps or servers that use the Gateway.', IDIOMA].join('\n');
     case 'add_provider': return [
       `The person wants to use ${prov ?? 'another AI provider (ask which: openai, anthropic, gemini, mistral or azure-openai)'} through their Nonimo Gateway.`,
       '0. Anthropic (Claude) is always served on its own door: for it go straight to step 3 (to send Claude through AWS Bedrock instead, gateway_action set_providers with claude=bedrock and bedrock_region).',
       '1. Call status: if providers_served already includes it, go to step 3.',
-      '2. If not, gateway_action with action add_provider (it ADDS the provider: the ones the Gateway already has stay; Azure needs the resource name; eu_only for EU-only addresses). The person sees the final list before confirming, and the account holder confirms it from an email; wait until they say they did, then status again.',
+      '2. If not, gateway_action with action add_provider (it ADDS the provider: the ones the Gateway already has stay; Azure needs the resource name; eu_only for EU-only addresses). The account holder confirms the final list on the Nonimo page (you show them the code in the chat); then status again.',
       '3. set_provider_key with the NAME of the variable that holds that provider\'s key, then connect_project with that provider and change ONLY the code that should go to it (what goes to the other providers stays as it is), then test with that provider.',
       IDIOMA].join('\n');
     default: return null;

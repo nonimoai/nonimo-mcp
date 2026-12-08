@@ -20,6 +20,9 @@ import { texto as T } from './textos.mjs';
 import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
+import { DEFS_R1, H_R1 } from './r1.mjs';
+import { avance } from './confirmar.mjs';
+import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -128,7 +131,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'signup', title: 'Nonimo Gateway: start the free trial', annotations: SENSIBLE,
     description: 'Start the 10-day Nonimo Gateway trial for a work email. Nonimo emails that address a button that goes straight to Nonimo\'s payment page (nothing charged today, 10 days free; the card is typed by the person on Paddle\'s page, never in the assistant; in the Americas there is no card for the trial and the link opens "Your Gateway"). If the email already has a Gateway, or someone else at the company has one, nothing new starts and the result says so. After paying, the Gateway is created and the page tells the person to come back to the assistant. Asks the person to confirm first.',
-    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: ['despacho', 'empresa'], description: 'despacho = small office, empresa = company.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (small office, 15 seats) · business = Business (company, 30 seats). Enterprise is arranged with Nonimo, not here. The old words despacho/empresa still work. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
   { name: 'activate', title: 'Nonimo Gateway: activate (payment by the person)', annotations: LEER,
     description: 'How to start paying for the Gateway (the payment page from the Nonimo email: nothing charged today, 10 days free). Card details are always entered by the person on Paddle\'s page in their browser, never through the assistant.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -155,7 +158,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
-export const herramientas = () => [...DEFS, ...DEFS_MAS];
+export const herramientas = () => [...DEFS, ...DEFS_MAS, ...DEFS_R1];
 
 // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -201,7 +204,7 @@ const H = {
     const L = l.json ?? {}; const A = a.json ?? {};
     const sirve = servidos(A);
     return res(ctx, { ...out,
-      plan: codigo(L.plan, CODIGOS), licence: codigo(L.estado, CODIGOS), days_left: n(L.dias_restantes), trial_until: fecha(L.prueba_hasta),
+      ...planVisible(L.plan_id, L.plan), licence: codigo(L.estado, CODIGOS), days_left: n(L.dias_restantes), trial_until: fecha(L.prueba_hasta),
       words_this_month: n(L.palabras_mes), words_limit: n(L.tope_mes), gateway_version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
       providers_served: sirve,
       ...(alta && alta.gateway_id === gw.id && !sirve.includes(alta.provider) ? { provider_pending: alta.provider,
@@ -218,14 +221,17 @@ const H = {
     if (!base) return mal(ctx, 'api_not_allowed');
     const mercado = MERCADOS.includes(args.market) ? args.market : null;
     if (!mercado) return mal(ctx, 'market_required', { hint: 'Ask the person which country their company is in.', allowed: MERCADOS });
-    const plan = args.plan === 'empresa' ? 'empresa' : 'despacho';
+    // (0.2.3) Pro / Business; the old despacho / empresa still work. What goes to the Worker is the word EVERY Worker accepts.
+    if (args.plan !== undefined && !PLANES_DE_LA_PRUEBA_ACEPTADOS.includes(args.plan)) return mal(ctx, 'bad_plan', { allowed: PLANES_DE_LA_PRUEBA_ACEPTADOS.slice(0, 2), note: 'Enterprise is arranged with Nonimo (hello@nonimo.ai), not as a trial.' });
+    const plan = planParaElAlta(args.plan ?? 'pro');
+    const nombrePlan = NOMBRE_DEL_PLAN[canonPlan(plan)];
     const idioma = idiomaDelMercado(mercado);
     const d = destinoDelAlta(args.provider ?? 'openai', args.azure_resource);
     if (d.error) return mal(ctx, d.error, d.mas);
     const donde = T(ctx.env, mercado === 'en-au' ? 'donde_au' : 'donde_eu');
     const notas = d.nota ? T(ctx.env, d.nota) : '';
     const c = await confirmar(ctx, 'signup', args,
-      T(ctx.env, 'signup', { plan, mercado, donde, correo, prov: `${PROVEEDORES[d.proveedor].nombre}${d.recurso ? ` (https://${d.recurso}.openai.azure.com)` : ''}` }) + (notas ? ' ' + notas : ''),
+      T(ctx.env, 'signup', { plan: nombrePlan, mercado, donde, correo, prov: `${PROVEEDORES[d.proveedor].nombre}${d.recurso ? ` (https://${d.recurso}.openai.azure.com)` : ''}` }) + (notas ? ' ' + notas : ''),
       { correo, plan, base, mercado, destino: d.destino }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
     const cuerpo = { correo, plan, idioma, mercado, ...(d.destino ? { destino: d.destino } : {}) };
@@ -313,12 +319,17 @@ const H = {
     const giTxt = enProyecto ? (txtEnGit(ctx.cwd, relTxt) ? 'tracked_by_git_remove_it' : ignorarTambien(ctx.cwd, relTxt)) : null;
     const donde = guardarPanel(ctx.env, gw, k.panel);
     atarAlta(ctx.env, gw);
-    return res(ctx, { ok: true, confirmed_by: c.via, gateway: gw.base, plan: codigo(l.json?.plan, CODIGOS), trial_until: fecha(l.json?.prueba_hasta),
+    return res(ctx, { ok: true, confirmed_by: c.via, gateway: gw.base, ...planVisible(l.json?.plan_id, l.json?.plan), trial_until: fecha(l.json?.prueba_hasta),
       env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(k.acceso)})`], gitignore: gi, ...(giTxt ? { keys_file_gitignore: giTxt } : {}), panel_key_saved_in: donde,
       keys_file_tip: 'The downloaded .txt still holds the keys: suggest the person deletes it now (everything it had is saved).', next: 'set_provider_key, then connect_project.' });
   },
 
-  async set_provider_key(ctx, args) {
+  async set_provider_key(ctx, args) { return ponerClave(ctx, args, 'poner_clave'); },
+};
+
+/** set_provider_key and (0.2.3) change_provider_key: the same steps, a different line on the Nonimo page. */
+async function ponerClave(ctx, args, op) {
+  {
     const { gw, panelKey } = proyecto(ctx);
     if (!gw) return mal(ctx, SIN_GATEWAY.error, { next: SIN_GATEWAY.next });
     if (!panelKey) return mal(ctx, 'panel_key_missing', { next: 'Call save_keys with the keys file.' });
@@ -332,13 +343,16 @@ const H = {
     if (!servidos(a.json).includes(k.prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: k.prov, served: servidos(a.json), hint: `${k.P.nombre} is not in this Gateway yet: gateway_action add_provider adds it (the others stay). Nothing was sent.` });
     const c = await confirmar(ctx, 'set_provider_key', args, T(ctx.env, 'set_provider_key', { prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen, gw: gw.base,
       cual: proveedoresDe(a.json).find((x) => x.id === k.prov)?.multi ? k.P.nombre : (k.P.puerta === 'anthropic' ? 'Anthropic' : T(ctx.env, 'compatible')) }),
-      { gw: gw.base, v: huellaDe(k.valor) }, (o, e) => res(ctx, o, e));
+      { gw: gw.base, v: huellaDe(k.valor), p: k.prov, op, enProyecto: k.origen !== 'environment' }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
     const m = await mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return mal(ctx, m.error, { http: m.http });
     return res(ctx, { ok: true, confirmed_by: c.via, provider: k.prov, key_in_gateway: true, provider_check: m.check,
-      next: 'The app no longer needs this key: once connect_project is done, the person can remove it from the app\'s config.' });
-  },
+      next: 'Change the app to the Gateway address (connect_project), then finish_connection: it tests and, if the person agrees, removes the provider key from the project.' });
+  }
+}
+
+const H2 = {
 
   async connect_project(ctx, args) {
     const raiz = dentro(ctx.cwd, args.folder ?? '.');
@@ -355,21 +369,26 @@ const H = {
       after: 'When the edits are done, call test with each provider.' });
   },
 
-  async test(ctx, args) {
+  async test(ctx, args) { return (await probarCrudo(ctx, args)).r; },
+};
+
+/** (0.2.3) The test, with what finish_connection needs besides the answer: passed, covered count, reason. */
+async function probarCrudo(ctx, args) {
+  const R = (r, x = {}) => ({ r, ok: false, ...x });
     const { gw, clave, panelKey } = proyecto(ctx);
-    if (!gw || !clave) return mal(ctx, SIN_GATEWAY.error, { next: SIN_GATEWAY.next });
+    if (!gw || !clave) return R(mal(ctx, SIN_GATEWAY.error, { next: SIN_GATEWAY.next }));
     const prov = PROVEEDORES[args.provider] ? args.provider : null;
-    if (!prov) return mal(ctx, 'bad_provider', { allowed: LISTA_PROV });
+    if (!prov) return R(mal(ctx, 'bad_provider', { allowed: LISTA_PROV }));
     const P = PROVEEDORES[prov];
     // Don't send a Gemini test through a door that points at OpenAI (it would reach the wrong provider).
     let cabeceraProveedor = null;
     if (panelKey) {
       const a = await panel(gw, panelKey).get('/api/ajustes');
-      if (a.codigo === 200 && !servidos(a.json).includes(prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is not in this Gateway yet: gateway_action add_provider adds it (the others stay). Nothing was sent.` });
+      if (a.codigo === 200 && !servidos(a.json).includes(prov)) return R(mal(ctx, 'provider_not_served_by_this_gateway', { provider: prov, served: servidos(a.json), hint: `${P.nombre} is not in this Gateway yet: add_provider adds it (the others stay). Nothing was sent.` }), { reason: 'provider_not_served' });
       if (a.codigo === 200 && proveedoresDe(a.json).find((x) => x.id === prov)?.multi) cabeceraProveedor = prov;
     }
     const modelo = /^[A-Za-z0-9._:\/-]{1,80}$/.test(args.model ?? '') ? args.model : P.modelo;
-    if (!modelo) return mal(ctx, 'model_required', { hint: 'For Azure OpenAI pass the deployment name as model.' });
+    if (!modelo) return R(mal(ctx, 'model_required', { hint: 'For Azure OpenAI pass the deployment name as model.' }), { reason: 'model_required' });
     const F = { nombre: 'Lucía Fernández Ortega', correo: 'lucia.fernandez.ortega@example.com', iban: 'ES91 2100 0418 4502 0005 1332' };
     const instruccion = 'Copy back, on one line and exactly as written, the person\'s name, email and IBAN from this note.';
     const nota = `Note: ${F.nombre} (${F.correo}) asked us to refund the deposit to IBAN ${F.iban}.`;
@@ -382,18 +401,20 @@ const H = {
     const cab = (k) => { const v = Number(r.cabeceras?.get?.(k)); return Number.isFinite(v) ? v : null; };
     if (r.codigo !== 200) {
       const tipo = codigo(r.json?.error?.type ?? r.json?.error?.legacy_type ?? r.json?.error ?? r.error, CODIGOS);
-      return mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo) });
+      return R(mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo) }), { reason: tipo, hint: pista(r.codigo, tipo) });
     }
     const texto = anth ? (Array.isArray(r.json?.content) ? r.json.content : []).map((b) => (typeof b?.text === 'string' ? b.text : '')).join(' ') : String(r.json?.choices?.[0]?.message?.content ?? '');
     const plano = texto.replace(/\s+/g, ' ');
     // Only booleans leave this function: the model's text never reaches the assistant.
     const vuelta = { name: plano.includes(F.nombre), email: plano.includes(F.correo), iban: plano.replace(/ /g, '').includes(F.iban.replace(/ /g, '')) };
     const tapados = cab('x-nonimo-tapados');
-    return res(ctx, { ok: true, provider: prov, model: idEstricto(modelo.toLowerCase()) ?? 'custom', ms,
+    return { ok: true, covered: tapados ?? 0, r: res(ctx, { ok: true, provider: prov, model: idEstricto(modelo.toLowerCase()) ?? 'custom', ms,
       covered_on_the_way_out: tapados, returned_in_the_answer: cab('x-nonimo-devueltos'),
       fictional_data_back_in_answer: vuelta, fictional_data_used: F,
-      verdict: (tapados ?? 0) > 0 && vuelta.name && vuelta.email ? 'working: the provider got placeholders, the app got the real values back' : 'request went through; check the counts' });
-  },
+      verdict: (tapados ?? 0) > 0 && vuelta.name && vuelta.email ? 'working: the provider got placeholders, the app got the real values back' : 'request went through; check the counts' }) };
+}
+
+const H3 = {
 
   async usage(ctx, args) {
     const { gw, panelKey } = proyecto(ctx);
@@ -557,10 +578,12 @@ export function totalesPorDiaLocal(resumen, n, tz, ahora = Date.now()) {
   return t;
 }
 
-const AYUDA = { res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
+Object.assign(H, H2, H3);
+
+const AYUDA = { probar: probarCrudo, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
 
 export async function ejecutar(nombre, args, ctx) {
-  const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : null);
+  const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : null));
   if (!f) return mal(ctx, 'unknown_tool');
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return mal(ctx, 'bad_arguments');
   const def = herramientas().find((d) => d.name === nombre);

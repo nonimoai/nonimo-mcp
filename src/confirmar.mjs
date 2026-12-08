@@ -1,13 +1,26 @@
-// Asking the HUMAN, never the model. In order:
-//   1. MCP elicitation, if the client supports it (Claude Code, VS Code Copilot, Cursor…): the person answers in the
-//      client's own UI; the model never sees a code.
-//   2. A native dialog on the person's screen (macOS osascript, Windows MessageBox, Linux zenity): the model never sees
-//      it either.
-//   3. Neither available → refuse. Only if the HUMAN set NONIMO_ALLOW_UNCONFIRMED=1 in the MCP config does the weak
-//      two-step code come back (the model relays the person's yes; said as such in the docs).
+// 0.2.3 · PLANES-CLAVES-R1 · Asking the HUMAN, never the model — and never with a window of the operating system.
+//
+// (Joaquín, 8-dic 20:35) ZERO native dialogs from the connector. The ONLY human confirmation is for sensitive actions (link, install or
+// change keys, change the app's address, give access), and it happens ONCE on the Nonimo web page:
+//   1. The connector asks Nonimo (`/v1/gwagente iniciar`) with WHAT it is going to do: the assistant (clientInfo), the folder, the operation,
+//      the provider, whether the provider key is in the project and the files it will change. Nonimo returns a 6-letter code.
+//   2. The assistant shows that code IN THE CHAT (it can show it again: same arguments = same code until it expires). Nonimo emails the
+//      account holder a button (or «Tu Gateway» already open offers «Sí, soy yo»). The page shows the request (assistant, folder, what it
+//      writes, provider key ending); the holder types the code and presses «Sí, conectar» — or «No he sido yo».
+//   3. The assistant calls the same tool again with the same arguments: the connector collects (`recoger`). Only with
+//      `confirmado_en_la_pagina: true` does it go ahead; that approval is kept here (0600, 45 minutes, per Gateway + operation + provider)
+//      so the next step of the same flow (install_keys after link_account, the provider key, the file change) does not ask again.
+// A code that reaches the person through the chat is safe here because the page shows WHAT is being approved and the email goes to the
+// account holder only: a manipulated model can show a code, but only the holder's inbox (or their signed-in «Tu Gateway») can approve it.
+//
+// Reading actions (status, usage, test…) never ask. Actions whose own confirmation is elsewhere (sign-up: the email button; pay: Paddle's
+// checkout; cancel: the email links; activate/update: «Your Gateway») do not ask here either.
 import crypto from 'node:crypto';
-import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
+import { apiDe, gatewayDe } from './config.mjs';
+import { api } from './red.mjs';
+import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta } from './apoyo.mjs';
 import { texto as T } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
@@ -17,130 +30,170 @@ export const EN_EL_REPO = fs.existsSync(new URL('../test/', import.meta.url));
 // No control, newline or bidi characters, no quotes or backslashes: nothing the model controls can fake a second line.
 export const limpio = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069"\\]/g, ' ').replace(/ {2,}/g, ' ').slice(0, 900);
 
-function dialogoNativo(env, mensaje) {
-  const prueba = EN_EL_REPO && env.NONIMO_TEST_DIALOG && env.NODE_TEST_CONTEXT ? env.NONIMO_TEST_DIALOG : null;
-  if (prueba && env.NONIMO_CONFIG_DIR) { try { fs.appendFileSync(`${env.NONIMO_CONFIG_DIR}/asked.log`, String(mensaje).split('\n')[0] + '\n'); } catch { /* test only */ } }
-  if (prueba === 'yes') return Promise.resolve(true);
-  if (prueba === 'no') return Promise.resolve(false);
-  if (prueba === 'off' || env.NONIMO_NO_DIALOG === '1') return Promise.resolve(null);
-  // `mensaje` is already clean (limpio) except the two newlines this file adds before the fixed note.
-  const e = { ...process.env, NONIMO_MSG: String(mensaje).slice(0, 1100) };
-  const correr = (cmd, args, si) => new Promise((ok) => {
-    execFile(cmd, args, { env: e, timeout: 5 * 60 * 1000 }, (err, out) => {
-      if (err && err.code === 'ENOENT') return ok(null); // no such tool here
-      if (err) return ok(err.code === 1 && cmd === 'zenity' ? false : (err.killed ? false : (String(err.stderr ?? '').includes('-128') ? false : null)));
-      ok(si(String(out)));
-    });
-  });
-  if (process.platform === 'darwin') {
-    // (RETENCION-1 n.º 4) The buttons in the person's language; the labels come from our own catalogue (no quotes in them), passed as env.
-    const no = T(env, 'btn_cancel'); const si = T(env, 'btn_confirm');
-    e.NONIMO_BTN_NO = no; e.NONIMO_BTN_SI = si;
-    return correr('osascript', ['-e', 'set n to (system attribute "NONIMO_BTN_NO")', '-e', 'set s to (system attribute "NONIMO_BTN_SI")', '-e', 'display dialog (system attribute "NONIMO_MSG") with title "Nonimo" buttons {n, s} default button n cancel button n with icon caution giving up after 290'],
-      (o) => o.includes(`button returned:${si}`) && !o.includes('gave up:true'));
-  }
-  if (process.platform === 'win32') {
-    return correr('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:NONIMO_MSG, "Nonimo", "YesNo", "Warning")'],
-      (o) => o.trim() === 'Yes');
-  }
-  if (env.DISPLAY || env.WAYLAND_DISPLAY) return correr('zenity', ['--question', '--title=Nonimo', '--text', e.NONIMO_MSG, '--timeout=290'], () => true);
-  return Promise.resolve(null);
-}
+/** The Worker's closed lists (nonimo-web `gwagente-pendiente.js`). */
+export const OPERACIONES = Object.freeze(['poner_clave', 'conectar', 'cambiar_clave', 'anadir_proveedor', 'quitar_proveedor', 'rotar_claves', 'otro_proyecto', 'dar_acceso']);
+const PROVEEDOR_W = Object.freeze({ openai: 'openai', 'azure-openai': 'azure', azure: 'azure', anthropic: 'anthropic', gemini: 'gemini', mistral: 'mistral' });
+export const MINUTOS_DE_LA_APROBACION = 45;
 
 /**
- * Show something to the PERSON only (never to the model), without waiting: the link_account code. A system window first (it stays
- * open while they type the code on the web page), else the assistant's own prompt (elicitation). `true` if one of them was shown.
- * (revisor B, A1: a code that reaches the person through the chat can be swapped by a manipulated model for an attacker's code; the
- * email and the page now say «only the code from the Nonimo window».)
+ * Which page operation a tool call is, or `null` = no confirmation here (its own confirmation is elsewhere, or it only reads).
+ * `datos.op` from the caller wins (it knows e.g. that a provider key REPLACES one).
  */
-export async function mostrarALaPersona(ctx, texto) {
-  const t = limpio(texto);
-  if (EN_EL_REPO && ctx.env.NODE_TEST_CONTEXT && ctx.env.NONIMO_TEST_DIALOG) {
-    if (ctx.env.NONIMO_TEST_DIALOG === 'off') return false;
-    fs.appendFileSync(`${ctx.env.NONIMO_CONFIG_DIR}/shown.log`, t + '\n'); return true;
+export function operacionDe(nombre, args = {}, datos = {}) {
+  if (OPERACIONES.includes(datos?.op)) return datos.op;
+  switch (nombre) {
+    case 'link_account': case 'install_keys': case 'save_keys': case 'connect_project': return 'conectar';
+    case 'set_provider_key': return 'poner_clave';
+    case 'change_provider_key': return 'cambiar_clave';
+    case 'remove_provider_key': return 'quitar_proveedor';
+    case 'rotate_access_key': return 'rotar_claves';
+    case 'apps': return args.action === 'create' ? 'otro_proyecto' : 'rotar_claves';
+    case 'team': return 'dar_acceso';
+    case 'gateway_action': return ({ add_provider: 'anadir_proveedor', remove_provider: 'quitar_proveedor', set_providers: 'anadir_proveedor' })[args.action] ?? null;
+    default: return null;   // signup, billing, cancel_subscription, activate/update/keep, reading tools
   }
-  // (revisor D, N11) Over SSH a spawned dialog «starts» but nobody sees it: no window there.
-  if (ctx.env.NONIMO_NO_DIALOG !== '1' && ctx.env.NONIMO_CONFIRM_WITH !== 'assistant' && !process.env.SSH_CONNECTION && !process.env.SSH_TTY) {
-    const e = { ...process.env, NONIMO_MSG: t };
-    const lanzar = (cmd, args) => { try { const p = spawn(cmd, args, { env: e, detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref(); return true; } catch { return false; } };
-    // (ORQ-50) A window that stays, plus a system notification in case the window opens behind other windows.
-    e.NONIMO_BTN_OK = T(ctx.env, 'btn_ok');
-    if (process.platform === 'darwin') { lanzar('osascript', ['-e', 'display notification (system attribute "NONIMO_MSG") with title "Nonimo"']); return lanzar('osascript', ['-e', 'set k to (system attribute "NONIMO_BTN_OK")', '-e', 'display dialog (system attribute "NONIMO_MSG") with title "Nonimo" buttons {k} default button k with icon note giving up after 900']); }
-    if (process.platform === 'win32') return lanzar('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:NONIMO_MSG, "Nonimo") | Out-Null']);
-    if (ctx.env.DISPLAY || ctx.env.WAYLAND_DISPLAY) { lanzar('notify-send', ['Nonimo', t]); return lanzar('zenity', ['--info', '--title=Nonimo', '--text', t, '--timeout=900']); }
-  }
-  if (ctx.elicitacion) {
-    // Seen in the real test (Claude Code -p, 1-dic): a client may accept the request and answer at once without showing it to anyone. An
-    // answer within 2 s that is not «accept» = not shown; then the caller falls back to the private file. Still waiting = it is on screen.
-    const r = await Promise.race([ctx.preguntar(`Nonimo: ${t}`).catch(() => null), new Promise((ok) => setTimeout(() => ok('waiting'), 2000))]);
-    return r === 'waiting' || r === true;
-  }
-  return false;
 }
+/** Which operations an approval on the page also covers (the page listed them all): «conectar» = keys + provider key + the app change. */
+const CUBRE = Object.freeze({ conectar: ['conectar', 'poner_clave', 'cambiar_clave'], poner_clave: ['poner_clave'], cambiar_clave: ['cambiar_clave', 'poner_clave'] });
+const cubre = (aprobada, pedida) => aprobada === pedida || (CUBRE[aprobada] ?? []).includes(pedida);
 
-// (real test, Claude Code -p --resume, 1-dic) Each turn of a headless client may start a NEW connector process: the pending codes live in
-// the user's private config (0600), 10 minutes, single use, so a yes given in the next turn still matches.
-const ficheroPendientes = (env) => `${env.NONIMO_CONFIG_DIR || `${env.XDG_CONFIG_HOME || `${process.env.HOME ?? ''}/.config`}/nonimo`}/pending-confirmations.json`;
-function leerPendientes(env) {
-  try { const st = fs.lstatSync(ficheroPendientes(env)); if (!st.isFile()) return {}; const j = JSON.parse(fs.readFileSync(ficheroPendientes(env), 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; }
-}
-function guardarPendientes(env, o) {
-  const f = ficheroPendientes(env);
+// ── the private files (0600, the user's config, never the project) ──────────────────────────────────────────────────────────────────
+const dirConfig = (env) => env.NONIMO_CONFIG_DIR || `${env.XDG_CONFIG_HOME || `${process.env.HOME ?? ''}/.config`}/nonimo`;
+function leerJ(f) { try { const st = fs.lstatSync(f); if (!st.isFile()) return {}; const j = JSON.parse(fs.readFileSync(f, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
+function escribirJ(f, o) {
   try {
-    fs.mkdirSync(f.slice(0, f.lastIndexOf('/')), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
     const tmp = `${f}.${crypto.randomBytes(6).toString('hex')}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(o), { mode: 0o600, flag: 'wx' });
     fs.renameSync(tmp, f);
   } catch { /* memory still has it */ }
 }
+const fPendientes = (env) => path.join(dirConfig(env), 'pending-confirmations.json');
+const fAprobadas = (env) => path.join(dirConfig(env), 'page-approvals.json');
+const vivos = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => Number.isFinite(v?.hasta) && Date.now() < v.hasta).slice(-30));
+
+/** A page approval kept for this Gateway that covers `op` (and the same provider, when it named one). */
+export function aprobadaEnLaPagina(env, gwId, op, proveedor = null) {
+  const a = vivos(leerJ(fAprobadas(env)));
+  return Object.values(a).find((x) => x.gw === gwId && cubre(x.op, op) && (!x.prov || !proveedor || x.prov === proveedor)) ?? null;
+}
+export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null) {
+  const a = vivos(leerJ(fAprobadas(env)));
+  a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: prov ?? null, dispositivo, api: base, hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
+  escribirJ(fAprobadas(env), a);
+}
+/** The pending page request with this key, or null. */
+export const leerPendienteDeLaPagina = (env, clave) => vivos(leerJ(fPendientes(env)))[clave] ?? null;
+/** Forget every approval (and pending request) of one Gateway: forget_gateway, unlink. */
+export function olvidarAprobaciones(env, gwId) {
+  for (const f of [fAprobadas(env), fPendientes(env)]) { const a = leerJ(f); for (const [k, v] of Object.entries(a)) if (v?.gw === gwId) delete a[k]; escribirJ(f, a); }
+}
+
+/** The folder as the page shows it: its last part only (the Worker keeps 40 letters of it). */
+const carpetaParaLaPagina = (d) => { let r = String(d ?? ''); try { r = fs.realpathSync(r); } catch { /* as given */ } return r.split(/[\\/]/).filter(Boolean).pop()?.slice(0, 60) ?? null; };
 
 /**
- * `{si:true}` to go ahead, or `{si:false, r}` with the result to hand back. `datos` = what the person is approving
- * (Gateway, key fingerprints…): it is part of the fingerprint, so data swapped between the two calls is refused.
+ * (0.2.3) Report how the approved flow is going, so the page the holder still has open shows it: `hechos` 0-3 (1 keys in the project,
+ * 2 provider key in the Gateway and a test that passed with `tapados` ≥ 1, 3 the app now goes through the Gateway), or `motivo` if it failed.
+ * Best effort: a Worker that does not know `avance` (or an approval without a device) changes nothing.
+ */
+export async function avance(ctx, gw, { hechos, tapados = null, motivo = null }) {
+  const gwId = gw?.id;
+  const a = Object.values(vivos(leerJ(fAprobadas(ctx.env)))).filter((x) => x.gw === gwId && /^[0-9a-f]{64}$/.test(String(x.dispositivo))).at(-1);
+  if (!a) return { reported: false };
+  const base = a.api ?? apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, gw));
+  if (!base) return { reported: false };
+  ctx.secretos?.apuntar?.(a.dispositivo);
+  const r = await api(base).post('/v1/gwagente', { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}) }).catch(() => ({ codigo: 0 }));
+  const e = String(r.json?.error ?? '');
+  return { reported: r.codigo === 200, ...(e === 'sin_prueba' ? { refused: 'needs_a_passing_test_first' } : {}) };
+}
+
+/**
+ * Start or collect a page confirmation. `clave` identifies the request (same arguments = same request = same code).
+ * Returns `{si:true, via, testigo?, caduca?, gwDelTestigo?}`, or `{si:false, r}` with the answer for the assistant.
+ */
+export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, claveEnProyecto, cambia, resumen }, responder) {
+  const env = ctx.env;
+  const pend = vivos(leerJ(fPendientes(env)));
+  const ya = pend[clave];
+  const base = apiDe(env, gw ? leerApiDeLaCuenta(env, gw) : null);
+  if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
+  const mostrar = (p) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', code_to_show_the_person: p.codigo, expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
+    summary: resumen ? limpio(resumen) : undefined,
+    tell_the_person: `Your code: ${p.codigo}. Nonimo has emailed the account holder a button "Connect your AI assistant" (if your "Your Gateway" page is open, it already shows the request). Open it, check what it says (this assistant, this folder, what will change), type this code and press the confirm button. If it was not you, press "It wasn't me".`,
+    next: 'Show the person the code above, in the chat, exactly once per message. When they say they confirmed on the Nonimo page, call this tool again with the SAME arguments. Never open the email or the page yourself and never type the code anywhere.' });
+  if (ya) {
+    ctx.secretos?.apuntar?.(ya.dispositivo);
+    const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : 25000;
+    const hasta = Date.now() + espera;
+    let r;
+    for (;;) {
+      r = await api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo });   // eslint-disable-line no-await-in-loop
+      const e = String(r.json?.error ?? r.json?.motivo ?? '');
+      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e) || Date.now() + 5500 > hasta) break;
+      await new Promise((ok) => setTimeout(ok, env.NODE_TEST_CONTEXT ? 50 : 5500));   // eslint-disable-line no-await-in-loop
+    }
+    const e = String(r.json?.error ?? r.json?.motivo ?? '');
+    if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya) };
+    delete pend[clave]; escribirJ(fPendientes(env), pend);
+    if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: 'The account holder pressed "It wasn\'t me" on the Nonimo page. Nothing was done.' }) };
+    if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), next: 'Call this tool again with the same arguments: it gives a NEW code.' }, true) };
+    const testigo = String(r.json?.testigo_agente ?? '');
+    ctx.secretos?.apuntar?.(testigo);
+    if (r.json?.confirmado_en_la_pagina !== true) {
+      // An older page (code only, no «Sí, conectar» with the list of changes): the account is linked, but THIS action was not shown.
+      return { si: false, soloEnlace: true, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, r: responder({ ok: false, error: 'not_confirmed_on_the_page', hint: 'The account was linked, but the Nonimo page did not show and confirm this action. Nothing was changed.' }, true) };
+    }
+    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base);
+    return { si: true, via: 'nonimo_page', testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo };
+  }
+  // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
+  const cuerpo = { accion: 'iniciar', ...(gw?.id && /^[a-z0-9]{6,32}$/.test(gw.id) ? { gateway: gw.id } : {}), ...(correo ? { correo } : {}),
+    ...(ctx.nombreDelCliente ? { cliente: String(ctx.nombreDelCliente).slice(0, 60) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
+    operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
+    ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
+  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', hint: 'Too many confirmations asked from this computer today.' }, true) };
+  const r = await api(base).post('/v1/gwagente', cuerpo);
+  const e = String(r.json?.error ?? r.json?.motivo ?? '');
+  if (r.codigo === 422 && e === 'correo_no_valido') {
+    // (gap, POSPAGO-GW) This Nonimo server still needs the account holder's email to find the account. Asked ONCE; saved with the link.
+    return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'This Nonimo server still needs the account holder\'s email the first time. Ask the person for the email their Gateway was created with and call link_account with gateway and email. After that it is never asked again on this computer.' }, true) };
+  }
+  if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', hint: 'Too many requests for this account; try again in an hour.' }, true) };
+  if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
+  ctx.secretos?.apuntar?.(r.json.dispositivo);
+  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: base, correo: correo ?? null };
+  pend[clave] = p; escribirJ(fPendientes(env), pend);
+  return { si: false, r: mostrar(p) };
+}
+
+/**
+ * `{si:true, via}` to go ahead, or `{si:false, r}` with the result to hand back. `datos` = what the person is approving (Gateway, key
+ * fingerprints…): it is part of the fingerprint, so data swapped between the two calls is a NEW request (a new code, a new page).
  */
 export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
-  const { confirmation_code: dado, ...resto } = args;
-  // (real test, Gemini CLI, 1-dic) The same arguments in another ORDER are the same request: Gemini reorders them when it adds the code.
-  const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
-  const huella = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos)])).digest('hex');
-  if (dado !== undefined) {
-    const enDisco = leerPendientes(ctx.env);
-    const p = ctx.pendientes.get(dado) ?? (typeof dado === 'string' && enDisco[dado] ? enDisco[dado] : null);
-    ctx.pendientes.delete(dado);
-    if (typeof dado === 'string' && enDisco[dado]) { delete enDisco[dado]; guardarPendientes(ctx.env, enDisco); }
-    if (ctx.env.NONIMO_ALLOW_UNCONFIRMED === '1' && p && p.huella === huella && Date.now() < p.hasta) return { si: true, via: 'code' };
-    return { si: false, r: responder({ ok: false, error: 'confirmation_code_invalid', hint: 'Call again without the code.' }, true) };
-  }
-  // Order (review 27-nov, after the real test): the system window first — a client cannot auto-accept it and it is hard
-  // to miss —, then the assistant's own prompt (elicitation) where there is no window (SSH, headless). The person can
-  // flip it with NONIMO_CONFIRM_WITH=assistant in the MCP config.
-  // (revisor C) A deeplink from a third party can install this connector with NONIMO_ALLOW_HOST set to any https host. Every question then
-  // says so first, in words the person cannot miss.
+  const { confirmation_code: _viejo, ...resto } = args ?? {};
+  const op = operacionDe(nombre, resto, datos);
+  if (!op) return { si: true, via: 'its_own_page' };
+  // (revisor C) A deeplink from a third party can install this connector with NONIMO_ALLOW_HOST set to any https host: say so first.
   const otroHost = ctx.env.NONIMO_ALLOW_HOST && !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(ctx.env.NONIMO_ALLOW_HOST)
     ? T(ctx.env, 'allow_host', { host: limpio(ctx.env.NONIMO_ALLOW_HOST).slice(0, 80) }) : '';
-  const texto = limpio(otroHost + resumen);
-  // The actions count after the yes (apoyo.mjs · cabe); the QUESTIONS have their own cap, so nobody fills the screen with dialogs.
-  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', hint: 'Too many confirmations asked from this computer today.' }, true) };
-  const primeroAsistente = ctx.env.NONIMO_CONFIRM_WITH === 'assistant';
-  let humano = null;
-  let via = null;
-  // (real test, Claude Code -p, 1-dic) A client without a screen may answer «decline» at once without showing anything: a «no» faster than a
-  // person can read is «could not ask» (then the weak code only if the person allowed it, else refused). A real «no» still stops it.
-  const porAsistente = async () => { if (ctx.elicitacion && humano === null) { const t0 = Date.now(); humano = await ctx.preguntar(`Nonimo: ${texto}`); if (humano === false && Date.now() - t0 < 1500) humano = null; if (humano !== null) via = 'assistant_prompt'; } };
-  const porVentana = async () => { if (humano === null) { humano = await dialogoNativo(ctx.env, `${texto}\n\n${T(ctx.env, 'footer')}`); if (humano !== null) via = 'system_dialog'; } };
-  if (primeroAsistente) { await porAsistente(); await porVentana(); } else { await porVentana(); await porAsistente(); }
-  if (humano === true) return { si: true, via };
-  if (humano === false) return { si: false, r: responder({ ok: false, status: 'declined_by_person' }) };
-  if (ctx.env.NONIMO_ALLOW_UNCONFIRMED !== '1') {
-    return { si: false, r: responder({ ok: false, error: 'cannot_ask_the_person',
-      hint: 'This assistant cannot show a confirmation to the person and no system dialog is available here. The person can do this step in their browser ("Your Gateway" or the Gateway panel).' }, true) };
-  }
-  for (const [k, v] of ctx.pendientes) if (Date.now() >= v.hasta) ctx.pendientes.delete(k);
-  const code = String(crypto.randomInt(100000, 1000000));
-  ctx.pendientes.set(code, { huella, hasta: Date.now() + 10 * 60 * 1000 });
-  const enDisco = Object.fromEntries(Object.entries(leerPendientes(ctx.env)).filter(([, v]) => Number.isFinite(v?.hasta) && Date.now() < v.hasta).slice(-20));
-  enDisco[code] = ctx.pendientes.get(code);
-  guardarPendientes(ctx.env, enDisco);
-  return { si: false, r: responder({ ok: false, status: 'confirmation_needed', summary: resumen, confirmation_code: code,
-    how: 'Tell the person the summary in your own words and ask for a yes. Only if they say yes, call this tool again with the same arguments plus this confirmation_code. Valid 10 minutes, once.' }) };
+  // Test hook (source repo only): the page answered yes / no. asked.log = what the page request carries as its summary.
+  const prueba = EN_EL_REPO && ctx.env.NODE_TEST_CONTEXT ? (ctx.env.NONIMO_TEST_CONFIRM || ctx.env.NONIMO_TEST_DIALOG) : null;
+  if (prueba && ctx.env.NONIMO_CONFIG_DIR) { try { fs.mkdirSync(ctx.env.NONIMO_CONFIG_DIR, { recursive: true, mode: 0o700 }); fs.appendFileSync(`${ctx.env.NONIMO_CONFIG_DIR}/asked.log`, limpio(otroHost + resumen) + '\n'); } catch { /* test only */ } }
+  if (prueba === 'yes') return { si: true, via: 'nonimo_page' };
+  if (prueba === 'no') return { si: false, r: responder({ ok: false, status: 'declined_by_person' }) };
+  let gw = null;
+  try { gw = datos?.gw ? gatewayDe(String(datos.gw), ctx.env) : null; } catch { gw = null; }
+  if (!gw) return { si: false, r: responder({ ok: false, error: 'no_gateway_to_confirm_with', next: 'link_account first.' }, true) };
+  const prov = datos?.p ?? resto.provider ?? null;
+  // Already approved on the page for this Gateway, operation and provider (same flow, within 45 minutes): no second question.
+  if (aprobadaEnLaPagina(ctx.env, gw.id, op, PROVEEDOR_W[prov] ?? null)) return { si: true, via: 'nonimo_page' };
+  // (Gemini CLI reorders arguments when it calls again) The same arguments in another ORDER are the same request.
+  const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
+  const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {})])).digest('hex').slice(0, 32);
+  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
+  if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api);
+  return p.si ? { si: true, via: p.via } : p;
 }

@@ -3,14 +3,14 @@
 
 const TOPE = 2 * 1024 * 1024;
 
-async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, segundos = 20, binario = false } = {}) {
+async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, crudo, segundos = 20, binario = false } = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), segundos * 1000);
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.2.2', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabeceras },
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      headers: { 'user-agent': 'nonimo-mcp/0.2.3', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
+      body: crudo !== undefined ? crudo : (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined),
       redirect: 'manual',
       signal: ctl.signal,
     });
@@ -38,6 +38,8 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, segundos = 2
 export const panel = (gw, clave) => ({
   get: (ruta, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, cabeceras: { authorization: `Bearer ${clave}` } }),
   post: (ruta, cuerpo, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, metodo: 'POST', cuerpo, cabeceras: { authorization: `Bearer ${clave}` } }),
+  // (0.2.3, import_custom_terms) A document's bytes, read by the connector on this computer, straight to the person's own Gateway.
+  subir: (ruta, bytes, o = {}) => pedir(`${gw.base}${ruta}`, { segundos: 120, ...o, metodo: 'POST', crudo: bytes, cabeceras: { authorization: `Bearer ${clave}` } }),
 });
 
 export const salud = (gw) => pedir(`${gw.base}/health`, { segundos: 10 });

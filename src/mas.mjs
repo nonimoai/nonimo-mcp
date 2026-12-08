@@ -16,13 +16,14 @@
 //     the Worker emails the account holder a one-time link.
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
+import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
-import { confirmar, mostrarALaPersona } from './confirmar.mjs';
+import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
 import { texto as T, idiomaDe } from './textos.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
-import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, guardarPendiente, leerPendiente, borrarPendiente, apuntarUltima, leerUltima, iso, etiqueta, importe, moneda } from './apoyo.mjs';
+import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
+import { PLANES_DE_PAGO_ACEPTADOS, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 const LEER = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 const ESCRIBIR = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
@@ -41,8 +42,14 @@ const W = (v) => codigo(v, CODIGOS_W);
 
 export const DEFS_MAS = [
   { name: 'link_account', title: 'Nonimo Gateway: link this assistant to the account', annotations: ESCRIBIR,
-    description: 'Lets this assistant manage the account (plan, invoices, activate, keys, cancel) without any link passing through the chat. Call with the account holder\'s email: Nonimo emails the holder a link, and this returns a short CODE to show the person; they open the email and type the code. Then call again with no arguments to finish (it waits up to a minute each time). Only the holder\'s inbox can approve it.',
-    inputSchema: obj({ email: { type: 'string', description: 'The email the Gateway was created with (the account holder). Omit to finish a link already started.' } }) },
+    description: 'Links this assistant to the person\'s Nonimo account, with ONE confirmation on the Nonimo page that also covers install_keys and the provider key of the same setup (no second question). Call with gateway (the address in the text the person pasted, https://<id>.gw.nonimo.ai) and, if you already know them, provider + variable (the provider key\'s variable NAME, from connect_project) and files (the files you will change): the Nonimo page shows all of it. Do NOT ask the person for an email. It returns a 6-letter CODE: show it to the person in the chat; Nonimo emails the account holder a button (or their open "Your Gateway" page shows the request), they type the code and confirm. Then call again with the same arguments to finish (it waits about 25 seconds each time; the same code until it expires). Only if this tool answers account_email_needed_once, ask for the holder\'s email once and pass it as email.',
+    inputSchema: obj({ gateway: { type: 'string', description: 'The Gateway address (https://<id>.gw.nonimo.ai) from the text the person pasted. Default: this project\'s.' },
+      provider: { type: 'string', enum: ['openai', 'anthropic', 'gemini', 'azure-openai', 'mistral'], description: 'Optional: the provider whose key moves into the Gateway in this setup (shown on the page).' },
+      variable: { type: 'string', description: 'Optional, with provider: NAME of the variable holding that key (never the key).' },
+      env_file: { type: 'string', description: 'With variable: a .env inside this project. Default: .env' },
+      files: { type: 'string', description: 'Optional: up to 4 file names you will change, comma-separated (shown on the page).' },
+      region: { type: 'string', enum: ['eu', 'au'], description: 'Only if the person\'s account is in Australia (au) and this is not known yet.' },
+      email: { type: 'string', description: 'ONLY after account_email_needed_once: the email the Gateway was created with.' } }) },
   { name: 'unlink_account', title: 'Nonimo Gateway: unlink this assistant from the account', annotations: ESCRIBIR,
     description: 'Revoke THIS assistant\'s access to the account and forget it on this computer (other assistants the holder linked keep theirs; the holder can disconnect all of them from the email Nonimo sent when this one was linked). The project keeps working.',
     inputSchema: obj({}) },
@@ -57,7 +64,7 @@ export const DEFS_MAS = [
     inputSchema: obj({}) },
   { name: 'billing', title: 'Nonimo Gateway: pay, invoices, payment portal', annotations: ESCRIBIR,
     description: 'Opens the right Paddle page in the person\'s browser (the link is not shown in the chat; with no browser on this computer, Nonimo emails it to the account holder): "pay" = checkout to activate, choosing the plan before paying (asks the person first); "portal" = Paddle customer portal (card, invoices, cancel at Paddle); "invoice" = one invoice PDF (invoice_id from account); "check" = "I have paid: check now". Changing plan after paying is done by email to support@nonimo.ai. Card details are always typed by the person on Paddle\'s page.',
-    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: ['office', 'company'], description: 'For pay: office (small office) or company.' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
+    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro, small office) or business (Business, company). The 0.2.2 words office/company still work.' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
   { name: 'gateway_action', title: 'Nonimo Gateway: activate, update, keep, AI providers', annotations: SENSIBLE,
     description: 'Actions of the "Your Gateway" page: activate (during the trial this opens the payment step; otherwise it creates the Gateway), update (to the new Gateway version; keys stay), keep (cancel an inactivity deletion warning), and the AI providers: a Gateway can send to several OpenAI-style providers at once (OpenAI, Gemini, Mistral, Azure OpenAI) plus Claude on its own door. add_provider adds one and keeps the others; remove_provider removes one; set_providers sets the whole list (comma-separated, main first). The person sees the FINAL list before confirming, and the change is only applied after the account holder confirms it from a one-time link Nonimo emails them. Asks the person first (except keep). Needs link_account.',
     inputSchema: obj({ action: { type: 'string', enum: ['activate', 'update', 'keep', 'add_provider', 'remove_provider', 'set_providers'] }, provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'For add_provider and remove_provider.' }, providers: { type: 'string', description: 'For set_providers: the whole list, comma-separated, main first, e.g. "openai,mistral".' }, azure_resource: { type: 'string', description: 'For azure-openai: the resource name (before .openai.azure.com).' }, claude: { type: 'string', enum: ['anthropic', 'bedrock'], description: 'Where Claude requests go. Default anthropic.' }, bedrock_region: { type: 'string', description: 'For claude=bedrock: an AWS region such as eu-central-1.' }, eu_only: { type: 'string', enum: ['yes'], description: 'Only addresses that process in the EU (not possible for Gemini or Anthropic direct).' }, ...CODIGO_ARG }, ['action']) },
@@ -92,7 +99,7 @@ export const DEFS_MAS = [
     description: 'The people who use the Nonimo browser extension with this Gateway (seats: 15 on the office plan, 30 on the company plan; the Gateway enforces them). '
       + 'invite (emails, up to 10; needs link_account): Nonimo emails each colleague the extension with their own line to connect, and the account holder one summary; only addresses of the holder\'s own email domain (or its subdomains); asks the person first. Use it again for someone who has not connected yet: they get a new line. '
       + 'deploy_file (system mac or windows): writes into this project, under nonimo-deploy/ (git-ignored), the file the company\'s IT person loads on every computer so Chrome and Edge install the extension already connected, with a README (Intune and Google Workspace: the README gives the values); it makes a NEW office code, so it asks the person first. '
-      + 'Also: list; add (alias) or new_code (id) → the activation code is shown to the person in a Nonimo window, never in the chat and never in a file; rename; remove; approve; office_code / office_code_off; require_approval / no_approval. remove and office_code ask the person first.',
+      + 'Also: list; add (alias) or new_code (id) → the activation code comes back for you to show the person in the chat (to hand to that colleague), never into a file; rename; remove; approve; office_code / office_code_off; require_approval / no_approval. remove and office_code ask the person first.',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'invite', 'deploy_file', 'add', 'new_code', 'rename', 'remove', 'approve', 'office_code', 'office_code_off', 'require_approval', 'no_approval'] }, id: { type: 'string' }, alias: { type: 'string', description: 'A short name for the person (no email needed).' },
       emails: { type: 'string', description: 'For invite: work emails of colleagues, comma-separated, same domain as the account holder. Up to 10 per call.' },
       system: { type: 'string', enum: SISTEMAS, description: 'For deploy_file: mac (.mobileconfig) or windows (.reg, Group Policy).' },
@@ -102,13 +109,13 @@ export const DEFS_MAS = [
 
 // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function conPanel(ctx, h) {
+export function conPanel(ctx, h) {
   const { gw, clave, panelKey } = h.proyecto(ctx);
   if (!gw) return { r: h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next }) };
   if (!panelKey) return { r: h.mal(ctx, 'panel_key_missing', { next: 'Call install_keys (after link_account) or save_keys with the keys file.' }) };
   return { gw, clave, p: panel(gw, panelKey) };
 }
-function errorDelPanel(ctx, h, r) {
+export function errorDelPanel(ctx, h, r) {
   if (r.codigo === 401) return h.mal(ctx, 'panel_key_rejected', { hint: 'The panel key saved here no longer works (keys regenerated?). Get the new keys: install_keys, or save_keys with a new keys file.' });
   if (r.codigo === 402) return h.mal(ctx, 'trial_ended', { next: 'billing with action pay.' });
   if (r.codigo === 0) return h.mal(ctx, 'gateway_unreachable');
@@ -118,20 +125,20 @@ function errorDelPanel(ctx, h, r) {
 }
 
 /** The agent token for this project's Gateway. Bound: the file is per Gateway id and must name the same address. */
-function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
+export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
   const { gw } = h.proyecto(ctx);
   const g = gw ?? (sinGatewayVale ? leerUltima(ctx.env, ctx.cwd) : null);
   if (!g) return { r: h.mal(ctx, h.SIN_GATEWAY.error, { next: 'link_account with the account holder\'s email, then install_keys.' }) };
   const testigo = leerCuenta(ctx.env, g);
   if (!testigo) return { r: h.mal(ctx, 'account_not_linked', { gateway: g.base, next: 'Call link_account with the account holder\'s email.' }) };
   ctx.secretos.apuntar(testigo);
-  const base = apiDe(ctx.env);
+  const base = apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, g));   // (0.2.3) the API this account lives in (EU or AU)
   if (!base) return { r: h.mal(ctx, 'api_not_allowed') };
   const w = (accion, extra = {}) => api(base).post('/v1/gwagente', { accion, testigo_agente: testigo, ...extra });
   return { gw: g, w, base, sinGatewayEnElProyecto: !gw, correo: leerCorreoDeLaCuenta(ctx.env, g) };
 }
 /** A Worker answer that says the token is gone (expired, revoked, keys regenerated): forget it here too. */
-function errorDeCuenta(ctx, h, gw, r) {
+export function errorDeCuenta(ctx, h, gw, r) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { hint: 'This Nonimo server does not offer assistant account links yet.' });
@@ -173,12 +180,11 @@ function vistaDelAlojado(c) {
   };
 }
 
-const PLAN_W = { office: 'a', company: 'b' };
 /**
  * Open the link in the person's browser; where there is none (SSH, a server), ask Nonimo to EMAIL it to the account holder (needs the account
  * link). Never a file path for a person (ORQ-50, 1-dic). Without an account link and without a browser: say where to do it.
  */
-async function abrirOMandar(ctx, h, c, url, tipo, pedido) {
+export async function abrirOMandar(ctx, h, c, url, tipo, pedido) {
   const a = await abrirEnlace(ctx.env, url, tipo, tipo);
   if (!a.needs_email) return a;
   if (!c?.w) return { opened: false, tell_the_person: 'No browser could be opened on this computer. Open "Your Gateway" from your Nonimo email and do it there.' };
@@ -296,63 +302,40 @@ export function planDeProveedores(d, accion, args = {}, env = { NONIMO_LANG: 'en
 
 export const H_MAS = {
   async link_account(ctx, args, h) {
-    const base = apiDe(ctx.env);
-    if (!base) return h.mal(ctx, 'api_not_allowed');
+    // (0.2.3, AG-10) No email question: the Gateway address (in the text the person pasted, or this project's .env) finds the account. The
+    // code goes in the CHAT; the person confirms ONCE on the Nonimo page, which lists what this assistant will do (keys, provider key,
+    // files). That approval covers install_keys and the provider key of the same flow: no second question.
+    if (args.region !== undefined && !Object.hasOwn(API_DE_LA_REGION, args.region)) return h.mal(ctx, 'bad_region', { allowed: Object.keys(API_DE_LA_REGION) });
+    let dado = null;
+    if (args.gateway !== undefined) {
+      const g = String(args.gateway).trim();
+      try { dado = gatewayDe(/^[a-z0-9]{6,32}$/.test(g) ? `https://${g}.gw.nonimo.ai` : new URL(g).origin, ctx.env); } catch { dado = null; }
+      if (!dado) return h.mal(ctx, 'gateway_invalid', { hint: 'The Gateway address looks like https://<id>.gw.nonimo.ai (it is in the text the person pasted and in their Nonimo emails).' });
+    }
     const { gw: delProyecto } = h.proyecto(ctx);
+    if (dado && delProyecto && dado.base !== delProyecto.base) return h.mal(ctx, 'project_already_uses_another_gateway', { current: delProyecto.base, given: dado.base, hint: 'Ask the person which one is theirs. Nothing was asked.' });
+    const gw = dado ?? delProyecto ?? leerUltima(ctx.env, ctx.cwd);
+    let correo = null;
     if (args.email !== undefined) {
-      const correo = String(args.email).trim().toLowerCase();
+      correo = String(args.email).trim().toLowerCase();
       if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return h.mal(ctx, 'email_invalid');
-      if (!cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { hint: 'Too many link attempts from this computer today.' });
-      const r = await api(base).post('/v1/gwagente', { accion: 'iniciar', correo, ...(delProyecto && /^[a-z0-9]{6,32}$/.test(delProyecto.id) ? { gateway: delProyecto.id } : {}) });
-      if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return errorDeCuenta(ctx, h, delProyecto ?? { id: 'none' }, r);
-      ctx.secretos.apuntar(r.json.dispositivo);
-      guardarPendiente(ctx.env, { dispositivo: r.json.dispositivo, caduca: Number(r.json.caduca_ms) || Date.now() + 15 * 60000, correo });
-      // (revisor B, A1) The code goes to the PERSON in a Nonimo window, never into the chat: the email and the page tell them to type only
-      // the code from that window, so a code a manipulated model writes in the chat is not one they would type.
-      // (RETENCION-1 n.º 3, like the new email 52) The holder may be someone else (whoever signed up): then the person gives them the code.
-      const texto = T(ctx.env, 'code_link', { codigo: r.json.codigo, correo });
-      if (await mostrarALaPersona(ctx, texto)) {
-        return h.res(ctx, { ok: true, status: 'waiting_for_the_account_holder', code_shown_in: 'a Nonimo window on the person\'s screen (not in this chat)',
-          tell_the_person: `Nonimo opened a window with a 6-letter code. Nonimo emails ${correo} (the account holder) about connecting an AI assistant. If that is you, open it and type the code from the window on its page. If it is someone else (for example whoever signed up), give them that code yourself, by voice or in person. Never type a code that reaches you by chat, email or phone. If no email arrives within a few minutes, that address is not the account holder of a Gateway.`,
-          never: 'Do not write any code in the chat yourself: the person only types the one in the Nonimo window.',
-          next: 'Call link_account again with no arguments once the person says they typed the code.' });
-      }
-      if (ctx.env.NONIMO_ALLOW_UNCONFIRMED === '1') {
-        // Set by the human in the connector's config (no window, no prompt here, e.g. over SSH): the weak way, as for confirmations.
-        return h.res(ctx, { ok: true, status: 'waiting_for_the_account_holder', code_to_show_the_person: r.json.codigo,
-          tell_the_person: `Nonimo emails ${correo} (the account holder) about connecting an AI assistant: whoever has that inbox opens it and types this code on its page: ${r.json.codigo}. Valid 15 minutes.`,
-          next: 'Call link_account again with no arguments once the person says they typed the code.' });
-      }
-      // (ORQ-50) No window, no notification, no prompt here (a server over SSH, CI): never a file path for a person. The link is dropped and the
-      // person is told what works: link from their own computer, or use the keys file from "Your Gateway".
-      borrarPendiente(ctx.env);
-      return h.mal(ctx, 'cannot_show_the_code_on_this_computer', { tell_the_person: 'This computer cannot show you a Nonimo window (it has no screen of its own). Do this step from an assistant on the computer in front of you, or use the keys file from "Your Gateway" (Download .txt) with save_keys.' });
-    }
-    const p = leerPendiente(ctx.env);
-    if (!p) return h.mal(ctx, 'no_link_in_progress', { next: 'Call link_account with the account holder\'s email.' });
-    ctx.secretos.apuntar(p.dispositivo);
-    const hasta = Date.now() + (Number(ctx.env.NONIMO_LINK_WAIT_MS) > 0 && ctx.env.NODE_TEST_CONTEXT ? Number(ctx.env.NONIMO_LINK_WAIT_MS) : 60000);
-    let r;
-    for (;;) {
-      r = await api(base).post('/v1/gwagente', { accion: 'recoger', dispositivo: p.dispositivo });   // eslint-disable-line no-await-in-loop
-      const e = W(r.json?.error ?? r.json?.motivo);
-      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e) || Date.now() + 5500 > hasta) break;
-      await new Promise((ok) => setTimeout(ok, Number(ctx.env.NODE_TEST_CONTEXT ? 50 : 5500)));   // eslint-disable-line no-await-in-loop
-    }
-    const e = W(r.json?.error ?? r.json?.motivo);
-    if (r.codigo !== 200) {
-      if (['pendiente', 'despacio'].includes(e)) return h.res(ctx, { ok: false, status: 'still_waiting', next: 'The person has not typed the code yet. Call link_account again (no arguments) when they have.' });
-      borrarPendiente(ctx.env);
-      return h.mal(ctx, e === 'caducado' ? 'link_expired' : e, { next: 'Start again: link_account with the email.' });
-    }
-    const testigo = String(r.json?.testigo_agente ?? '');
-    ctx.secretos.apuntar(testigo);
-    borrarPendiente(ctx.env);
+    } else if (gw) correo = leerCorreoDeLaCuenta(ctx.env, gw);
+    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, 'link:none')) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.' });
+    const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
+    if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
+    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { hint: 'Too many link attempts from this computer today.' });
+    let k = null;
+    if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
+    const p = await porLaPagina({ ...ctx, env }, { clave: `link:${gw?.id ?? 'none'}`, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
+      resumen: null }, (o, e) => h.res(ctx, o, e));
+    if (!p.si && !p.soloEnlace) return p.r;
+    const testigo = String(p.testigo ?? '');
+    const base = p.api;
     // Which Gateway is this token for? Ask with the token itself; bind it to that address.
     const est = await api(base).post('/v1/gwagente', { accion: 'estado', testigo_agente: testigo });
-    let gw = null;
-    try { gw = est.json?.url_base ? gatewayDe(new URL(String(est.json.url_base)).origin, ctx.env) : null; } catch { gw = null; }
-    if (!gw) {
+    let gwT = null;
+    try { gwT = est.json?.url_base ? gatewayDe(new URL(String(est.json.url_base)).origin, ctx.env) : null; } catch { gwT = null; }
+    if (!gwT) {
       // Not created yet (trial not activated): bind to "pending" and tell the person to activate first.
       if (est.codigo === 200 && codigo(est.json?.estado, ESTADOS_ALOJADO) === 'ninguno') {
         await api(base).post('/v1/gwagente', { accion: 'revocar', testigo_agente: testigo });
@@ -360,15 +343,17 @@ export const H_MAS = {
       }
       return errorDeCuenta(ctx, h, { id: 'none' }, est);
     }
-    if (delProyecto && delProyecto.base !== gw.base) {
+    if (gw && gw.base !== gwT.base) {
       // A token for ANOTHER Gateway than the one this project uses: never kept, and switched off at once.
       await api(base).post('/v1/gwagente', { accion: 'revocar', testigo_agente: testigo });
-      return h.mal(ctx, 'account_is_for_another_gateway', { project_gateway: delProyecto.base, account_gateway: gw.base, hint: 'Nothing was kept and that link was revoked. Use the email of the holder of THIS project\'s Gateway.' });
+      return h.mal(ctx, 'account_is_for_another_gateway', { project_gateway: gw.base, account_gateway: gwT.base, hint: 'Nothing was kept and that link was revoked.' });
     }
-    guardarCuenta(ctx.env, gw, testigo, Number(r.json?.caduca_ms), p.correo);
-    apuntarUltima(ctx.env, gw, ctx.cwd);
-    return h.res(ctx, { ok: true, linked: true, gateway: gw.base, valid_until: iso(new Date(Number(r.json?.caduca_ms) || Date.now()).toISOString()), stored: 'in your private config, not in the project',
-      next: delProyecto ? 'account, billing, gateway_action…' : 'install_keys puts the keys in this project.' });
+    guardarCuenta(ctx.env, gwT, testigo, p.caduca, correo, base);
+    apuntarUltima(ctx.env, gwT, ctx.cwd);
+    if (p.si && p.dispositivo) apuntarAprobada(ctx.env, gwT.id, 'conectar', null, p.dispositivo, base);
+    return h.res(ctx, { ok: true, linked: true, gateway: gwT.base, confirmed_on_the_nonimo_page: p.si === true, valid_until: iso(new Date(Number(p.caduca) || Date.now()).toISOString()), stored: 'in your private config, not in the project',
+      next: p.si ? (delProyecto ? 'install_keys (with provider + variable if the project has the provider key): already confirmed on the page, no second question.' : 'install_keys puts the keys in this project (already confirmed on the page).')
+        : 'Linked. The next sensitive step asks for one confirmation on the Nonimo page.' });
   },
 
   async unlink_account(ctx, args, h) {
@@ -404,7 +389,7 @@ export const H_MAS = {
     const base = { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar2'), gw: c.gw.base, cuenta: c.correo ?? T(ctx.env, 'cuenta_aqui'), carpeta: carpetaVisible(ctx.cwd) };
     const pregunta = k ? T(ctx.env, 'install_keys_prov', { ...base, prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen }) : T(ctx.env, 'install_keys', base);
     const conf = await confirmar(ctx, 'install_keys', args, pregunta,
-      { gw: c.gw.base, ...(k ? { p: k.prov, v: k.huella } : {}) }, (o, e) => h.res(ctx, o, e));
+      { gw: c.gw.base, op: 'conectar', ...(k ? { p: k.prov, v: k.huella, enProyecto: k.origen !== 'environment' } : {}) }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'install_keys')) return h.mal(ctx, 'rate_limited_here');
     const r = await c.w('claves');
@@ -428,6 +413,8 @@ export const H_MAS = {
     const donde = guardarPanel(ctx.env, c.gw, pk);
     // Bind the account to this project's Gateway now that it has one.
     await c.w('claves_guardadas');
+    // (0.2.3) The Nonimo page the holder confirmed on shows step 1 done (keys in the project).
+    await avance(ctx, c.gw, { hechos: 1 });
     const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(acceso)})`], gitignore: gi, panel_key_saved_in: donde };
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key, then connect_project.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
@@ -452,7 +439,7 @@ export const H_MAS = {
       .filter((x) => /^txn_[0-9a-z]{26}$/.test(String(x?.id)))
       .map((x) => ({ invoice_id: x.id, date: fechaDia(x.fecha), amount: importe(x.importe), currency: moneda(x.moneda), status: codigo(x.estado, ['pagada', 'pendiente']) === 'pagada' ? 'paid' : 'pending' }));
     return h.res(ctx, { ok: true, gateway: c.gw.base, ...vistaDelAlojado({ ...(e.json ?? {}) }),
-      plan: ({ despacho: 'office', a: 'office', empresa: 'company', b: 'company' })[codigo(S.plan, ['despacho', 'empresa', 'a', 'b'])] ?? null, ...(S.ciclo ? { billing_cycle: codigo(S.ciclo, ['mes', 'ano']) === 'ano' ? 'yearly' : 'monthly' } : {}),
+      ...planVisible(S.plan_id, S.plan), ...(S.ciclo ? { billing_cycle: codigo(S.ciclo, ['mes', 'ano']) === 'ano' ? 'yearly' : 'monthly' } : {}),
       ...(prueba ? { trial: { last_day: fechaDia(prueba.ultimo), first_charge: fechaDia(prueba.primer_cobro), days_left: Number.isFinite(prueba.quedan) ? prueba.quedan : null, card_added: prueba.con_tarjeta === true } } : {}),
       paid: Boolean(S.pagado ?? S.suscripcion ?? (facturas.some((x) => x.status === 'paid'))),
       invoices: facturas, next: 'billing (pay, portal, invoice) · gateway_action · cancel_subscription' });
@@ -466,13 +453,14 @@ export const H_MAS = {
       return r.codigo === 200 ? h.res(ctx, { ok: true, checking: true, next: 'status in a minute shows the licence.' }) : errorDelPanel(ctx, h, r);
     }
     if (accion === 'pay') {
-      const plan = args.plan === undefined ? null : PLAN_W[args.plan];
-      if (args.plan !== undefined && !plan) return h.mal(ctx, 'bad_plan', { allowed: Object.keys(PLAN_W) });
+      // (0.2.3) pro / business (or the 0.2.2 office / company) → the letter every Worker accepts (a / b).
+      const plan = args.plan === undefined ? null : (PLANES_DE_PAGO_ACEPTADOS.includes(args.plan) ? letraDelPlan(args.plan) : null);
+      if (args.plan !== undefined && !plan) return h.mal(ctx, 'bad_plan', { allowed: PLANES_DE_PAGO_ACEPTADOS.slice(0, 2) });
       const { gw } = h.proyecto(ctx);
       const c = conCuenta(ctx, h);
       const gwId = c.gw?.id ?? gw?.id;
       if (!gwId) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
-      const conf = await confirmar(ctx, 'billing', args, T(ctx.env, 'billing_pay', { gw: c.gw?.base ?? gw.base, plan: plan ? T(ctx.env, 'plan_x', { plan: args.plan }) : '' }),
+      const conf = await confirmar(ctx, 'billing', args, T(ctx.env, 'billing_pay', { gw: c.gw?.base ?? gw.base, plan: plan ? T(ctx.env, 'plan_x', { plan: NOMBRE_DEL_PLAN[canonPlan(args.plan)] }) : '' }),
         { gw: c.gw?.base ?? gw.base, plan }, (o, e) => h.res(ctx, o, e));
       if (!conf.si) return conf.r;
       if (!cabe(ctx.env, gwId, 'billing_pay')) return h.mal(ctx, 'rate_limited_here');
@@ -793,11 +781,14 @@ export const H_MAS = {
     const r = await k.p.post(ruta, cuerpo);
     if (r.codigo !== 200) return h.mal(ctx, codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias']), { http: r.codigo });
     if (typeof r.json?.codigo === 'string') {
-      // An activation code is a credential for one person: shown to the admin in a Nonimo window, never in the chat and never in a file.
-      const c = r.json.codigo;
-      ctx.secretos.apuntar(c);
-      const visto = await mostrarALaPersona(ctx, accion === 'office_code' ? T(ctx.env, 'code_office', { codigo: c }) : T(ctx.env, 'code_team', { codigo: c, nombre: alias ?? id }));
-      return h.res(ctx, { ok: true, action: accion, ...(visto ? { code_shown_in: 'a Nonimo window on the person\'s screen (not in this chat)' } : { code_in: 'the Gateway dashboard, People section (no window could be shown here)' }) });
+      // (0.2.3, no system windows) An activation code is a credential for ONE extension seat: it goes in the chat for the admin to hand over
+      // (the same as the Gateway panel shows it). It only connects a browser extension to THIS Gateway, uses one seat, and the admin can
+      // remove that person (team remove) at any time. Never written to a file.
+      const c = String(r.json.codigo);
+      if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
+      return h.res(ctx, { ok: true, action: accion, code_to_give: c, for: accion === 'office_code' ? 'the people in this office' : (alias ?? id),
+        tell_the_person: limpio(accion === 'office_code' ? T(ctx.env, 'code_office', { codigo: c }) : T(ctx.env, 'code_team', { codigo: c, nombre: alias ?? id })),
+        never: 'Show it only to the person in this chat. Do not paste it into any file, ticket, email or other tool.' });
     }
     return h.res(ctx, { ok: true, action: accion });
   },
@@ -838,7 +829,7 @@ async function invitar(ctx, args, h, k) {
   const skipped = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).map((x) => ({ email: correos.includes(String(x?.correo)) ? x.correo : null, reason: MOTIVO_VISIBLE[codigo(x?.motivo, MOTIVOS_INVITAR)] ?? 'other' }));
   // An account holder on gmail/outlook/icloud…: "their domain" would be half the world, so the Worker invites nobody by email. `add` still works.
   if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) {
-    return h.res(ctx, { ok: false, invited: [], skipped, next: 'The account holder\'s email is a personal one (gmail, outlook…), so Nonimo does not send invitations by email. Use team add with each person\'s name: their connection line shows in a Nonimo window for the person to pass on.' });
+    return h.res(ctx, { ok: false, invited: [], skipped, next: 'The account holder\'s email is a personal one (gmail, outlook…), so Nonimo does not send invitations by email. Use team add with each person\'s name: you show each activation code in the chat for the person to pass on.' });
   }
   if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, next: 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
   const conf = await confirmar(ctx, 'team', { ...args, emails: validos }, T(ctx.env, 'team_invite', { n: validos.length, correos: validos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos }, (o, e) => h.res(ctx, o, e));

@@ -22,11 +22,20 @@ export function gatewayDe(url, env = process.env) {
   return { base, id: alojado ? u.hostname.split('.')[0] : u.host.replace(/[^a-z0-9]/gi, '-'), openai: `${base}/v1`, anthropic: base, panel: `${base}/` };
 }
 
-/** Nonimo's own API (sign-up). Production, or the test twin. Nothing else. */
-export function apiDe(env = process.env) {
-  const a = env.NONIMO_API || 'https://api.nonimo.ai';
+/**
+ * Nonimo's own API. (0.2.3, R1) Two regions: Europe (api.nonimo.eu; api.nonimo.ai is the same EU Worker) and Australia
+ * (api.nonimo.com.au). An Australian account only exists in the Australian Worker (the agent channel does not cross regions), so the
+ * connector uses, in this order: NONIMO_API set by the human in the MCP config · the API this Gateway's account was linked through
+ * (saved per Gateway) · NONIMO_REGION (eu | au) · api.nonimo.ai. Production, or the test twin. Nothing else.
+ */
+export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
+export const API_DE_LA_REGION = Object.freeze({ eu: 'https://api.nonimo.eu', au: 'https://api.nonimo.com.au' });
+export const HOSTS_DE_LA_API = Object.freeze(APIS.map((a) => new URL(a).hostname));
+export function apiDe(env = process.env, guardada = null) {
+  const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
+  const a = env.NONIMO_API || guardada || region || 'https://api.nonimo.ai';
   if (env.NONIMO_ALLOW_HOST && a === `http://${env.NONIMO_ALLOW_HOST}` && /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(env.NONIMO_ALLOW_HOST)) return a; // tests
-  return ['https://api.nonimo.ai', 'https://pruebas-api.nonimo.ai'].includes(a) ? a : null;
+  return APIS.includes(a) ? a : null;
 }
 
 /** A path the assistant names must stay inside the project. Resolves symlinks of existing parents. */
@@ -134,6 +143,18 @@ export function envEnGit(raiz) {
 }
 
 // ── the panel key, outside the project ───────────────────────────────────────────────────────────────────────────
+
+/** (0.2.3, forget_gateway / finish_connection) Remove these variables' lines from a .env; everything else stays. How many went. */
+export function quitarDelEnv(fichero, nombres) {
+  if (noEsFicheroNormal(fichero)) return 0;
+  let lineas = [];
+  try { lineas = fs.readFileSync(fichero, 'utf8').split(/\r?\n/); } catch { return 0; }
+  const fuera = new Set(nombres);
+  const quedan = lineas.filter((l) => { const m = RE_LINEA.exec(l); return !(m && fuera.has(m[1])); });
+  const n = lineas.length - quedan.length;
+  if (n) escribirSeguro(fichero, quedan.join('\n').replace(/\n*$/, '\n'), 0o600);
+  return n;
+}
 
 export function carpetaDeConfig(env = process.env) {
   return env.NONIMO_CONFIG_DIR || path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'nonimo');

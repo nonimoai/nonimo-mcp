@@ -12,14 +12,21 @@ only to the customer's own `https://<id>.gw.nonimo.ai`. No key goes back to the 
 three are chosen at `signup` with `provider`, Azure with `azure_resource` and an email link the person opens; the
 connector checks what the Gateway serves and sends nothing otherwise).
 
-**The person confirms** `signup`, `save_keys`, `install_keys`, `set_provider_key`, `apps` create and revoke, and the other sensitive steps: in the assistant's own prompt (MCP elicitation),
-or in a system dialog (macOS, Windows, Linux with zenity). `NONIMO_CONFIRM_WITH=dialog` in the MCP config always uses the system window
-(easier to spot than a prompt inside a terminal). With neither, the step is refused unless the person set
-`NONIMO_ALLOW_UNCONFIRMED=1` in the MCP config (then the assistant relays their yes with a one-time code).
+**The account holder confirms ONCE, on the Nonimo page** (0.2.3): linking, the keys, a provider key, provider changes, new access
+keys and team access. The tool returns a 6-letter code that the assistant shows in the chat; Nonimo emails the account holder a button
+(or their open "Your Gateway" page shows the request: which assistant, which folder, what changes), they type the code and confirm.
+One confirmation covers the whole setup for 45 minutes. **The connector never opens a window of its own.** Sign-up, payment and
+cancellation are confirmed on their own pages (the email button, Paddle, the email links). Reading tools never ask.
+
+**Plans** are Pro, Business and Enterprise (`pro`, `business`, `enterprise`); the old words `despacho`/`empresa`/`office`/`company` still work.
+
+**Finishing the setup** (0.2.3): `finish_connection` (a real test through the Gateway, then the provider key can leave the project),
+`import_custom_terms` (the person's own confidential names, read on this computer and sent only to their Gateway: the assistant sees
+counts only), `open_panel` (the Gateway panel, already signed in), `change_provider_key`, `add_provider`, `forget_gateway`.
 
 **Install.** `npx -y @nonimo/mcp` (one line per assistant in `llms.txt`). Published only from GitHub Actions, with npm provenance.
 
 **Tests.** `npm test` (a fake Gateway on 127.0.0.1; no network to Nonimo).
 
-Env: `NONIMO_PROJECT_DIR`, `NONIMO_API` (`https://pruebas-api.nonimo.ai` = test twin), `NONIMO_CONFIG_DIR`,
-`NONIMO_ALLOW_HOST` (self-hosted Gateway or tests), `NONIMO_ALLOW_UNCONFIRMED`, `NONIMO_CONFIRM_WITH`, `NONIMO_NO_DIALOG`.
+Env: `NONIMO_PROJECT_DIR`, `NONIMO_API` (`https://api.nonimo.eu`, `https://api.nonimo.com.au`; `https://pruebas-api.nonimo.ai` = test twin),
+`NONIMO_REGION` (`eu` or `au`), `NONIMO_CONFIG_DIR`, `NONIMO_ALLOW_HOST` (self-hosted Gateway or tests).

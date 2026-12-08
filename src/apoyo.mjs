@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, gatewayDe } from './config.mjs';
+import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, gatewayDe, APIS, HOSTS_DE_LA_API } from './config.mjs';
 import { EN_EL_REPO } from './confirmar.mjs';
 
 // ── links ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -18,8 +18,10 @@ import { EN_EL_REPO } from './confirmar.mjs';
  * own invoice buckets.
  */
 const PAGINAS = {
-  pay: (h, x) => (['nonimo.ai', 'nonimo.eu', 'nonimo.com.au'].includes(h) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(pagar|pay|checkout|continua|continue)\//.test(x.pathname)) || (['api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) && x.pathname === '/v1/gwpagar'),
-  portal: (h, x) => ['api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) && x.pathname === '/v1/gwpagar',
+  pay: (h, x) => (['nonimo.ai', 'nonimo.eu', 'nonimo.com.au'].includes(h) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(pagar|pay|checkout|continua|continue)\//.test(x.pathname)) || (HOSTS_DE_LA_API.includes(h) && x.pathname === '/v1/gwpagar'),
+  portal: (h, x) => HOSTS_DE_LA_API.includes(h) && x.pathname === '/v1/gwpagar',
+  // (0.2.3, open_panel) The Gateway's own panel with the ONE-TIME entry the Worker minted (`#entrada=`, 5 min, one use). Only a hosted Gateway.
+  panel: (h, x) => /^[a-z0-9]{6,32}\.gw\.nonimo\.ai$/.test(h) && x.pathname === '/' && !x.search && /^#entrada=[A-Za-z0-9_-]{20,100}$/.test(x.hash),
   invoice: (h) => /^paddle-(production|sandbox)-invoice-service-pdfs\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h) || h === 'invoice.paddle.com' || h === 'sandbox-invoice.paddle.com',
 };
 export function enlaceSeguro(u, env = process.env, tipo = null) {
@@ -32,7 +34,7 @@ export function enlaceSeguro(u, env = process.env, tipo = null) {
   if (x.port && !local) return null;
   if (local) return x.href;
   if (tipo) return PAGINAS[tipo]?.(h, x) ? x.href : null;
-  return ['nonimo.ai', 'nonimo.eu', 'nonimo.com.au', 'api.nonimo.ai', 'pruebas-api.nonimo.ai'].includes(h) ? x.href : null;
+  return ['nonimo.ai', 'nonimo.eu', 'nonimo.com.au', ...HOSTS_DE_LA_API].includes(h) ? x.href : null;
 }
 
 /**
@@ -105,13 +107,21 @@ export function cabe(env, gwId, accion, ahora = Date.now()) {
 const RE_TESTIGO = /^ag\.NLG-[0-9a-f-]{36}\.[0-9]{13}\.[01]\.[0-9a-f]{32}$/;
 const dirCuentas = (env) => path.join(carpetaDeConfig(env), 'accounts');
 
-export function guardarCuenta(env, gw, testigo, caduca, correo = null) {
+export function guardarCuenta(env, gw, testigo, caduca, correo = null, api = null) {
   if (!RE_TESTIGO.test(testigo)) return null;
   fs.mkdirSync(dirCuentas(env), { recursive: true, mode: 0o700 });
   const f = path.join(dirCuentas(env), `${gw.id}.json`);
   const c = typeof correo === 'string' && /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo) ? correo : null;
-  escribirSeguro(f, JSON.stringify({ url: gw.base, agent_token: testigo, expires: Number.isFinite(caduca) ? caduca : null, saved: Date.now(), email: c }) + '\n', 0o600);
+  // (0.2.3) The API this account lives in (EU or AU): the next calls for this Gateway go there.
+  const a = typeof api === 'string' && (APIS.includes(api) || /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(api)) ? api : null;
+  escribirSeguro(f, JSON.stringify({ url: gw.base, agent_token: testigo, expires: Number.isFinite(caduca) ? caduca : null, saved: Date.now(), email: c, api: a }) + '\n', 0o600);
   return f;
+}
+
+/** (0.2.3) The API this Gateway's account was linked through, or null. */
+export function leerApiDeLaCuenta(env, gw) {
+  if (!gw) return null;
+  try { const j = JSON.parse(fs.readFileSync(path.join(dirCuentas(env), `${gw.id}.json`), 'utf8')); return j.url === gw.base && typeof j.api === 'string' ? j.api : null; } catch { return null; }
 }
 
 /** The token for THIS Gateway only (the file is named by the Gateway id AND must name the same address). */
