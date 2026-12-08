@@ -36,7 +36,7 @@ export const CODIGOS_W = ['ok', 'pendiente', 'despacio', 'caducado', 'ya_usado',
   'correo_no_valido', 'campo_desconocido', 'accion_desconocida', 'sin_derecho', 'no_listo', 'claves_ya_vistas', 'en_curso', 'ya_pagado', 'pago_en_curso',
   'plan_invalido', 'sin_ficha', 'sin_factura', 'id_invalido', 'paddle_no_contesta', 'destino_invalido', 'proveedor_desconocido', 'destino_de_otro_proveedor',
   'destino_fuera_de_la_ue', 'destino_claude_no_disponible', 'destino_no_disponible', 'tope_intentos', 'tope_regenerar', 'usa_dar_de_baja', 'azure', 'falta_tarjeta',
-  'a_medida', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout'];
+  'a_medida', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout', 'sin_estado_persistente'];
 const ESTADOS_ALOJADO = ['ninguno', 'creando', 'listo', 'en_uso', 'actualizando', 'borrando', 'borrado', 'fallo', 'parado', 'caducado'];
 const W = (v) => codigo(v, CODIGOS_W);
 
@@ -143,6 +143,9 @@ export function errorDeCuenta(ctx, h, gw, r) {
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { hint: 'This Nonimo server does not offer assistant account links yet.' });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { hint: 'Too many account actions; try again later.' });
+  // (0.2.3, hallazgo b) A hosted Gateway created without saved state cannot be updated in place (nor have its providers changed): say so, not «other».
+  if (e === 'sin_estado_persistente') return h.mal(ctx, 'gateway_without_saved_state', { http: r.codigo, nothing_changed: true,
+    hint: 'This Gateway was created before saved state existed, so it cannot be updated or have its AI providers changed in place. On the "Your Gateway" page, create it again (the old one keeps working until then).' });
   return h.mal(ctx, e, { http: r.codigo });
 }
 
@@ -176,7 +179,8 @@ function vistaDelAlojado(c) {
     ...(c?.version_nueva ? { update_available: true } : {}),
     ...(Number.isFinite(c?.activaciones_restantes) ? { activations_left: c.activaciones_restantes } : {}),
     ...(Number.isFinite(c?.paso) ? { creation_step: c.paso, of: 5 } : {}),
-    licence_right: codigo(c?.derecho, ['prueba', 'pago', 'ninguno']),
+    // (0.2.3, hallazgo c) Only when the Worker says it (the `actualizar` reply has no `derecho`): never a made-up «other».
+    ...(c?.derecho != null ? { licence_right: codigo(c.derecho, ['prueba', 'pago', 'ninguno']) } : {}),
   };
 }
 

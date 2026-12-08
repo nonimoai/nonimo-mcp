@@ -37,6 +37,8 @@ before(async () => {
         if (c.accion === 'avance') { S.avances.push(c); return j(200, { ok: true }); }
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: ENTRADA });
+        if (c.accion === 'mantener') return S.mantener === 'sin_estado' ? j(409, { ok: false, error: 'sin_estado_persistente', detalle: 'cambio_de_proveedor_no_aplicable' })
+          : j(200, { ok: true, estado: 'listo', ...(S.mantener === 'pago' ? { derecho: 'pago' } : {}) });
         if (c.accion === 'revocar') { S.revocados += 1; return j(200, { ok: true }); }
         return j(400, { ok: false, error: 'accion_desconocida' });
       }
@@ -71,9 +73,9 @@ function casa() {
   fs.mkdirSync(path.join(h, '.secreto')); fs.writeFileSync(path.join(h, '.secreto', 'lista.txt'), 'Nada\n');
   return { h, d };
 }
-function cliente(h, cwd, { dialogo = 'off' } = {}) {
+function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
   const env = { ...process.env, NONIMO_LANG: 'en', NONIMO_TEST_DIALOG: dialogo, NONIMO_TEST_OPEN: 'yes', NONIMO_ALLOW_HOST: host, NONIMO_API: `http://${host}`, NONIMO_LINK_WAIT_MS: '200',
-    NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_HOME_FOR_TESTS: h, NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_SHOW_LINKS: '', OPENAI_API_KEY: '' };
+    NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_HOME_FOR_TESTS: h, NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_SHOW_LINKS: '', OPENAI_API_KEY: '', ...mas };
   const p = spawn(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd, env, stdio: ['pipe', 'pipe', 'inherit'] });
   vivos.push(p);
   let buf = ''; const w = new Map(); let id = 0; const todo = [];
@@ -165,6 +167,40 @@ test('0.2.3 open_panel: the one-time entry opens in the browser and never reache
   assert.equal(r.opened, true, JSON.stringify(r)); assert.equal(r.signed_in, true);
   assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim(), ENTRADA);
   assert.ok(!/panel key|clave del panel/i.test(JSON.stringify(r)), 'never «the panel key»');
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('0.2.3 open_panel without a browser: the one-time entry is never shown nor minted for nothing; it says where to go (hallazgo a)', async () => {
+  const { h, d, c } = await conectado();
+  c.p.kill();
+  // NONIMO_SHOW_LINKS=1: the entry signs in, so it is not even asked for.
+  S.recibido = [];
+  const v = cliente(h, d, { env: { NONIMO_SHOW_LINKS: '1' } }); await v.init();
+  const r = await v.llamar('open_panel');
+  assert.equal(r.opened, false, JSON.stringify(r)); assert.equal(r.signed_in, false); assert.equal(r.why_not_signed_in, 'links_are_shown_not_opened');
+  assert.equal(r.panel, `http://${host}`);
+  assert.ok(!S.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel'), 'an entry was minted to be thrown away');
+  v.p.kill(); nadaSecreto(v);
+  // No browser on this computer: the entry is minted, cannot open, and is NOT handed to the assistant.
+  const n = cliente(h, d, { env: { NONIMO_TEST_OPEN: 'no' } }); await n.init();
+  const r2 = await n.llamar('open_panel');
+  assert.equal(r2.opened, false, JSON.stringify(r2)); assert.equal(r2.why_not_signed_in, 'no_browser_on_this_computer');
+  assert.match(r2.tell_the_person, /No browser could be opened/);
+  assert.ok(!JSON.stringify(r2).includes(ENTRADA));
+  n.p.kill(); nadaSecreto(n);
+});
+
+test('0.2.3 gateway_action keep: licence_right only when the Worker says it; sin_estado_persistente is named, not «other» (hallazgos b y c)', async () => {
+  const { c } = await conectado();
+  S.mantener = 'nada';
+  const a = await c.llamar('gateway_action', { action: 'keep' });
+  assert.equal(a.kept, true, JSON.stringify(a)); assert.ok(!('licence_right' in a), `licence_right without derecho: ${a.licence_right}`);
+  S.mantener = 'pago';
+  assert.equal((await c.llamar('gateway_action', { action: 'keep' })).licence_right, 'pago');
+  S.mantener = 'sin_estado';
+  const e = await c.llamar('gateway_action', { action: 'keep' });
+  assert.equal(e.error, 'gateway_without_saved_state', JSON.stringify(e)); assert.equal(e._error, true); assert.match(e.hint, /saved state/);
+  S.mantener = undefined;
   c.p.kill(); nadaSecreto(c);
 });
 

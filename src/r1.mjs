@@ -139,12 +139,17 @@ async function importarTerminos(ctx, args, h) {
 
 async function abrirPanel(ctx, args, h) {
   const c = conCuenta(ctx, h);
-  if (!c.r) {
+  // (0.2.3, hallazgo a) The one-time entry signs in: it only ever goes to a browser. With NONIMO_SHOW_LINKS=1 it is not even asked for
+  // (it would be thrown away); with no browser here, nothing could email it (the Worker's `mandar_enlace` has no panel link): say where to go.
+  let porque = null;
+  if (!c.r && ctx.env.NONIMO_SHOW_LINKS === '1') porque = 'links_are_shown_not_opened';
+  else if (!c.r) {
     const r = await c.w('entrada_panel');
     if (r.codigo === 200 && typeof r.json?.url === 'string') {
       const a = await abrirEnlace(ctx.env, r.json.url, 'panel', 'panel');
       if (a.opened) return h.res(ctx, { ok: true, opened: true, signed_in: true, tell_the_person: 'Your Gateway panel is open in your browser, already signed in.' });
       if (a.error) return h.mal(ctx, a.error);
+      porque = 'no_browser_on_this_computer';
     } else if (r.codigo !== 200 && !['accion_desconocida', 'no_listo'].includes(String(r.json?.error ?? ''))) {
       const e = errorDeCuenta(ctx, h, c.gw, r);
       if (String(r.json?.error ?? r.json?.motivo ?? '') === 'enlace_caducado') return e;
@@ -154,8 +159,11 @@ async function abrirPanel(ctx, args, h) {
   const { gw } = h.proyecto(ctx);
   const g = gw ?? (c.gw ?? null);
   if (!g) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
-  return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base,
-    tell_the_person: `Open ${g.base} in your browser and sign in with the email option there.`, next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
+  return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base, ...(porque ? { why_not_signed_in: porque } : {}),
+    tell_the_person: porque === 'no_browser_on_this_computer'
+      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and sign in with the email option there, or use «Open the panel» on the "Your Gateway" page from your Nonimo email.`
+      : `Open ${g.base} in your browser and sign in with the email option there.`,
+    next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
 }
 
 // ── finish_connection ────────────────────────────────────────────────────────────────────────────────────────────────
