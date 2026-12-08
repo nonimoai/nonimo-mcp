@@ -116,8 +116,10 @@ async function importarTerminos(ctx, args, h) {
     const r = await k.p.subir(`/api/personalizar/documento?ext=${f.ext}`, bytes);
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     if (r.json?.leido !== true) return h.mal(ctx, 'the_gateway_could_not_read_it', { hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
-    const n = Number.isFinite(r.json?.candidatos) ? r.json.candidatos : null;
-    return h.res(ctx, { ok: true, read_by: 'your Gateway', ...(n !== null ? { candidates_found: n } : {}), added_yet: false,
+    // (Gateway 0.1.11) `nuevos` = what THIS document added; `candidatos` = everything waiting for review (0.1.10 only has that one).
+    const n = Number.isFinite(r.json?.nuevos) ? r.json.nuevos : null;
+    const t = Number.isFinite(r.json?.candidatos) ? r.json.candidatos : null;
+    return h.res(ctx, { ok: true, read_by: 'your Gateway', ...(n !== null ? { candidates_found: n } : {}), ...(t !== null ? { waiting_for_review: t } : {}), added_yet: false,
       next: 'The person ticks which ones to keep in the panel ("Personalise"): call open_panel. Nothing is covered until they save there.',
       never: 'You did not see any term and must not try to.' });
   }

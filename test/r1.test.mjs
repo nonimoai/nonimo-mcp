@@ -27,7 +27,7 @@ before(async () => {
       if (q.url.startsWith('/api/personalizar/documento')) {
         if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
         S.documentos.push({ ext: new URL(q.url, 'http://x').searchParams.get('ext'), bytes: bytes.length, tipo: q.headers['content-type'] });
-        return j(200, { ok: true, leido: true, candidatos: 7 });
+        return j(200, { ok: true, leido: true, candidatos: 9, nuevos: 7 });
       }
       const c = bytes.length ? JSON.parse(bytes.toString('utf8')) : null;
       S.recibido.push({ url: q.url, cuerpo: c });
@@ -150,7 +150,7 @@ test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, 
   const p = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person' });
   assert.equal(p.ok, true); assert.ok(S.guardados.slice(-3).every((x) => x.k === 'persona'));
   const doc = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx' });
-  assert.equal(doc.read_by, 'your Gateway'); assert.equal(doc.candidates_found, 7);
+  assert.equal(doc.read_by, 'your Gateway'); assert.equal(doc.candidates_found, 7); assert.equal(doc.waiting_for_review, 9);
   assert.deepEqual(S.documentos.at(-1), { ext: 'docx', bytes: fs.statSync(path.join(h, 'Documentos', 'contrato.docx')).size, tipo: 'application/octet-stream' });
   assert.equal((await c.llamar('import_custom_terms', { path: '~/.secreto/lista.txt' })).error, 'hidden_files_are_not_read');
   assert.equal((await c.llamar('import_custom_terms', { path: '/etc/hosts' })).error, 'file_outside_your_home_folder');
