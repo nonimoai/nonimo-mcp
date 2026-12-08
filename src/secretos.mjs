@@ -38,7 +38,7 @@ export function idEstricto(v) {
 
 /** Known codes the Gateway and the Worker answer with (from gateway-v0.1.7 and nonimo-web b046c5d2). */
 export const CODIGOS = [
-  'valid', 'grace', 'expired', 'despacho', 'empresa', 'medida', 'pro', 'business', 'enterprise', 'personal', 'equipo',
+  'valid', 'grace', 'expired', 'pro', 'business', 'enterprise', 'personal', 'equipo',
   'ok', 'key_rejected', 'reachable', 'timeout', 'unreachable',
   'not_signed_in', 'trial_ended', 'audit_off', 'bad_period', 'bad_country', 'bad_format', 'bad_provider', 'bad_key', 'env_key', 'json_only', 'not_found',
   'wrong_key', 'licence', 'provider_key', 'provider_down', 'blocked', 'engine', 'model', 'provider_rate_limit', 'provider_error', 'provider_rejected', 'gateway_unreachable',

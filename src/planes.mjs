@@ -2,11 +2,11 @@
 // The old keys (despacho / empresa / medida, the letters a / b, office / company of 0.2.x) stay valid FOREVER as aliases, so an assistant
 // that learnt the old words, an old link or an old Worker never breaks. Same table as nonimo-web `reportes/src/planes-gw-canon.js`.
 //
-// What goes OUT to Nonimo is always the form EVERY Worker understands (before and after R1): the old key at sign-up, the letter for pay.
-// What goes to the ASSISTANT is the new key (`pro`), plus the name a person reads (`Pro`).
+// AG-12 (9-dic-2026, Joaquín: the new names inside too): what goes OUT to Nonimo is the new key (`pro` / `business`; the R1 Worker
+// also still accepts the old ones from published 0.2.2) and the letter for pay. What goes to the ASSISTANT is the new key plus the
+// name a person reads (`Pro`). The old words are only READ (this table): never sent, never shown, never in a tool description.
 
 export const PLANES = Object.freeze(['pro', 'business', 'enterprise']);
-const VIEJOS = Object.freeze(['despacho', 'empresa', 'medida']);
 export const NOMBRE_DEL_PLAN = Object.freeze({ pro: 'Pro', business: 'Business', enterprise: 'Enterprise' });
 
 const ALIAS = Object.freeze({
@@ -27,15 +27,19 @@ export function canonPlan(x) {
   return Object.hasOwn(ALIAS, k) ? ALIAS[k] : null;
 }
 
-/** The key every Worker accepts in `/v1/gwprueba` (old and R1): despacho / empresa. */
-export const planParaElAlta = (x) => { const c = canonPlan(x); return c ? VIEJOS[PLANES.indexOf(c)] : null; };
+/** The key sent to `/v1/gwprueba`: pro / business (enterprise has no trial: null). */
+export const planParaElAlta = (x) => { const c = canonPlan(x); return c === 'pro' || c === 'business' ? c : null; };
 /** The letter every Worker accepts in `/v1/gwagente pagar` and v5: a (Pro) / b (Business). */
 export const letraDelPlan = (x) => (canonPlan(x) === 'business' ? 'b' : 'a');
+/** AG-12: a Worker answer code that still carries an old plan word → the one the assistant gets. */
+export const codigoDelWorker = (v) => (v === 'a_medida' || v === 'medida' ? 'enterprise_by_contact' : v);
 /** What the assistant gets: `{plan, plan_name}`; both null when the server said something that is not a plan. */
 export function planVisible(...candidatos) {
   for (const x of candidatos) { const c = canonPlan(x); if (c) return { plan: c, plan_name: NOMBRE_DEL_PLAN[c] }; }
   return { plan: null, plan_name: null };
 }
-/** The plan words the tools ACCEPT from the assistant: the new ones first, then the old ones (an assistant may still use them). */
-export const PLANES_DE_LA_PRUEBA_ACEPTADOS = Object.freeze(['pro', 'business', 'despacho', 'empresa']);
-export const PLANES_DE_PAGO_ACEPTADOS = Object.freeze(['pro', 'business', 'office', 'company']);
+/** The plan words the tools OFFER (schemas, errors). An old word from an assistant is still understood through `canonPlan`. */
+export const PLANES_DE_LA_PRUEBA_ACEPTADOS = Object.freeze(['pro', 'business']);
+export const PLANES_DE_PAGO_ACEPTADOS = Object.freeze(['pro', 'business']);
+/** Pro or Business, said in any known way (new key, old key, letter): the key, or null (Enterprise has no trial and no pay link). */
+export const planConPrueba = (x) => { const c = canonPlan(x); return c === 'pro' || c === 'business' ? c : null; };

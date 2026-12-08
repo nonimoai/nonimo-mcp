@@ -22,7 +22,7 @@ import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
 import { avance } from './confirmar.mjs';
-import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
+import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -131,7 +131,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'signup', title: 'Nonimo Gateway: start the free trial', annotations: SENSIBLE,
     description: 'Start the 10-day Nonimo Gateway trial for a work email. Nonimo emails that address a button that goes straight to Nonimo\'s payment page (nothing charged today, 10 days free; the card is typed by the person on Paddle\'s page, never in the assistant; in the Americas there is no card for the trial and the link opens "Your Gateway"). If the email already has a Gateway, or someone else at the company has one, nothing new starts and the result says so. After paying, the Gateway is created and the page tells the person to come back to the assistant. Asks the person to confirm first.',
-    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (small office, 15 seats) · business = Business (company, 30 seats). Enterprise is arranged with Nonimo, not here. The old words despacho/empresa still work. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (small office, 15 seats) · business = Business (company, 30 seats). Enterprise is arranged with Nonimo, not here. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
   { name: 'activate', title: 'Nonimo Gateway: activate (payment by the person)', annotations: LEER,
     description: 'How to start paying for the Gateway (the payment page from the Nonimo email: nothing charged today, 10 days free). Card details are always entered by the person on Paddle\'s page in their browser, never through the assistant.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -221,8 +221,8 @@ const H = {
     if (!base) return mal(ctx, 'api_not_allowed');
     const mercado = MERCADOS.includes(args.market) ? args.market : null;
     if (!mercado) return mal(ctx, 'market_required', { hint: 'Ask the person which country their company is in.', allowed: MERCADOS });
-    // (0.2.3) Pro / Business; the old despacho / empresa still work. What goes to the Worker is the word EVERY Worker accepts.
-    if (args.plan !== undefined && !PLANES_DE_LA_PRUEBA_ACEPTADOS.includes(args.plan)) return mal(ctx, 'bad_plan', { allowed: PLANES_DE_LA_PRUEBA_ACEPTADOS.slice(0, 2), note: 'Enterprise is arranged with Nonimo (hello@nonimo.ai), not as a trial.' });
+    // (0.2.3, AG-12) Pro / Business; an old word is still understood (canonPlan), and what goes to the Worker is the new key.
+    if (args.plan !== undefined && !planConPrueba(args.plan)) return mal(ctx, 'bad_plan', { allowed: PLANES_DE_LA_PRUEBA_ACEPTADOS.slice(0, 2), note: 'Enterprise is arranged with Nonimo (hello@nonimo.ai), not as a trial.' });
     const plan = planParaElAlta(args.plan ?? 'pro');
     const nombrePlan = NOMBRE_DEL_PLAN[canonPlan(plan)];
     const idioma = idiomaDelMercado(mercado);

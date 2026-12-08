@@ -107,7 +107,17 @@ async function comprobaciones(dir) {
   const mal = [];
   const ok = (c, que) => { if (!c) mal.push(que); };
   for (const [x, y] of [['pro', 'pro'], ['Pro', 'pro'], [' business ', 'business'], ['despacho', 'pro'], ['empresa', 'business'], ['medida', 'enterprise'], ['a', 'pro'], ['b', 'business'], ['office', 'pro'], ['company', 'business'], ['gw-pro', 'pro'], ['gateway-empresa', 'business'], ['__proto__', null], ['constructor', null], ['toString', null], ['', null], [null, null]]) ok(P.canonPlan(x) === y, `canonPlan(${x})`);
-  ok(P.planParaElAlta('pro') === 'despacho' && P.planParaElAlta('business') === 'empresa' && P.planParaElAlta('despacho') === 'despacho', 'planParaElAlta: the word every Worker accepts');
+  ok(P.planParaElAlta('pro') === 'pro' && P.planParaElAlta('business') === 'business' && P.planParaElAlta('despacho') === 'pro' && P.planParaElAlta('empresa') === 'business' && P.planParaElAlta('enterprise') === null, 'planParaElAlta: the NEW key goes out (AG-12), an old word is understood, Enterprise has no trial');
+  ok(P.codigoDelWorker('a_medida') === 'enterprise_by_contact' && P.codigoDelWorker('tope') === 'tope', 'AG-12: the Worker\'s a_medida reaches the assistant as enterprise_by_contact');
+  ok(JSON.stringify(P.PLANES_DE_LA_PRUEBA_ACEPTADOS) === '["pro","business"]' && JSON.stringify(P.PLANES_DE_PAGO_ACEPTADOS) === '["pro","business"]', 'AG-12: only the new words are offered');
+  // 🏷️ AG-12 (9-dic-2026): no old plan name outside the alias table of planes.mjs: not sent, not shown, not in a tool description.
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs') && x !== 'planes.mjs')) {
+    fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((l, i) => {
+      const viejo = /['"`](despacho|medida|a_medida|gw-despacho|gw-empresa|gw-medida)['"`]/.test(l) || (/['"`]empresa['"`]/.test(l) && /plan/i.test(l))
+        || /\b(office|company) plan\b|despacho\/empresa|office\/company|plan\.(despacho|empresa|medida)/i.test(l);
+      ok(!viejo, `AG-12 old plan name in ${f}:${i + 1}: ${l.trim().slice(0, 100)}`);
+    });
+  }
   ok(P.letraDelPlan('business') === 'b' && P.letraDelPlan('company') === 'b' && P.letraDelPlan('pro') === 'a', 'letraDelPlan');
   ok(JSON.stringify(P.planVisible(null, 'empresa')) === JSON.stringify({ plan: 'business', plan_name: 'Business' }), 'planVisible from the old key');
   ok(!P.PLANES_DE_LA_PRUEBA_ACEPTADOS.includes('enterprise') && !P.PLANES_DE_LA_PRUEBA_ACEPTADOS.includes('medida'), 'Enterprise has no web trial');
@@ -136,9 +146,9 @@ test('0.2.3 plans: sign-up says Pro/Business (sends the word every Worker knows)
   assert.equal((await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'enterprise' })).error, 'bad_plan');
   const r = await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'business' });
   assert.equal(r._error, false, JSON.stringify(r));
-  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'empresa');
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'business', 'AG-12: the new key goes out');
   await c.llamar('signup', { email: 'ana@empresa.example', market: 'es', plan: 'despacho' });
-  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'despacho', 'the old word still works');
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/gwprueba').at(-1).cuerpo.plan, 'pro', 'an old word is understood, and the new key goes out');
   void h; void d; c.p.kill(); nadaSecreto(c);
 });
 
@@ -239,7 +249,12 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
   const muta = [
     ['un alias viejo olvidado', 'planes.mjs', "despacho: 'pro', ", ''],
     ['__proto__ como plan', 'planes.mjs', 'return Object.hasOwn(ALIAS, k) ? ALIAS[k] : null;', 'return ALIAS[k] ?? null;'],
-    ['enterprise con prueba', 'planes.mjs', "['pro', 'business', 'despacho', 'empresa']", "['pro', 'business', 'enterprise', 'despacho', 'empresa']"],
+    ['enterprise con prueba', 'planes.mjs', "PLANES_DE_LA_PRUEBA_ACEPTADOS = Object.freeze(['pro', 'business'])", "PLANES_DE_LA_PRUEBA_ACEPTADOS = Object.freeze(['pro', 'business', 'enterprise'])"],
+    ['AG-12 la clave vieja vuelve a salir', 'planes.mjs', "export const planParaElAlta = (x) => { const c = canonPlan(x); return c === 'pro' || c === 'business' ? c : null; };", "export const planParaElAlta = (x) => { const c = canonPlan(x); return c === 'pro' ? 'despacho' : c === 'business' ? 'empresa' : null; };"],
+    ['AG-12 office/company vuelven al esquema', 'planes.mjs', "PLANES_DE_PAGO_ACEPTADOS = Object.freeze(['pro', 'business'])", "PLANES_DE_PAGO_ACEPTADOS = Object.freeze(['pro', 'business', 'office', 'company'])"],
+    ['AG-12 la instrucción vuelve a decirlo', 'servidor.mjs', "'Plans are Pro, Business and Enterprise.',", "'Plans are Pro, Business and Enterprise (the old words despacho/empresa/office/company still work).',"],
+    ['AG-12 un código viejo vuelve a pasar', 'secretos.mjs', "'valid', 'grace', 'expired', 'pro',", "'valid', 'grace', 'expired', 'despacho', 'pro',"],
+    ['AG-12 las plazas del plan con su nombre viejo', 'mas.mjs', 'seats: 15 on Pro, 30 on Business;', 'seats: 15 on the office plan, 30 on the company plan;'],
     ['install_keys sin preguntar', 'confirmar.mjs', "case 'link_account': case 'install_keys': case 'save_keys':", "case 'link_account': case 'save_keys':"],
     ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai'", "'https://pruebas-api.nonimo.ai'"],
     ['vuelve una ventana del sistema', 'r1.mjs', "import fs from 'node:fs';", "import fs from 'node:fs';\nconst _v = 'osascript';"],

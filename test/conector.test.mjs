@@ -286,7 +286,7 @@ test('signup sends the market the person chose (en-au → Australia; EU markets 
   const n0 = recibido.length;
   assert.equal((await llamar('signup', { email: 'ana@empresa.com.au', market: 'en-au' })).ok, true);
   const enviados = recibido.slice(n0).filter((x) => x.url === '/v1/gwprueba').map((x) => JSON.parse(x.cuerpo));
-  assert.deepEqual(enviados.at(-1), { correo: 'ana@empresa.com.au', plan: 'despacho', idioma: 'en', mercado: 'en-au' });
+  assert.deepEqual(enviados.at(-1), { correo: 'ana@empresa.com.au', plan: 'pro', idioma: 'en', mercado: 'en-au' });
   assert.equal(enviados[0].via, 'mcp', 'first try carries via, retried without it');
   for (const [m, idioma] of [['es', 'es'], ['de', 'de'], ['en-gb', 'en'], ['en-ie', 'en'], ['pt-br', 'pt']]) {
     const k = recibido.length;

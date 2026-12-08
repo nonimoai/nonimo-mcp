@@ -23,7 +23,7 @@ import { texto as T, idiomaDe } from './textos.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
-import { PLANES_DE_PAGO_ACEPTADOS, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
+import { PLANES_DE_PAGO_ACEPTADOS, planConPrueba, codigoDelWorker, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 const LEER = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 const ESCRIBIR = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
@@ -36,9 +36,9 @@ export const CODIGOS_W = ['ok', 'pendiente', 'despacio', 'caducado', 'ya_usado',
   'correo_no_valido', 'campo_desconocido', 'accion_desconocida', 'sin_derecho', 'no_listo', 'claves_ya_vistas', 'en_curso', 'ya_pagado', 'pago_en_curso',
   'plan_invalido', 'sin_ficha', 'sin_factura', 'id_invalido', 'paddle_no_contesta', 'destino_invalido', 'proveedor_desconocido', 'destino_de_otro_proveedor',
   'destino_fuera_de_la_ue', 'destino_claude_no_disponible', 'destino_no_disponible', 'tope_intentos', 'tope_regenerar', 'usa_dar_de_baja', 'azure', 'falta_tarjeta',
-  'a_medida', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout', 'sin_estado_persistente'];
+  'enterprise_by_contact', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout', 'sin_estado_persistente'];
 const ESTADOS_ALOJADO = ['ninguno', 'creando', 'listo', 'en_uso', 'actualizando', 'borrando', 'borrado', 'fallo', 'parado', 'caducado'];
-const W = (v) => codigo(v, CODIGOS_W);
+const W = (v) => codigo(codigoDelWorker(v), CODIGOS_W);
 
 export const DEFS_MAS = [
   { name: 'link_account', title: 'Nonimo Gateway: link this assistant to the account', annotations: ESCRIBIR,
@@ -64,7 +64,7 @@ export const DEFS_MAS = [
     inputSchema: obj({}) },
   { name: 'billing', title: 'Nonimo Gateway: pay, invoices, payment portal', annotations: ESCRIBIR,
     description: 'Opens the right Paddle page in the person\'s browser (the link is not shown in the chat; with no browser on this computer, Nonimo emails it to the account holder): "pay" = checkout to activate, choosing the plan before paying (asks the person first); "portal" = Paddle customer portal (card, invoices, cancel at Paddle); "invoice" = one invoice PDF (invoice_id from account); "check" = "I have paid: check now". Changing plan after paying is done by email to support@nonimo.ai. Card details are always typed by the person on Paddle\'s page.',
-    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro, small office) or business (Business, company). The 0.2.2 words office/company still work.' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
+    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro, small office) or business (Business, company).' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
   { name: 'gateway_action', title: 'Nonimo Gateway: activate, update, keep, AI providers', annotations: SENSIBLE,
     description: 'Actions of the "Your Gateway" page: activate (during the trial this opens the payment step; otherwise it creates the Gateway), update (to the new Gateway version; keys stay), keep (cancel an inactivity deletion warning), and the AI providers: a Gateway can send to several OpenAI-style providers at once (OpenAI, Gemini, Mistral, Azure OpenAI) plus Claude on its own door. add_provider adds one and keeps the others; remove_provider removes one; set_providers sets the whole list (comma-separated, main first). The person sees the FINAL list before confirming, and the change is only applied after the account holder confirms it from a one-time link Nonimo emails them. Asks the person first (except keep). Needs link_account.',
     inputSchema: obj({ action: { type: 'string', enum: ['activate', 'update', 'keep', 'add_provider', 'remove_provider', 'set_providers'] }, provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'For add_provider and remove_provider.' }, providers: { type: 'string', description: 'For set_providers: the whole list, comma-separated, main first, e.g. "openai,mistral".' }, azure_resource: { type: 'string', description: 'For azure-openai: the resource name (before .openai.azure.com).' }, claude: { type: 'string', enum: ['anthropic', 'bedrock'], description: 'Where Claude requests go. Default anthropic.' }, bedrock_region: { type: 'string', description: 'For claude=bedrock: an AWS region such as eu-central-1.' }, eu_only: { type: 'string', enum: ['yes'], description: 'Only addresses that process in the EU (not possible for Gemini or Anthropic direct).' }, ...CODIGO_ARG }, ['action']) },
@@ -96,7 +96,7 @@ export const DEFS_MAS = [
     description: 'What the Gateway forwards to (providers and which have a key), what it does with each type of personal data (mask, block, warn), the audit log switch, and the company names list (counts only; reviewing names is done in the panel, never through an assistant).',
     inputSchema: obj({}) },
   { name: 'team', title: 'Nonimo Gateway: people and the browser extension', annotations: ESCRIBIR,
-    description: 'The people who use the Nonimo browser extension with this Gateway (seats: 15 on the office plan, 30 on the company plan; the Gateway enforces them). '
+    description: 'The people who use the Nonimo browser extension with this Gateway (seats: 15 on Pro, 30 on Business; the Gateway enforces them). '
       + 'invite (emails, up to 10; needs link_account): Nonimo emails each colleague the extension with their own line to connect, and the account holder one summary; only addresses of the holder\'s own email domain (or its subdomains); asks the person first. Use it again for someone who has not connected yet: they get a new line. '
       + 'deploy_file (system mac or windows): writes into this project, under nonimo-deploy/ (git-ignored), the file the company\'s IT person loads on every computer so Chrome and Edge install the extension already connected, with a README (Intune and Google Workspace: the README gives the values); it makes a NEW office code, so it asks the person first. '
       + 'Also: list; add (alias) or new_code (id) → the activation code comes back for you to show the person in the chat (to hand to that colleague), never into a file; rename; remove; approve; office_code / office_code_off; require_approval / no_approval. remove and office_code ask the person first.',
@@ -457,8 +457,8 @@ export const H_MAS = {
       return r.codigo === 200 ? h.res(ctx, { ok: true, checking: true, next: 'status in a minute shows the licence.' }) : errorDelPanel(ctx, h, r);
     }
     if (accion === 'pay') {
-      // (0.2.3) pro / business (or the 0.2.2 office / company) → the letter every Worker accepts (a / b).
-      const plan = args.plan === undefined ? null : (PLANES_DE_PAGO_ACEPTADOS.includes(args.plan) ? letraDelPlan(args.plan) : null);
+      // (0.2.3, AG-12) pro / business (an old word is still understood) → the letter every Worker accepts (a / b).
+      const plan = args.plan === undefined ? null : (planConPrueba(args.plan) ? letraDelPlan(args.plan) : null);
       if (args.plan !== undefined && !plan) return h.mal(ctx, 'bad_plan', { allowed: PLANES_DE_PAGO_ACEPTADOS.slice(0, 2) });
       const { gw } = h.proyecto(ctx);
       const c = conCuenta(ctx, h);
