@@ -126,13 +126,15 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
   // (ORQ-52) ONE stop for the person: the code in the chat, the Nonimo page already open in their browser (when the Worker names it),
   // and the assistant WAITS by calling again (each call waits up to MS_DE_ESPERA): never «tell me when you have confirmed».
+  // `conectar --idioma <l>` (ctx.idioma) wins over the system language for what the person reads, as it already does for `lengua`.
+  const tl = ctx.idioma ? { NONIMO_LANG: String(ctx.idioma) } : env;
   const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
     tell_the_person: p.abierta === true
       ? (esperando
-        ? T(env, 'as_cod', { codigo: p.codigo })
-        : `${T(env, 'as_cod', { codigo: p.codigo })} ${T(env, 'as_p')}`)
+        ? T(tl, 'as_cod', { codigo: p.codigo })
+        : `${T(tl, 'as_cod', { codigo: p.codigo })} ${T(tl, 'as_p')}`)
       : (esperando
         ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
         : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I will carry on as soon as you do.`),
