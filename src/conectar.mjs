@@ -11,7 +11,7 @@
 // Exit codes: 0 done · 2 waiting for the account holder to confirm on the Nonimo page (run the SAME command again: same code) · 1 error.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ejecutar } from './herramientas.mjs';
+import { ejecutar, herramientas } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { leerEnv } from './config.mjs';
 import { NPX } from './version.mjs';
@@ -177,13 +177,73 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
  * printed, the same confirmations). For assistants that run it with their shell instead of loading the MCP server.
  */
 export async function herramienta(argv, { env, cwd, escribir = (l) => process.stdout.write(l + '\n') }) {
-  const [nombre, crudo] = argv;
-  let args = {};
+  const [nombre, ...resto] = argv;
   if (!/^[a-z_]{2,40}$/.test(String(nombre ?? ''))) { escribir(USO); return 1; }
-  if (crudo !== undefined) { try { args = JSON.parse(crudo); } catch { escribir('{"ok":false,"error":"arguments_must_be_json"}'); return 1; } }
+  const leido = argumentosDeLaTerminal(resto);
+  if (leido.basura) { escribir('{"ok":false,"error":"arguments_must_be_json"}'); escribir(USO); return 1; }
+  if (leido.ambiguo) { escribir(JSON.stringify({ ok: false, error: 'ambiguous_arguments', nothing_done: true, use_one_of: formasCorrectas(nombre, resto) }, null, 2)); return 1; }
+  const args = leido.args;
+  // The schema's closed lists, checked here too (the terminal read gives strings): a value outside them is an error, nothing done.
+  const def = herramientas().find((d) => d.name === nombre);
+  for (const [k, v] of Object.entries(args)) {
+    const lista = def?.inputSchema.properties[k]?.enum;
+    if (lista && !lista.includes(v)) { escribir(JSON.stringify({ ok: false, error: 'bad_argument_value', argument: k, allowed: lista }, null, 2)); return 1; }
+  }
   const dir = path.resolve(cwd, env.NONIMO_PROJECT_DIR ?? '.');
   const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: env.CLAUDECODE === '1' ? 'claude-code' : null };
   const r = await ejecutar(nombre, args, ctx);
   escribir(r.content[0].text);
   return r.isError ? 1 : 0;
+}
+
+/**
+ * (Windows: PowerShell + npx.cmd strip the inner double quotes; ORQ-52: the relaxed read NEVER guesses) The arguments of `tool <name> …`:
+ *  1. strict JSON (an object);
+ *  2. `{k:v,k2:v2}` only if EVERY fragment has exactly one `:`, every key matches ^[a-z_]+$ and no value has `:`, `{`, `}` or `"`
+ *     (so a value with commas, e.g. several emails, is ambiguous here);
+ *  3. `k=v` arguments, each with exactly one `=` (the value may carry commas); a repeated key is ambiguous.
+ * → {args} · {ambiguo: true} · {basura: true}. Values of forms 2 and 3 are strings. Never eval.
+ */
+export function argumentosDeLaTerminal(resto) {
+  if (!resto.length) return { args: {} };
+  const CLAVE = /^[a-z_]+$/;
+  if (resto.length === 1) {
+    const t = String(resto[0]);
+    try { const j = JSON.parse(t); return j && typeof j === 'object' && !Array.isArray(j) ? { args: j } : { basura: true }; } catch { /* the next forms */ }
+    const m = /^\s*\{([\s\S]*)\}\s*$/.exec(t);
+    if (m) {
+      if (!m[1].trim()) return { args: {} };
+      const pares = [];
+      for (const trozo of m[1].split(',')) {
+        const partes = trozo.split(':');
+        if (partes.length !== 2) return { ambiguo: true };
+        const k = partes[0].trim(); const v = partes[1].trim().replace(/^'(.*)'$/s, '$1');
+        if (!CLAVE.test(k) || /[:{}"]/.test(v) || pares.some(([x]) => x === k)) return { ambiguo: true };
+        pares.push([k, v]);
+      }
+      return { args: Object.fromEntries(pares) };
+    }
+    if (!t.includes('=')) return { basura: true };
+  }
+  const pares = [];
+  for (const a of resto.map(String)) {
+    if (a.split('=').length !== 2) return a.includes('=') ? { ambiguo: true } : { basura: true };
+    const [k, v] = a.split('=');
+    if (!CLAVE.test(k)) return { basura: true };
+    if (pares.some(([x]) => x === k)) return { ambiguo: true };
+    pares.push([k, v.replace(/^'(.*)'$/s, '$1')]);
+  }
+  return { args: Object.fromEntries(pares) };
+}
+
+/** The two forms that always work for this tool, with the keys the person gave (or the schema's own), for an ambiguous call. */
+function formasCorrectas(nombre, resto) {
+  const def = herramientas().find((d) => d.name === nombre);
+  const dadas = [...new Set(resto.join(' ').match(/[a-z_]+(?=\s*[:=])/g) ?? [])].filter((k) => def && Object.hasOwn(def.inputSchema.properties, k));
+  const claves = dadas.length ? dadas : (def?.inputSchema.required ?? Object.keys(def?.inputSchema.properties ?? {}).slice(0, 2));
+  const crudo = resto.join(' ');
+  const dado = (k) => new RegExp(`(?:^|[{,\\s])${k}\\s*[:=]\\s*'?([A-Za-z0-9_.@-]+)`).exec(crudo)?.[1];
+  const lista = (k) => def?.inputSchema.properties[k]?.enum;
+  const ej = (k) => (k === 'emails' ? 'a@x.com,b@y.com' : (lista(k) ? (lista(k).includes(dado(k)) ? dado(k) : lista(k)[0]) : '<value>'));
+  return [`${NPX} tool ${nombre} ${claves.map((k) => `${k}=${ej(k)}`).join(' ')}`.trim(), `${NPX} tool ${nombre} '${JSON.stringify(Object.fromEntries(claves.map((k) => [k, ej(k)])))}'`];
 }
