@@ -21,8 +21,11 @@ cancellation are confirmed on their own pages (the email button, Paddle, the ema
 **Plans** are Pro, Business and Enterprise (`pro`, `business`, `enterprise`).
 
 **Finishing the setup** (0.2.3): `finish_connection` (a real test through the Gateway, then the provider key can leave the project),
-`import_custom_terms` (the person's own confidential names, read on this computer and sent only to their Gateway: the assistant sees
-counts only), `open_panel` (the Gateway panel, already signed in), `change_provider_key`, `add_provider`, `forget_gateway`.
+`import_custom_terms` (the person's own confidential names, from a file or a folder they name, read on this computer; after their yes
+they go to their Gateway's learned names: the assistant sees file names and counts only), `install_extension` (the browser extension,
+opened in the store with the person's line), `open_panel` (the Gateway panel, already signed in), `change_provider_key`, `add_provider`,
+`disconnect` (puts the app and its provider key back exactly as they were, then removes Nonimo's lines), `forget_gateway`.
+`finish_connection` ends every connection with ONE numbered list of next options, in the person's language (src/final.mjs).
 
 **Install.** `npx -y @nonimo/mcp@0.2` (one line per assistant in `llms.txt`; the 0.2.x line, never `latest`). Published only from GitHub Actions, with npm provenance.
 
