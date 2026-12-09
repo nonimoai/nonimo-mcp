@@ -17,15 +17,17 @@ const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'
 const ENTRADA = `https://abcdef1234.gw.nonimo.ai/#entrada=${'Q'.repeat(43)}`;
 const TERMINOS = ['Talleres Gómez Hermanos', 'Proyecto Halcón Azul', 'Clínica Santa Brígida'];
 let servidor, host;
-const S = { recibido: [], aprobado: true, avances: [], revocados: 0, guardados: [], documentos: [] };
+const S = { recibido: [], aprobado: true, avances: [], revocados: 0, guardados: [], documentos: [], rutas: [] };
 
 before(async () => {
   servidor = http.createServer((q, r) => {
     const trozos = []; q.on('data', (d) => trozos.push(d)); q.on('end', () => {
       const bytes = Buffer.concat(trozos);
       const j = (c, o, h = {}) => { r.writeHead(c, { 'content-type': 'application/json', ...h }); r.end(JSON.stringify(o)); };
+      if (q.url.startsWith('/api/personalizar')) S.rutas.push(q.url.split('?')[0]);
       if (q.url.startsWith('/api/personalizar/documento')) {
         if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
+        if (S.propia) return j(409, { error: 'own_list' });
         S.documentos.push({ ext: new URL(q.url, 'http://x').searchParams.get('ext'), bytes: bytes.length, tipo: q.headers['content-type'] });
         return j(200, { ok: true, leido: true, candidatos: 9, nuevos: 7 });
       }
@@ -47,7 +49,8 @@ before(async () => {
         if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan: 'empresa', plan_id: 'business', estado: 'valid', dias_restantes: 8 });
         if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.11', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: true, clave_anthropic: false } });
-        if (q.url === '/api/personalizar/guardar') { S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
+        if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
+        if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
         return j(404, { error: 'not_found' });
       }
       if (q.url === '/v1/chat/completions') return j(200, { choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }, { 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
@@ -87,7 +90,7 @@ function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
 /** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
 async function conectado() {
   const { h, d } = casa();
-  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = [];
+  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false;
   const c = cliente(h, d); await c.init();
   const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirm_on_the_nonimo_page');
@@ -181,6 +184,18 @@ async function comprobaciones(dir) {
   const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv'), confirmation_code: String(q.confirmation_code) }, ctxI)).content[0].text);
   ok(si.ok === true && S.guardados.length === antes + 1, 'F06: sent after the yes');
   S.guardados.length = antes;
+  // ORQ-52: a FOLDER the person names is searched (no hidden, no node_modules), proposed, and sent only after the yes, to the LEARNED list.
+  fs.mkdirSync(path.join(casaI, 'Clientes', 'node_modules'), { recursive: true }); fs.mkdirSync(path.join(casaI, 'Clientes', '.oculto'));
+  fs.writeFileSync(path.join(casaI, 'Clientes', 'proyectos.txt'), `${TERMINOS[1]}\n`); fs.writeFileSync(path.join(casaI, 'Clientes', 'node_modules', 'n.txt'), 'Paquete Npm Cualquiera\n');
+  fs.writeFileSync(path.join(casaI, 'Clientes', '.oculto', 'o.txt'), 'Nombre Oculto Secreto\n'); fs.writeFileSync(path.join(casaI, 'Clientes', 'README.md'), 'Read Me Please\n');
+  S.rutas.length = 0;
+  const qc = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'Clientes') }, ctxI)).content[0].text);
+  ok(qc.status === 'confirmation_needed' && JSON.stringify((qc.files ?? []).map((x) => x.file)) === '["proyectos.txt"]', `ORQ-52 folder search proposes only the list (${JSON.stringify(qc.files)})`);
+  ok(S.guardados.length === antes && !S.rutas.length, 'ORQ-52: a folder sends nothing (and asks nothing of the Gateway) before the yes');
+  const sc = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'Clientes'), confirmation_code: String(qc.confirmation_code) }, ctxI)).content[0].text);
+  ok(sc.ok === true && S.guardados.length === antes + 1, 'ORQ-52: the folder is sent after the yes');
+  ok(S.rutas.includes('/api/personalizar/guardar') && S.rutas.every((u) => ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'].includes(u)), `ORQ-52: the learned list (panel «Save»), never an own list: ${S.rutas.join(' ')}`);
+  S.guardados.length = antes;
   fs.rmSync(casaI, { recursive: true, force: true });
   const src = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   ok(!/osascript|zenity|notify-send|powershell|MessageBox|display dialog/.test(src), 'no native dialog anywhere in the connector');
@@ -234,6 +249,43 @@ test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, 
   assert.equal((await c.llamar('import_custom_terms', { path: '/etc/hosts' })).error, 'file_outside_your_home_folder');
   assert.equal((await c.llamar('import_custom_terms', { path: '.env' })).error, 'hidden_files_are_not_read');
   assert.equal((await c.llamar('import_custom_terms', { path: '~/conf/accounts' })).error === undefined, false);
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files (names and counts only), sends after the yes to the learned list, documents after the lists; pending review and a fixed list are said in plain words', async () => {
+  const { h, d, c } = await conectado();
+  const D = path.join(h, 'Documentos');
+  fs.mkdirSync(path.join(D, 'Proyectos 2026')); fs.writeFileSync(path.join(D, 'Proyectos 2026', 'activos.txt'), `${TERMINOS[1]}\nOtro Proyecto Nuevo\n`);
+  fs.mkdirSync(path.join(D, 'node_modules')); fs.writeFileSync(path.join(D, 'node_modules', 'x.txt'), 'Paquete Npm Cualquiera\n');
+  fs.mkdirSync(path.join(D, '.privado')); fs.writeFileSync(path.join(D, '.privado', 'y.txt'), 'Nombre Oculto Secreto\n');
+  fs.writeFileSync(path.join(D, 'README.md'), 'Read Me Please\n');
+  fs.symlinkSync('/etc', path.join(D, 'enlace'));
+  const q = await c.llamar('import_custom_terms', { path: '~/Documentos' });
+  assert.equal(q.status, 'confirmation_needed', JSON.stringify(q));
+  assert.deepEqual(q.files.map((x) => x.file), ['clientes.csv', 'Proyectos 2026/activos.txt', 'contrato.docx'], 'lists first, then documents; no hidden, node_modules, README or symlink');
+  assert.equal(q.terms_found, 4, 'names counted once across the lists'); assert.equal(q.documents, 1);
+  assert.match(q.tell_the_person, /In 3 files .* I found 4 names from 2 lists and one document/);
+  assert.equal(S.guardados.length + S.documentos.length, 0, 'nothing before the yes');
+  // Only some files: the yes covered the list, «only» narrows it without a new question.
+  const r = await c.llamar('import_custom_terms', { path: '~/Documentos', confirmation_code: q.confirmation_code, only: 'clientes.csv, contrato.docx' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
+  assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort());
+  assert.deepEqual(S.rutas, ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'], 'the learned list first, then the document (the save empties the review)');
+  assert.match(r.tell_the_person, /Added 3 names .* tick the ones to keep in your panel/);
+  // No path: this project, only files whose names look like lists.
+  fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
+  const p = await c.llamar('import_custom_terms', {});
+  assert.deepEqual(p.files.map((x) => x.file), ['docs/clients.md'], JSON.stringify(p));
+  // Names waiting for review in the panel are never saved over.
+  S.pendientes = 2;
+  const w = await c.llamar('import_custom_terms', { confirmation_code: p.confirmation_code });
+  assert.equal(w.status, 'review_waiting_in_the_panel', JSON.stringify(w)); assert.equal(S.guardados.length, 3, 'nothing saved over the review');
+  S.pendientes = 0; S.propia = true;
+  const o = await c.llamar('import_custom_terms', { confirmation_code: p.confirmation_code });
+  assert.equal(o.error, 'gateway_uses_a_fixed_list'); assert.match(o.tell_the_person, /support@nonimo\.ai/);
+  S.propia = false;
+  assert.equal((await c.llamar('import_custom_terms', { path: '~' })).error, 'name_a_folder_inside_your_home');
+  assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos', only: 'x' })).error, 'only_goes_with_confirmation_code');
   c.p.kill(); nadaSecreto(c);
 });
 
@@ -374,6 +426,10 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['F11 el Gateway en otra casilla se pierde', 'ordenes.mjs', ' ?? Object.values(a).map(gatewayDeTexto).find(Boolean) ?? null;', ' ?? null;'],
     ['F16 UK sin normalizar', 'herramientas.mjs', "const p = c === 'UK' ? 'GB' : c;", 'const p = c;'],
     ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
+    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/guardar', { aceptados: lote })", "k.p.post('/api/personalizar/terminos', { aceptados: lote })"],
+    ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (args.confirmation_code !== cod && !esCarpeta) {'],
+    ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
+    ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
     ['F06 CSV sin comillas', 'r1.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
   ];
   for (const [que, f, de, a] of muta) {

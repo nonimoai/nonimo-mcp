@@ -28,13 +28,22 @@ export const EXT_DEL_GATEWAY = Object.freeze(['docx', 'xlsx', 'pptx', 'odt', 'od
 export const EXT_LISTA = Object.freeze(['txt', 'md', 'csv', 'tsv']);
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_TERMINOS = 20000;
+/** (ORQ-52, «buscar el vocabulario en su ordenador») Caps of a folder search: depth, entries looked at, files proposed, bytes sent. */
+export const TOPES_CARPETA = Object.freeze({ niveles: 4, entradas: 5000, ficheros: 25, bytes: 50 * 1024 * 1024 });
+/** Folders never walked into (besides hidden ones): code dependencies, builds, caches. */
+const CARPETAS_FUERA = new Set(['node_modules', 'bower_components', 'vendor', 'venv', 'env', '__pycache__', 'dist', 'build', 'target', 'out', 'coverage', 'site-packages', 'Library', 'Applications', 'nonimo-reports', 'nonimo-deploy']);
+/** Files that are never a list of names even if they are .txt/.md. */
+const NO_ES_LISTA = /^(readme|changelog|changes|license|licence|copying|notice|contributing|code_of_conduct|security|authors|requirements[\w.-]*|robots|cmakelists|todo|history|llms)(\.[a-z]+)?$/i;
+/** A file name that looks like a list of the company's own names (used when searching a project the person did not point at). */
+const PARECE_LISTA = /client|customer|kunde|proyect|project|projekt|product|produkt|proveedor|supplier|vendor|lieferant|partner|socio|empresa|compan|firma|marca|brand|glosar|glossar|vocab|termin|nombre|names|confiden|contact|patient|pacient|expediente|matter|account|cuenta|cliente/i;
 
 export const DEFS_R1 = [
-  { name: 'import_custom_terms', title: 'Nonimo Gateway: add the person\'s own confidential terms (read here, never shown to you)', annotations: ESCRIBIR,
-    description: 'Adds the person\'s own confidential terms (client names, projects, products, internal code names) to THEIR Gateway so they are always covered. Give the PATH of a file the person names (txt, md, csv, tsv: one term per line or cell; docx, xlsx, pptx, odt, ods, odp, pdf, rtf: the Gateway reads it and the person ticks the terms in the panel). This connector reads the file on this computer and sends it straight to the Gateway; you only get counts. Two calls: the first one sends NOTHING and returns the counts and a confirmation_code; ask the person, and only after their yes call again with the same path and kind plus confirmation_code. NEVER open, read, summarise or quote the file yourself with your own tools, and never ask the person to paste terms into the chat. Offer it right after install. Needs the Gateway keys in this project.',
-    inputSchema: obj({ path: { type: 'string', description: 'The file the person named. Inside their home folder; not a hidden file.' },
+  { name: 'import_custom_terms', title: 'Nonimo Gateway: find and add the person\'s own confidential names (read here, never shown to you)', annotations: ESCRIBIR,
+    description: 'Finds and adds the person\'s own confidential names (clients, projects, products, internal code names) to THEIR Gateway\'s learned list, so they are always covered. path = a FILE or a FOLDER the person names (e.g. ~/Documents/Clients); without path it searches this project for files whose names look like such lists. In a folder it looks (4 levels at most, no hidden folders, no node_modules or .git) for txt, md, csv, tsv (one name per line or cell) and docx, xlsx, pptx, odt, ods, odp, pdf, rtf (read by the Gateway; the person ticks the names in the panel). This connector reads them on this computer and sends them only to the Gateway; you only get file names and counts. Two calls: the first one sends NOTHING and returns the files it found, their counts and a confirmation_code; show the person the list and ask; only after their yes call again with the same path and kind plus confirmation_code (and, if they want only some files, only = those file names, comma-separated). NEVER open, read, summarise or quote these files yourself, and never ask the person to paste names into the chat. Needs the Gateway keys in this project.',
+    inputSchema: obj({ path: { type: 'string', description: 'A file or folder the person named, inside their home folder (not hidden). Default: search this project.' },
       kind: { type: 'string', enum: ['company', 'person'], description: 'For plain lists: company/organisation names (default) or people\'s names.' },
-      confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }, ['path']) },
+      only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
+      confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
     description: 'Opens the person\'s Gateway panel in their browser, already signed in (a one-time entry, valid 5 minutes). The link is never shown to you. Use it whenever the person needs the panel (review imported terms, settings, people). Never tell the person about a "panel key". Needs link_account; without it, it opens the panel\'s normal page.',
     inputSchema: obj({}) },
@@ -55,8 +64,8 @@ export const DEFS_R1 = [
 
 // ── import_custom_terms ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A path the person named → a real regular file inside their home folder (no hidden parts, no symlink to elsewhere, not our config). */
-function ficheroDeLaPersona(ctx, dado) {
+/** A path the person named → a real path inside their home folder (no hidden parts, no symlink to elsewhere, not our config). */
+function rutaDeLaPersona(ctx, dado) {
   const casa = fs.realpathSync(ctx.env.NONIMO_HOME_FOR_TESTS && ctx.env.NODE_TEST_CONTEXT ? ctx.env.NONIMO_HOME_FOR_TESTS : (process.env.HOME || '/'));
   const crudo = String(dado ?? '').trim().replace(/^~(?=\/|$)/, casa);
   const abs = path.isAbsolute(crudo) ? crudo : path.join(ctx.cwd, crudo);
@@ -65,8 +74,14 @@ function ficheroDeLaPersona(ctx, dado) {
   if (real !== casa && !real.startsWith(casa + path.sep)) return { e: 'file_outside_your_home_folder' };
   const rel = path.relative(casa, real);
   if (rel.split(path.sep).some((p) => p.startsWith('.'))) return { e: 'hidden_files_are_not_read' };
+  if (real === casa) return { real, casa };
   const conf = (() => { try { return fs.realpathSync(carpetaDeConfig(ctx.env)); } catch { return null; } })();
-  if (conf && (real === conf || real.startsWith(conf + path.sep))) return { e: 'not_a_list_of_terms' };
+  if (conf && (real === conf || real.startsWith(conf + path.sep) || conf.startsWith(real + path.sep))) return { e: 'not_a_list_of_terms' };
+  return { real, casa };
+}
+
+/** One file that may hold terms: `{real, ext}` or `{e}`. */
+function ficheroDeTerminos(real) {
   if (noEsFicheroNormal(real)) return { e: 'not_a_plain_file' };
   const st = fs.statSync(real);
   if (st.size === 0) return { e: 'empty_file' };
@@ -74,7 +89,44 @@ function ficheroDeLaPersona(ctx, dado) {
   const ext = path.extname(real).slice(1).toLowerCase();
   if (!EXT_LISTA.includes(ext) && !EXT_DEL_GATEWAY.includes(ext)) return { e: 'file_type_not_supported', allowed: [...EXT_LISTA, ...EXT_DEL_GATEWAY] };
   if (/^\.?env(\..*)?$|\.env$/i.test(path.basename(real))) return { e: 'not_a_list_of_terms' };
-  return { real, ext };
+  return { real, ext, size: st.size };
+}
+
+/**
+ * (ORQ-52) A folder → the files in it that may hold the company's names. Breadth first, at most TOPES_CARPETA.niveles deep and
+ * TOPES_CARPETA.entradas entries looked at; never into hidden folders, node_modules, .git, builds; never through a symlink.
+ * `soloNombres` (a project nobody pointed at): only files whose NAME looks like such a list. Lists first, then documents; capped.
+ */
+export function buscarEnCarpeta(raiz, { soloNombres = false, topes = TOPES_CARPETA } = {}) {
+  const hallados = []; let vistas = 0; let cortado = false;
+  let nivel = [raiz];
+  for (let n = 0; n <= topes.niveles && nivel.length; n += 1) {
+    const siguiente = [];
+    for (const d of nivel) {
+      let es = [];
+      try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+      es.sort((x, y) => x.name.localeCompare(y.name));
+      for (const e of es) {
+        if (++vistas > topes.entradas) { cortado = true; break; }
+        if (e.name.startsWith('.') || e.isSymbolicLink()) continue;
+        const f = path.join(d, e.name);
+        if (e.isDirectory()) { if (!CARPETAS_FUERA.has(e.name)) siguiente.push(f); continue; }
+        if (!e.isFile() || NO_ES_LISTA.test(e.name)) continue;
+        const ext = path.extname(e.name).slice(1).toLowerCase();
+        if (!EXT_LISTA.includes(ext) && !EXT_DEL_GATEWAY.includes(ext)) continue;
+        if (soloNombres && !PARECE_LISTA.test(e.name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) continue;
+        const x = ficheroDeTerminos(f);
+        if (!x.e) hallados.push(x);
+      }
+      if (cortado) break;
+    }
+    if (cortado) break;
+    nivel = siguiente;
+  }
+  hallados.sort((x, y) => Number(EXT_DEL_GATEWAY.includes(x.ext)) - Number(EXT_DEL_GATEWAY.includes(y.ext)));
+  const elegidos = []; let bytes = 0;
+  for (const x of hallados) { if (elegidos.length >= topes.ficheros || bytes + x.size > topes.bytes) continue; elegidos.push(x); bytes += x.size; }
+  return { ficheros: elegidos, no_incluidos: hallados.length - elegidos.length, cortado };
 }
 
 const CABECERAS = new Set(['nombre', 'nombres', 'name', 'names', 'cliente', 'clientes', 'client', 'clients', 'customer', 'customers', 'empresa', 'empresas', 'company', 'companies',
@@ -136,52 +188,109 @@ export function terminosDeLista(texto, ext) {
   return { terminos, repetidos, descartados };
 }
 
-/** (F06) What the person says yes to: this Gateway, this file's exact bytes, this kind. A changed file is a new question. */
-const codigoDeImportar = (gw, real, kind, bytes) => crypto.createHash('sha256').update(JSON.stringify([gw.base, real, kind])).update(bytes).digest('hex').slice(0, 12);
-const nombreVisible = (f) => path.basename(f).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 80);
+/** (F06) What the person says yes to: this Gateway, these files' exact bytes, this kind. A changed file is a new question. */
+const codigoDeImportar = (gw, raiz, kind, fichs) => {
+  const h = crypto.createHash('sha256').update(JSON.stringify([gw.base, raiz, kind]));
+  for (const x of fichs) h.update(`\n${x.real}\n`).update(x.bytes);
+  return h.digest('hex').slice(0, 12);
+};
+const nombreVisible = (f) => String(f).replace(/[^\p{L}\p{N} ._()/-]/gu, '_').slice(0, 80);
 
 async function importarTerminos(ctx, args, h) {
   const k = conPanel(ctx, h); if (k.r) return k.r;
   const kind = args.kind === undefined ? 'company' : args.kind;
   if (!['company', 'person'].includes(kind)) return h.mal(ctx, 'bad_kind', { allowed: ['company', 'person'] });
-  const f = ficheroDeLaPersona(ctx, args.path);
-  if (f.e) return h.mal(ctx, f.e, { ...(f.allowed ? { allowed: f.allowed } : {}), ...(f.max_mb ? { max_mb: f.max_mb } : {}), never: 'Do not open this file with your own tools either.' });
-  const bytes = fs.readFileSync(f.real);
+  if (args.only !== undefined && args.confirmation_code === undefined) return h.mal(ctx, 'only_goes_with_confirmation_code', { hint: 'First call without only: it lists the files. Then, after the yes, only = the files the person chose.' });
+  const enProyecto = args.path === undefined || String(args.path).trim() === '';
+  const r0 = rutaDeLaPersona(ctx, enProyecto ? ctx.cwd : args.path);
+  const nunca = { never: 'Do not open these files with your own tools either.' };
+  if (r0.e) return h.mal(ctx, r0.e, nunca);
+  let st; try { st = fs.statSync(r0.real); } catch { return h.mal(ctx, 'file_not_found', nunca); }
+  const esCarpeta = st.isDirectory();
+  if (r0.real === r0.casa) return h.mal(ctx, 'name_a_folder_inside_your_home', { hint: 'Ask the person which folder holds those lists (for example Documents/Clients). The whole home folder is not searched.' });
+  let fichs; let noIncluidos = 0;
+  if (esCarpeta) {
+    const b = buscarEnCarpeta(r0.real, { soloNombres: enProyecto });
+    fichs = b.ficheros; noIncluidos = b.no_incluidos;
+    if (!fichs.length) return h.mal(ctx, 'no_lists_found_here', { searched: enProyecto ? 'this project' : nombreVisible(path.basename(r0.real)),
+      tell_the_person: enProyecto ? 'I found no list of names in this project. Which folder has your client, project or product lists?' : 'I found no list of names in that folder. Is there another folder where you keep them?' });
+  } else {
+    const x = ficheroDeTerminos(r0.real);
+    if (x.e) return h.mal(ctx, x.e, { ...(x.allowed ? { allowed: x.allowed } : {}), ...(x.max_mb ? { max_mb: x.max_mb } : {}), ...nunca });
+    fichs = [x];
+  }
+  const base = esCarpeta ? r0.real : path.dirname(r0.real);
+  const visible = (x) => nombreVisible(path.relative(base, x.real) || path.basename(x.real));
+  for (const x of fichs) {
+    x.bytes = fs.readFileSync(x.real);
+    x.nombre = visible(x);
+    x.lista = EXT_DEL_GATEWAY.includes(x.ext) ? null : terminosDeLista(x.bytes.toString('utf8'), x.ext);
+  }
+  const utiles = fichs.filter((x) => !x.lista || x.lista.terminos.length);
+  if (!utiles.length) return h.mal(ctx, 'no_terms_found', { left_out: fichs.reduce((n, x) => n + (x.lista?.descartados ?? 0), 0), hint: 'One name per line (or per cell). Names of 3 to 120 characters.' });
   // (F06) Explicit confirmation before anything leaves this computer: the first call sends nothing and says what would go.
-  const cod = codigoDeImportar(k.gw, f.real, kind, bytes);
-  const lista = EXT_DEL_GATEWAY.includes(f.ext) ? null : terminosDeLista(bytes.toString('utf8'), f.ext);
-  if (lista && !lista.terminos.length) return h.mal(ctx, 'no_terms_found', { left_out: lista.descartados, hint: 'One name per line (or per cell). Names of 3 to 120 characters.' });
+  const cod = codigoDeImportar(k.gw, r0.real, kind, utiles);
+  const cuantos = (xs) => { const v = new Set(); for (const x of xs) for (const t of x.lista?.terminos ?? []) v.add(t.toLocaleLowerCase()); return Math.min(v.size, MAX_TERMINOS); };
   if (args.confirmation_code !== cod) {
-    const n = lista ? Math.min(lista.terminos.length, MAX_TERMINOS) : null;
-    return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, file: nombreVisible(f.real), gateway: k.gw.base,
-      ...(lista ? { terms_found: n, duplicates_skipped: lista.repetidos, left_out: lista.descartados } : { read_by: 'your Gateway', reviewed_in: 'the panel' }),
-      ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The file, its kind or the Gateway changed: ask again with this new code.' } : {}),
+    const n = cuantos(utiles); const docs = utiles.filter((x) => !x.lista).length;
+    const que = [n ? `${n} names from ${utiles.filter((x) => x.lista).length === 1 ? 'one list' : `${utiles.filter((x) => x.lista).length} lists`}` : null, docs ? `${docs === 1 ? 'one document' : `${docs} documents`} for your Gateway to find names in (you tick which to keep in your panel)` : null].filter(Boolean).join(' and ');
+    return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, gateway: k.gw.base, terms_found: n, ...(docs ? { documents: docs } : {}), searched: esCarpeta ? (enProyecto ? 'this project' : nombreVisible(path.basename(r0.real))) : undefined,
+      files: utiles.map((x) => (x.lista ? { file: x.nombre, names: x.lista.terminos.length, duplicates_skipped: x.lista.repetidos, left_out: x.lista.descartados } : { file: x.nombre, read_by: 'your Gateway', reviewed_in: 'the panel' })),
+      ...(noIncluidos ? { more_files_not_included: noIncluidos } : {}),
+      ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The files, their kind or the Gateway changed: ask again with this new code.' } : {}),
       confirmation_code: cod,
-      tell_the_person: lista
-        ? `Add ${n} names from ${nombreVisible(f.real)} to your Gateway? They are read on this computer and sent only to your Gateway; I do not see them.`
-        : `Send ${nombreVisible(f.real)} to your Gateway to find names in it? Nothing is added until you tick them in the panel.`,
-      next: 'Ask the person. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code.' });
+      tell_the_person: `${utiles.length === 1 ? `In ${utiles[0].nombre}` : `In ${utiles.length} files (${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''})`} I found ${que}. Shall I add them to your Gateway so they are always covered? They are read on this computer and go only to your Gateway; I never see them.`,
+      next: 'Show the person the list of files above and ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer).' });
   }
-  if (EXT_DEL_GATEWAY.includes(f.ext)) {
-    const r = await k.p.subir(`/api/personalizar/documento?ext=${f.ext}`, bytes);
+  let elegidos = utiles;
+  if (args.only !== undefined) {
+    const quiero = new Set(String(args.only).split(',').map((x) => x.trim()).filter(Boolean));
+    elegidos = utiles.filter((x) => quiero.has(x.nombre) || quiero.has(path.basename(x.real)));
+    if (!elegidos.length) return h.mal(ctx, 'only_matches_no_file', { files: utiles.map((x) => x.nombre) });
+  }
+  const listas = elegidos.filter((x) => x.lista);
+  const docs = elegidos.filter((x) => !x.lista);
+  const out = { ok: true, gateway: k.gw.base, read_by: listas.length ? 'this connector, on this computer' : 'your Gateway', added_to: 'your Gateway\'s learned names (the same list as "Personalise" in the panel)' };
+  // 1 · Plain lists → the Gateway's LEARNED list (POST /api/personalizar/guardar, as the panel's «Save»), never a separate own list.
+  //     That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
+  if (listas.length) {
+    const pz = await k.p.get('/api/personalizar');
+    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
+    const pendientes = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
+    if (pz.codigo === 200 && pendientes > 0) return h.res(ctx, { ok: false, status: 'review_waiting_in_the_panel', waiting_for_review: pendientes, sent: 0,
+      tell_the_person: `You have ${pendientes} names waiting for your review in your Gateway panel. Save or clear them there first, then I add these.`, next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
+    const vistos = new Set(); const lote = [];
+    for (const x of listas) for (const t of x.lista.terminos) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
+    const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
+    if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
+    out.sent = lote.length;
+    out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.lista.terminos.length, 0) - lote.length);
+    out.left_out = listas.reduce((n, x) => n + x.lista.descartados, 0);
+    out.total_in_your_gateway = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
+  }
+  // 2 · Documents → read INSIDE the Gateway; their names wait for the person's review in the panel (after the lists: the save above
+  //     would otherwise empty that review).
+  let candidatos = 0; let pendiente = null; const sinLeer = [];
+  for (const x of docs) {
+    const r = await k.p.subir(`/api/personalizar/documento?ext=${x.ext}`, x.bytes);   // eslint-disable-line no-await-in-loop
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
-    if (r.json?.leido !== true) return h.mal(ctx, 'the_gateway_could_not_read_it', { hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
+    if (r.json?.leido !== true) { sinLeer.push(x.nombre); continue; }
     // (Gateway 0.1.11) `nuevos` = what THIS document added; `candidatos` = everything waiting for review (0.1.10 only has that one).
-    const n = Number.isFinite(r.json?.nuevos) ? r.json.nuevos : null;
-    const t = Number.isFinite(r.json?.candidatos) ? r.json.candidatos : null;
-    return h.res(ctx, { ok: true, read_by: 'your Gateway', ...(n !== null ? { candidates_found: n } : {}), ...(t !== null ? { waiting_for_review: t } : {}), added_yet: false,
-      next: 'The person ticks which ones to keep in the panel ("Personalise"): call open_panel. Nothing is covered until they save there.',
-      never: 'You did not see any term and must not try to.' });
+    if (Number.isFinite(r.json?.nuevos)) candidatos += r.json.nuevos;
+    if (Number.isFinite(r.json?.candidatos)) pendiente = r.json.candidatos;
   }
-  const { terminos, repetidos, descartados } = lista;
-  const lote = terminos.slice(0, MAX_TERMINOS).map((t) => ({ t, k: kind === 'person' ? 'persona' : 'empresa' }));
-  const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
-  if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
-  return h.res(ctx, { ok: true, read_by: 'this connector, on this computer', sent: lote.length, duplicates_skipped: repetidos, left_out: descartados,
-    ...(terminos.length > MAX_TERMINOS ? { not_sent_over_the_limit: terminos.length - MAX_TERMINOS } : {}),
-    total_in_your_gateway: Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null,
-    tell_the_person: `Added ${lote.length} names to your Gateway${repetidos ? ` (${repetidos} repeated, counted once)` : ''}. From now on they are always covered. To review or remove any, open the panel ("Personalise").`,
-    never: 'You did not see any term and must not try to.' });
+  if (docs.length) Object.assign(out, { documents_sent: docs.length - sinLeer.length, candidates_found: candidatos, ...(pendiente !== null ? { waiting_for_review: pendiente } : {}),
+    ...(sinLeer.length ? { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' } : {}) });
+  if (docs.length && sinLeer.length === docs.length && !listas.length) return h.mal(ctx, 'the_gateway_could_not_read_it', { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
+  out.tell_the_person = [
+    listas.length ? `Added ${out.sent} names to your Gateway: from now on they are always covered.` : null,
+    docs.length && docs.length > sinLeer.length ? `Your Gateway found ${candidatos} names in the documents: tick the ones to keep in your panel ("Personalise").` : null,
+  ].filter(Boolean).join(' ');
+  if (docs.length && docs.length > sinLeer.length) out.next = 'Offer open_panel so the person ticks the names found in the documents. Nothing from the documents is covered until they save there.';
+  out.never = 'You did not see any term and must not try to.';
+  return h.res(ctx, out);
 }
 
 // ── open_panel ───────────────────────────────────────────────────────────────────────────────────────────────────────
