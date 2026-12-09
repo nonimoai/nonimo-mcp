@@ -7,8 +7,8 @@
 //   2. The assistant shows that code IN THE CHAT (it can show it again: same arguments = same code until it expires). Nonimo emails the
 //      account holder a button (or «Tu Gateway» already open offers «Sí, soy yo»). The page shows the request (assistant, folder, what it
 //      writes, provider key ending); the holder types the code and presses «Sí, conectar» — or «No he sido yo».
-//   3. The assistant calls the same tool again with the same arguments: the connector collects (`recoger`). Only with
-//      `confirmado_en_la_pagina: true` does it go ahead; that approval is kept here (0600, 45 minutes, per Gateway + operation + provider)
+//   3. The assistant calls the same tool again with the same arguments: the connector collects (`recoger`). Once the holder typed the
+//      code on the page (with «Sí, conectar», or on a page with no confirmation text for that market: F01), it goes ahead; that approval is kept here (0600, 45 minutes, per Gateway + operation + provider)
 //      so the next step of the same flow (install_keys after link_account, the provider key, the file change) does not ask again.
 // A code that reaches the person through the chat is safe here because the page shows WHAT is being approved and the email goes to the
 // account holder only: a manipulated model can show a code, but only the holder's inbox (or their signed-in «Tu Gateway») can approve it.
@@ -141,12 +141,12 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), next: 'Call this tool again with the same arguments: it gives a NEW code.' }, true) };
     const testigo = String(r.json?.testigo_agente ?? '');
     ctx.secretos?.apuntar?.(testigo);
-    if (r.json?.confirmado_en_la_pagina !== true) {
-      // An older page (code only, no «Sí, conectar» with the list of changes): the account is linked, but THIS action was not shown.
-      return { si: false, soloEnlace: true, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, r: responder({ ok: false, error: 'not_confirmed_on_the_page', hint: 'The account was linked, but the Nonimo page did not show and confirm this action. Nothing was changed.' }, true) };
-    }
+    // (F01, ORQ-52) A page with no confirmation text for the person's market (it falls back to `en` on the page side) only takes the
+    // code: `confirmado_en_la_pagina` is then false. The account holder still typed THIS code on the page their Nonimo email opened,
+    // so it is their yes; never a hard stop here. `via` says which kind it was.
+    const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
     if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base);
-    return { si: true, via: 'nonimo_page', testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo };
+    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo };
   }
   // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
   const cuerpo = { accion: 'iniciar', ...(gw?.id && /^[a-z0-9]{6,32}$/.test(gw.id) ? { gateway: gw.id } : {}), ...(correo ? { correo } : {}),

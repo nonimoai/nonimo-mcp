@@ -64,7 +64,7 @@ export const DEFS_MAS = [
     inputSchema: obj({}) },
   { name: 'billing', title: 'Nonimo Gateway: pay, invoices, payment portal', annotations: ESCRIBIR,
     description: 'Opens the right Paddle page in the person\'s browser (the link is not shown in the chat; with no browser on this computer, Nonimo emails it to the account holder): "pay" = checkout to activate, choosing the plan before paying (asks the person first); "portal" = Paddle customer portal (card, invoices, cancel at Paddle); "invoice" = one invoice PDF (invoice_id from account); "check" = "I have paid: check now". Changing plan after paying is done by email to support@nonimo.ai. Card details are always typed by the person on Paddle\'s page.',
-    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro, small office) or business (Business, company).' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
+    inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro) or business (Business).' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
   { name: 'gateway_action', title: 'Nonimo Gateway: activate, update, keep, AI providers', annotations: SENSIBLE,
     description: 'Actions of the "Your Gateway" page: activate (during the trial this opens the payment step; otherwise it creates the Gateway), update (to the new Gateway version; keys stay), keep (cancel an inactivity deletion warning), and the AI providers: a Gateway can send to several OpenAI-style providers at once (OpenAI, Gemini, Mistral, Azure OpenAI) plus Claude on its own door. add_provider adds one and keeps the others; remove_provider removes one; set_providers sets the whole list (comma-separated, main first). The person sees the FINAL list before confirming, and the change is only applied after the account holder confirms it from a one-time link Nonimo emails them. Asks the person first (except keep). Needs link_account.',
     inputSchema: obj({ action: { type: 'string', enum: ['activate', 'update', 'keep', 'add_provider', 'remove_provider', 'set_providers'] }, provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'For add_provider and remove_provider.' }, providers: { type: 'string', description: 'For set_providers: the whole list, comma-separated, main first, e.g. "openai,mistral".' }, azure_resource: { type: 'string', description: 'For azure-openai: the resource name (before .openai.azure.com).' }, claude: { type: 'string', enum: ['anthropic', 'bedrock'], description: 'Where Claude requests go. Default anthropic.' }, bedrock_region: { type: 'string', description: 'For claude=bedrock: an AWS region such as eu-central-1.' }, eu_only: { type: 'string', enum: ['yes'], description: 'Only addresses that process in the EU (not possible for Gemini or Anthropic direct).' }, ...CODIGO_ARG }, ['action']) },
@@ -332,7 +332,7 @@ export const H_MAS = {
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
     const p = await porLaPagina({ ...ctx, env }, { clave: `link:${gw?.id ?? 'none'}`, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
       resumen: null }, (o, e) => h.res(ctx, o, e));
-    if (!p.si && !p.soloEnlace) return p.r;
+    if (!p.si) return p.r;
     const testigo = String(p.testigo ?? '');
     const base = p.api;
     // Which Gateway is this token for? Ask with the token itself; bind it to that address.
@@ -420,16 +420,16 @@ export const H_MAS = {
     // (0.2.3) The Nonimo page the holder confirmed on shows step 1 done (keys in the project).
     await avance(ctx, c.gw, { hechos: 1 });
     const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(acceso)})`], gitignore: gi, panel_key_saved_in: donde };
-    if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key, then connect_project.' });
+    if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key, then test. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
     const a = await p.get('/api/ajustes');
-    if (a.codigo !== 200) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: a.codigo === 401 ? 'panel_key_rejected' : 'gateway_unreachable' }, next: 'set_provider_key (the Gateway keys are saved), then connect_project.' });
+    if (a.codigo !== 200) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: a.codigo === 401 ? 'panel_key_rejected' : 'gateway_unreachable' }, next: 'set_provider_key (the Gateway keys are saved), then test.' });
     if (!h.servidos(a.json).includes(k.prov)) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'provider_not_served_by_this_gateway', served: h.servidos(a.json) }, next: `gateway_action add_provider ${k.prov}, then set_provider_key. Nothing was sent to the Gateway for ${k.prov}.` });
     const m = await h.mandarClaveDeProveedor(p, a.json, k);
-    if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then connect_project.' });
+    if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then test.' });
     return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: true, key_in_gateway: true, provider_check: m.check },
-      next: 'connect_project. The app no longer needs the provider key: once the change is made, the person can remove it from the app\'s config.' });
+      next: 'test with this provider. Only when it passes, change the app\'s code (connect_project says how), then finish_connection.' });
   },
 
   async account(ctx, args, h) {

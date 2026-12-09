@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { leerCuenta, cabe } from './apoyo.mjs';
-import { gatewayDe, apiDe, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
+import { gatewayDe, apiDe, API_DE_LA_REGION, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
@@ -40,6 +40,23 @@ export const MERCADOS = ['en', 'en-gb', 'en-us', 'en-au', 'en-ie', 'es', 'es-mx'
 /** (NOCHE-1, rec1-noche) Markets where the trial starts WITHOUT a card (the Americas, and the root `en`): the email opens "Your Gateway" as
  * before. Everywhere else (EU, UK, Switzerland, Australia) the email button goes straight to the payment page (D1). nonimo-web gw-mercados.js. */
 export const MERCADOS_SIN_TARJETA = ['en', 'en-us', 'es-mx', 'es-ar', 'es-cl', 'es-co', 'es-pe', 'es-uy', 'es-pa', 'pt-br'];
+/**
+ * (AG13-03, 9-dic-2026) The API where a NEW record (sign-up) is created. en-au → the Australian Worker (api.nonimo.com.au), where its
+ * payment link lives; every other market → apiDe (api.nonimo.ai by default). NONIMO_API / NONIMO_REGION set by the human always win.
+ * signup is the only tool that creates a record; every other tool works on an existing one, through the API it was linked with.
+ */
+export function apiDelAlta(env, mercado) {
+  if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;
+  return apiDe(env);
+}
+/** (F16) The countries the Gateway's DPO report knows (Gateway 0.1.11 `panel_mas.rs · PAISES`). */
+export const PAISES_DEL_INFORME = Object.freeze(['AU', 'NZ', 'GB', 'IE', 'ES', 'DE', 'AT', 'FR', 'BE', 'LU', 'IT', 'PT', 'NL', 'CH', 'BR', 'MX', 'AR', 'CL', 'CO', 'PE', 'UY', 'PA', 'CA', 'US']);
+/** Two letters (any case; UK → GB, as people say it) → the code, or null when the report does not know that country. */
+export function paisDelInforme(x) {
+  const c = String(x ?? '').trim().toUpperCase();
+  const p = c === 'UK' ? 'GB' : c;
+  return PAISES_DEL_INFORME.includes(p) ? p : null;
+}
 /** The Worker requires `idioma` = the market's base language (`mercadoValidoGw`). */
 export const idiomaDelMercado = (m) => m.slice(0, 2);
 
@@ -131,7 +148,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'signup', title: 'Nonimo Gateway: start the free trial', annotations: SENSIBLE,
     description: 'Start the 10-day Nonimo Gateway trial for a work email. Nonimo emails that address a button that goes straight to Nonimo\'s payment page (nothing charged today, 10 days free; the card is typed by the person on Paddle\'s page, never in the assistant; in the Americas there is no card for the trial and the link opens "Your Gateway"). If the email already has a Gateway, or someone else at the company has one, nothing new starts and the result says so. After paying, the Gateway is created and the page tells the person to come back to the assistant. Asks the person to confirm first.',
-    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (small office, 15 seats) · business = Business (company, 30 seats). Enterprise is arranged with Nonimo, not here. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (15 seats) · business = Business (30 seats). Enterprise is arranged with Nonimo, not here. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
   { name: 'activate', title: 'Nonimo Gateway: activate (payment by the person)', annotations: LEER,
     description: 'How to start paying for the Gateway (the payment page from the Nonimo email: nothing charged today, 10 days free). Card details are always entered by the person on Paddle\'s page in their browser, never through the assistant.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -142,7 +159,7 @@ const DEFS = [
     description: 'Send the project\'s OpenAI, Anthropic, Gemini, Azure OpenAI or Mistral API key straight to the person\'s own Gateway (never to Nonimo), then check the provider accepts it. The key is read by variable NAME from the environment or this project\'s .env; never pass the key itself. Asks the person first.',
     inputSchema: { type: 'object', properties: { provider: PROV_ARG, variable: { type: 'string', description: 'Name of the variable holding the key, e.g. OPENAI_API_KEY, GEMINI_API_KEY.' }, env_file: { type: 'string', description: 'A .env file inside this project. Default: .env' }, ...CODIGO_ARG }, required: ['provider', 'variable'], additionalProperties: false } },
   { name: 'connect_project', title: 'Nonimo Gateway: find what to change in this project', annotations: { ...LEER, openWorldHint: false },
-    description: 'Find every place this project calls an AI provider (OpenAI, Anthropic, Gemini, Azure OpenAI, Mistral: clients, URLs, env vars, Docker, CI) and return the exact change for each: base URL and key from env vars. Read-only: you make the edits, showing the person the diff.',
+    description: 'Find every place this project calls an AI provider (OpenAI, Anthropic, Gemini, Azure OpenAI, Mistral: clients, URLs, env vars, Docker, CI) and return the exact change for each: base URL and key from env vars. Read-only: you make the edits, only after test passes, showing the person the diff.',
     inputSchema: { type: 'object', properties: { folder: { type: 'string', description: 'Sub-folder to scan. Default: the whole project.' }, provider: { ...PROV_ARG, description: 'Only this provider. Default: every provider found.' } }, additionalProperties: false } },
   { name: 'test', title: 'Nonimo Gateway: send a test request', annotations: ESCRIBIR,
     description: 'Send one request through the Gateway with made-up personal data (fictional name, email and IBAN) and check it was covered on the way out and came back in the answer. Costs a fraction of a cent on the person\'s AI provider account.',
@@ -152,7 +169,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: { period: { type: 'string', enum: ['today', '7_days', '30_days'] } }, additionalProperties: false } },
   { name: 'dpo_report', title: 'Nonimo Gateway: monthly report for the DPO', annotations: ESCRIBIR,
     description: 'Download the monthly report for the Data Protection Officer (PDF or CSV) into this project, under nonimo-reports/.',
-    inputSchema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' }, country: { type: 'string', description: 'Two letters: ES, DE, IE, GB, AU, FR, IT, PT, AT, BE, LU, NZ…' }, format: { type: 'string', enum: ['pdf', 'csv'] }, language: { type: 'string', enum: ['en', 'es', 'de', 'fr', 'it', 'pt'] } }, required: ['month', 'country'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' }, country: { type: 'string', description: `Two letters, one of: ${PAISES_DEL_INFORME.join(' ')} (United Kingdom = GB).` }, format: { type: 'string', enum: ['pdf', 'csv'] }, language: { type: 'string', enum: ['en', 'es', 'de', 'fr', 'it', 'pt'] } }, required: ['month', 'country'], additionalProperties: false } },
   { name: 'manage', title: 'Nonimo Gateway: plan, invoices, cancel', annotations: LEER,
     description: 'Where the person changes plan, downloads invoices or cancels. Done by the person in the browser; this returns how.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -217,10 +234,12 @@ const H = {
   async signup(ctx, args) {
     const correo = String(args.email ?? '').trim().toLowerCase();
     if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return mal(ctx, 'email_invalid');
-    const base = apiDe(ctx.env);
-    if (!base) return mal(ctx, 'api_not_allowed');
     const mercado = MERCADOS.includes(args.market) ? args.market : null;
     if (!mercado) return mal(ctx, 'market_required', { hint: 'Ask the person which country their company is in.', allowed: MERCADOS });
+    // (AG13-03) The record is created in the API of the market's region: an Australian sign-up in api.nonimo.com.au (its payment link
+    // points there), unless the human set NONIMO_API or NONIMO_REGION in the MCP config.
+    const base = apiDelAlta(ctx.env, mercado);
+    if (!base) return mal(ctx, 'api_not_allowed');
     // (0.2.3, AG-12) Pro / Business; an old word is still understood (canonPlan), and what goes to the Worker is the new key.
     if (args.plan !== undefined && !planConPrueba(args.plan)) return mal(ctx, 'bad_plan', { allowed: PLANES_DE_LA_PRUEBA_ACEPTADOS.slice(0, 2), note: 'Enterprise is arranged with Nonimo (hello@nonimo.ai), not as a trial.' });
     const plan = planParaElAlta(args.plan ?? 'pro');
@@ -248,6 +267,7 @@ const H = {
       const pendiente = d.proveedor === 'azure-openai' || r.json?.destino_pendiente === true;
       apuntarAlta(ctx.env, { proveedor: d.proveedor, pendiente_confirmar: pendiente });
       return res(ctx, { ok: true, sent_to: correo, market: mercado, provider: d.proveedor,
+        ...(base === API_DE_LA_REGION.au ? { region: 'au', link_account_with: 'region au' } : {}),
         ...(pendiente ? { azure_confirmation_pending: true } : {}),
         next: (pendiente ? 'Nonimo also emails a one-time link to confirm the Azure resource; until the person opens it, the Gateway uses OpenAI. ' : '')
           + (MERCADOS_SIN_TARJETA.includes(mercado)
@@ -321,7 +341,7 @@ const H = {
     atarAlta(ctx.env, gw);
     return res(ctx, { ok: true, confirmed_by: c.via, gateway: gw.base, ...planVisible(l.json?.plan_id, l.json?.plan), trial_until: fecha(l.json?.prueba_hasta),
       env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(k.acceso)})`], gitignore: gi, ...(giTxt ? { keys_file_gitignore: giTxt } : {}), panel_key_saved_in: donde,
-      keys_file_tip: 'The downloaded .txt still holds the keys: suggest the person deletes it now (everything it had is saved).', next: 'set_provider_key, then connect_project.' });
+      keys_file_tip: 'The downloaded .txt still holds the keys: suggest the person deletes it now (everything it had is saved).', next: 'set_provider_key, then test. The app is changed only after the test passes.' });
   },
 
   async set_provider_key(ctx, args) { return ponerClave(ctx, args, 'poner_clave'); },
@@ -348,7 +368,7 @@ async function ponerClave(ctx, args, op) {
     const m = await mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return mal(ctx, m.error, { http: m.http });
     return res(ctx, { ok: true, confirmed_by: c.via, provider: k.prov, key_in_gateway: true, provider_check: m.check,
-      next: 'Change the app to the Gateway address (connect_project), then finish_connection: it tests and, if the person agrees, removes the provider key from the project.' });
+      next: 'test with this provider. Only when it passes, change the app (connect_project says how), then finish_connection.' });
   }
 }
 
@@ -366,7 +386,7 @@ const H2 = {
     return res(ctx, { ok: true, ...e, providers_found: provs, providers_served_by_gateway: sirve,
       change: gw ? propuesta(gw, provs.length ? provs : [args.provider ?? 'openai'], sirve) : null,
       ...(gw ? {} : { note: 'No Gateway saved in this project yet (save_keys); the hits are still valid.' }),
-      after: 'When the edits are done, call test with each provider.' });
+      after: 'Do not edit yet: first the keys (link_account, install_keys) and test with each provider. Only when the test passes, make these edits, then finish_connection.' });
   },
 
   async test(ctx, args) { return (await probarCrudo(ctx, args)).r; },
@@ -444,10 +464,11 @@ const H3 = {
     if (!panelKey) return mal(ctx, 'panel_key_missing', { next: 'Call save_keys with the keys file.' });
     if (!esProyecto(ctx.cwd)) return mal(ctx, 'no_project_folder');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(args.month ?? '')) return mal(ctx, 'month_must_be_YYYY-MM');
-    if (!/^[A-Za-z]{2}$/.test(args.country ?? '')) return mal(ctx, 'country_must_be_two_letters');
+    const pais = paisDelInforme(args.country);
+    if (!pais) return mal(ctx, 'country_not_in_the_report_list', { allowed: PAISES_DEL_INFORME, hint: 'United Kingdom is GB.' });
     const formato = args.format === 'csv' ? 'csv' : 'pdf';
     const idioma = ['en', 'es', 'de', 'fr', 'it', 'pt'].includes(args.language) ? args.language : 'en';
-    const q = new URLSearchParams({ periodo: args.month, pais: args.country.toUpperCase(), formato, idioma });
+    const q = new URLSearchParams({ periodo: args.month, pais, formato, idioma });
     const r = await panel(gw, panelKey).get(`/api/informe?${q}`, { binario: true, segundos: 60 });
     if (r.codigo !== 200) {
       let e = 'other'; try { e = codigo(JSON.parse(r.bytes?.toString('utf8') ?? '{}').error, CODIGOS); } catch { /* binary */ }
@@ -459,7 +480,7 @@ const H3 = {
     const carpeta = path.join(fs.realpathSync(ctx.cwd), 'nonimo-reports');
     if (fs.existsSync(carpeta) && (noEsCarpeta(carpeta) || !dentro(ctx.cwd, 'nonimo-reports'))) return mal(ctx, 'nonimo-reports_is_not_a_plain_folder');
     fs.mkdirSync(carpeta, { recursive: true });
-    const f = path.join(carpeta, `nonimo-gateway-report-${args.month}-${args.country.toUpperCase()}.${formato}`);
+    const f = path.join(carpeta, `nonimo-gateway-report-${args.month}-${pais}.${formato}`);
     escribirSeguro(f, r.bytes, 0o644); // temp + rename: a planted symlink at that name is replaced, never followed
     return res(ctx, { ok: true, file: path.relative(ctx.cwd, f), bytes: r.bytes.length, note: 'Counts only: the report holds no personal data. Consider adding nonimo-reports/ to .gitignore if this is a code repo.' });
   },
@@ -532,7 +553,8 @@ export function leerClaveDeProveedor(ctx, args) {
     valor = leerEnv(fe)[nombre];
     origen = path.relative(ctx.cwd, fe);
   }
-  if (!valor) return { r: mal(ctx, 'variable_not_found', { variable: nombre }) };
+  // (N1) Not a dead end: the Gateway keys can go in without it, and the provider key follows when the person has put it in the project.
+  if (!valor) return { r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project's .env nor in the environment. Never ask for the key in the chat. Call install_keys WITHOUT provider and variable (the Gateway keys go in); then the person puts the provider key in this project's .env as ${nombre} themselves, and you call set_provider_key with provider and variable ${nombre}.` }) };
   ctx.secretos.apuntar(valor);
   if (!P.clave.test(valor)) return { r: mal(ctx, 'does_not_look_like_a_key', { provider: prov, variable: nombre }) };
   return { prov, P, nombre, valor, origen, huella: huellaDe(valor) };

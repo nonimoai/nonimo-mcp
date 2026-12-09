@@ -43,7 +43,7 @@ test('only an https origin (http only to localhost, as the extension) and only a
 });
 
 test('the README: in the person\'s language, with the ids and the Gateway for Intune and Google Workspace', () => {
-  assert.match(leeme('windows', 'es', O), /^Nonimo en todos los Windows del despacho/);
+  assert.match(leeme('windows', 'es', O), /^Nonimo en todos los Windows de la oficina/);
   assert.match(leeme('mac', 'es-vos', O), /^Nonimo en todos los Mac/);
   assert.match(leeme('mac', 'de', O), /^Nonimo auf allen Macs/);
   assert.match(leeme('mac', 'fr', O), /^Nonimo for every Mac/);

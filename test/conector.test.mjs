@@ -148,7 +148,7 @@ test('whole flow: ONE confirmation on the Nonimo page (code in the chat), no sys
   for (const f of ['pending-confirmations.json', 'page-approvals.json']) assert.equal(fs.statSync(path.join(d + '-conf', f)).mode & 0o777, 0o600, f);
 });
 
-test('the page says «It wasn\'t me» → nothing written; an older page that only linked does not count as a yes', async () => {
+test('the page says «It wasn\'t me» → nothing written; a page with no confirmation text (code only) is the holder\'s yes, never a hard stop (F01)', async () => {
   reiniciarG();
   const d = proyecto();
   const c = cliente(d); await c.init();
@@ -159,8 +159,12 @@ test('the page says «It wasn\'t me» → nothing written; an older page that on
   reiniciarG(); G.confirmado = false;
   assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).status, 'confirm_on_the_nonimo_page', 'a NEW code after a no');
   G.aprobado = true;
-  assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).error, 'not_confirmed_on_the_page');
-  assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO'));
+  // (F01, ORQ-52) A market whose page has no confirmation text only takes the code (`confirmado_en_la_pagina: false`): the account holder
+  // still typed THIS code on the page their email opened, so the connector goes ahead and says which kind of yes it was.
+  const k = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
+  assert.notEqual(k.error, 'not_confirmed_on_the_page', 'F01: no hard stop');
+  assert.equal(k.ok, true, JSON.stringify(k)); assert.equal(k.confirmed_by, 'nonimo_page_code');
+  assert.ok(fs.readFileSync(path.join(d, '.env'), 'utf8').includes('NONIMO_GATEWAY_KEY'));
   c.p.kill();
 });
 

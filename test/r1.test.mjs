@@ -130,12 +130,64 @@ async function comprobaciones(dir) {
   const t = R.terminosDeLista(`A\n${TERMINOS[0]}\n${TERMINOS[0].toUpperCase()}\n12345\nana@x.example\n${'x'.repeat(121)}\n  ${TERMINOS[1]}  \n`, 'txt');
   ok(JSON.stringify(t.terminos) === JSON.stringify([TERMINOS[0], TERMINOS[1]]) && t.repetidos === 1 && t.descartados === 4, 'terminosDeLista: clean, deduplicated, no numbers/emails/too long');
   ok(JSON.stringify(R.terminosDeLista(`Cliente;Ciudad\n${TERMINOS[2]};Bilbao\n`, 'csv').terminos) === JSON.stringify([TERMINOS[2]]), 'csv with ; : first column, no header');
+  // ── ORQ-52 (9-dic-2026): the audit findings fixed inside 0.2.3 ──
+  const H = await m('herramientas.mjs'); const O = await m('ordenes.mjs'); const SV = await m('servidor.mjs'); const SE = await m('secretos.mjs');
+  // AG13-03: a sign-up creates its record in the API of the market's region (en-au → api.nonimo.com.au) unless the human set the API/region.
+  const fetchReal = globalThis.fetch; const hacia = [];
+  globalThis.fetch = async (u) => { hacia.push(new URL(String(u)).origin); return { status: 200, headers: new Map([['content-type', 'application/json']]), body: [Buffer.from('{"ok":true}')] }; };
+  try {
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-alta-'));
+    for (const [mercado, extra, esperado] of [['en-au', {}, 'https://api.nonimo.com.au'], ['es', {}, 'https://api.nonimo.ai'], ['en-gb', {}, 'https://api.nonimo.ai'], ['en-au', { NONIMO_REGION: 'eu' }, 'https://api.nonimo.eu'], ['en-au', { NONIMO_API: 'https://api.nonimo.ai' }, 'https://api.nonimo.ai']]) {
+      hacia.length = 0;
+      await H.ejecutar('signup', { email: 'ana@empresa.example', market: mercado }, { env: { NONIMO_LANG: 'en', NONIMO_CONFIG_DIR: cfg, ...extra }, cwd: cfg, secretos: new SE.Secretos() });
+      ok(hacia[0] === esperado, `AG13-03 signup ${mercado} ${JSON.stringify(extra)} → ${esperado} (went to ${hacia[0]})`);
+    }
+    fs.rmSync(cfg, { recursive: true, force: true });
+  } finally { globalThis.fetch = fetchReal; }
+  // AG-12: every plan enum offers only pro/business; no old plan word in any enum or description.
+  const VIEJA_EN_TEXTO = /\b(despacho|medida|empresa)\b|\b(office|company) plan\b|small office|office\/company/i;
+  for (const d of H.herramientas()) {
+    ok(!VIEJA_EN_TEXTO.test(d.description), `AG-12 old plan word in the description of ${d.name}`);
+    for (const [k, p] of Object.entries(d.inputSchema.properties)) {
+      if (k === 'plan') ok(Array.isArray(p.enum) && p.enum.every((x) => ['pro', 'business'].includes(x)), `AG-12 ${d.name}.plan enum: ${JSON.stringify(p.enum)}`);
+      for (const e of p.enum ?? []) ok(!['despacho', 'empresa', 'medida', 'a_medida', 'a-medida'].includes(e), `AG-12 old word in the enum ${d.name}.${k}: ${e}`);
+      ok(!VIEJA_EN_TEXTO.test(p.description ?? ''), `AG-12 old plan word in ${d.name}.${k}`);
+    }
+  }
+  ok(!VIEJA_EN_TEXTO.test(SV.INSTRUCCIONES), 'AG-12 old plan word in the instructions');
+  // F04: keys and a passing test FIRST, the app afterwards; never delete Nonimo's configuration; no restart talk.
+  const I = SV.INSTRUCCIONES; const con = O.textoDeLaOrden('connect', {});
+  ok(I.indexOf('test with that provider') > 0 && I.indexOf('test with that provider') < I.indexOf('edit the app'), 'F04 instructions: test before the app');
+  ok(con.indexOf('5. test') > 0 && con.indexOf('5. test') < con.indexOf('6. Only now edit'), 'F04 connect: test before the app');
+  ok(/Never delete Nonimo/.test(I) && /Never delete Nonimo/.test(con), 'F04: never delete Nonimo\'s configuration');
+  for (const t of [I, con]) ok(!/restart|reinici|reload/i.test(t), 'F04: no restart talk');
+  ok(!/AFTER the app's code points/.test(H.herramientas().find((d) => d.name === 'finish_connection').description), 'F04 finish_connection');
+  // F11: the connect command keeps the Gateway however it is typed, in whatever slot.
+  const GWU = 'https://abcdef1234.gw.nonimo.ai';
+  ok(O.ORDENES[0].name === 'connect' && O.ORDENES[0].arguments[0].name === 'gateway', 'F11: gateway is the first argument');
+  for (const v of [`gateway=${GWU}`, `--gateway ${GWU}`, `${GWU}/`, 'abcdef1234', `${GWU}/v1`]) ok(O.textoDeLaOrden('connect', { gateway: v }).includes(`link_account with gateway ${GWU}`), `F11 gateway from «${v}»`);
+  ok(O.textoDeLaOrden('connect', { email: GWU }).includes(`link_account with gateway ${GWU}`), 'F11: the Gateway typed in the email slot');
+  ok(!/evil/.test(O.textoDeLaOrden('connect', { gateway: 'gateway=https://evil.example' })), 'F11: only a Nonimo Gateway');
+  // F16: dpo_report countries.
+  ok(H.paisDelInforme('uk') === 'GB' && H.paisDelInforme('GB') === 'GB' && H.paisDelInforme('es') === 'ES' && H.paisDelInforme('XX') === null && H.paisDelInforme('') === null, 'F16 paisDelInforme');
+  // F06: a real CSV parser, and nothing leaves this computer before the person's yes.
+  ok(JSON.stringify(R.filasCsv('a,"b,c"\r\n"x ""y""",2', ',')) === JSON.stringify([['a', 'b,c'], ['x "y"', '2']]), 'F06 CSV quotes');
+  const casaI = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-imp-')));
+  fs.writeFileSync(path.join(casaI, 'lista.csv'), `Nombre\n"${TERMINOS[0]}"\n`);
+  const ctxI = { env: { NONIMO_LANG: 'en', NONIMO_ALLOW_HOST: host, NONIMO_GATEWAY_URL: `http://${host}`, NONIMO_PANEL_KEY: PANEL, NONIMO_HOME_FOR_TESTS: casaI, NODE_TEST_CONTEXT: '1', NONIMO_CONFIG_DIR: path.join(casaI, 'conf') }, cwd: casaI, secretos: new SE.Secretos() };
+  const antes = S.guardados.length;
+  const q = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv') }, ctxI)).content[0].text);
+  ok(q.status === 'confirmation_needed' && S.guardados.length === antes, 'F06: nothing sent before the yes');
+  const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv'), confirmation_code: String(q.confirmation_code) }, ctxI)).content[0].text);
+  ok(si.ok === true && S.guardados.length === antes + 1, 'F06: sent after the yes');
+  S.guardados.length = antes;
+  fs.rmSync(casaI, { recursive: true, force: true });
   const src = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   ok(!/osascript|zenity|notify-send|powershell|MessageBox|display dialog/.test(src), 'no native dialog anywhere in the connector');
   return mal;
 }
 
-test('0.2.3 checks on the real src/: plans, APIs, which steps the page confirms, term lists, no native dialog', async () => {
+test('0.2.3 checks on the real src/: plans, APIs, which steps the page confirms, term lists, no native dialog', { timeout: 60000 }, async () => {
   assert.deepEqual(await comprobaciones(fileURLToPath(new URL('../src/', import.meta.url))), []);
 });
 
@@ -154,14 +206,28 @@ test('0.2.3 plans: sign-up says Pro/Business (sends the word every Worker knows)
 
 test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, counts only to the assistant; refuses hidden, outside-home and .env files', async () => {
   const { h, c } = await conectado();
-  const r = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv' });
+  // (F06) Two calls: the first one sends NOTHING and returns the counts + a confirmation_code bound to this file, kind and Gateway.
+  const q = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv' });
+  assert.equal(q.status, 'confirmation_needed', JSON.stringify(q)); assert.equal(q.sent, 0); assert.equal(q.terms_found, 3);
+  assert.equal(S.guardados.length, 0, 'F06: nothing sent before the yes');
+  assert.match(q.confirmation_code, /^[0-9a-f]{12}$/);
+  assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: '000000000000' })).status, 'confirmation_needed', 'a made-up code is not a yes');
+  assert.equal(S.guardados.length, 0);
+  const r = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: q.confirmation_code });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.sent, 3, 'the first column without its header; the repeat once'); assert.equal(r.duplicates_skipped, 1); assert.equal(r.left_out, 0);
   assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort(), 'no header, no cities');
   assert.ok(S.guardados.every((x) => x.k === 'empresa'));
-  const p = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person' });
+  // The same code for another kind (or a changed file) is a new question.
+  const otra = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person', confirmation_code: q.confirmation_code });
+  assert.equal(otra.status, 'confirmation_needed'); assert.ok(otra.previous_code_not_valid);
+  const p = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person', confirmation_code: otra.confirmation_code });
   assert.equal(p.ok, true); assert.ok(S.guardados.slice(-3).every((x) => x.k === 'persona'));
-  const doc = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx' });
+  fs.appendFileSync(path.join(h, 'Documentos', 'clientes.csv'), 'Otra Empresa Nueva;Vigo\n');
+  assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: q.confirmation_code })).status, 'confirmation_needed', 'a changed file asks again');
+  const dq = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx' });
+  assert.equal(dq.status, 'confirmation_needed'); assert.equal(S.documentos.length, 0, 'F06: a document is not uploaded before the yes either');
+  const doc = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx', confirmation_code: dq.confirmation_code });
   assert.equal(doc.read_by, 'your Gateway'); assert.equal(doc.candidates_found, 7); assert.equal(doc.waiting_for_review, 9);
   assert.deepEqual(S.documentos.at(-1), { ext: 'docx', bytes: fs.statSync(path.join(h, 'Documentos', 'contrato.docx')).size, tipo: 'application/octet-stream' });
   assert.equal((await c.llamar('import_custom_terms', { path: '~/.secreto/lista.txt' })).error, 'hidden_files_are_not_read');
@@ -169,6 +235,16 @@ test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, 
   assert.equal((await c.llamar('import_custom_terms', { path: '.env' })).error, 'hidden_files_are_not_read');
   assert.equal((await c.llamar('import_custom_terms', { path: '~/conf/accounts' })).error === undefined, false);
   c.p.kill(); nadaSecreto(c);
+});
+
+test('F06 CSV: quotes, doubled quotes, separators and line breaks inside quotes, CRLF, the separator outside quotes', async () => {
+  const R = await import('../src/r1.mjs');
+  assert.deepEqual(R.filasCsv('a,"b,c"\r\n"x ""y"" z",2\n"multi\nline",3\r\nlast', ','), [['a', 'b,c'], ['x "y" z', '2'], ['multi\nline', '3'], ['last']]);
+  assert.equal(R.separadorCsv('"Gómez; Hermanos",Madrid\n'), ',', 'a ; inside quotes does not decide');
+  assert.equal(R.separadorCsv('Nombre;Ciudad\n'), ';');
+  const t = R.terminosDeLista('Cliente,Ciudad\r\n"Gómez, Hermanos S.L.",Madrid\r\n"Taller ""El Rayo""",Bilbao\r\n"Dos\r\nLíneas SA",Vigo\r\nAcme Corp,X\r\n', 'csv');
+  assert.deepEqual(t.terminos, ['Gómez, Hermanos S.L.', 'Taller "El Rayo"', 'Dos Líneas SA', 'Acme Corp']);
+  assert.deepEqual(R.terminosDeLista('Nombre\tCiudad\nAcme Tab\tX\n', 'tsv').terminos, ['Acme Tab']);
 });
 
 test('0.2.3 open_panel: the one-time entry opens in the browser and never reaches the assistant', async () => {
@@ -243,8 +319,34 @@ test('0.2.3 forget_gateway: only THIS Gateway\'s files, the link revoked, the pr
   c.p.kill(); nadaSecreto(c);
 });
 
+test('N1: a provider key that is not in the project is not a dead end; F16: dpo_report says GB for UK and refuses unknown countries before asking the Gateway', async () => {
+  const { c } = await conectado();
+  const v = await c.llamar('set_provider_key', { provider: 'openai', variable: 'OPENAI_KEY_THAT_IS_NOT_THERE' });
+  assert.equal(v.error, 'variable_not_found');
+  assert.match(v.hint, /install_keys WITHOUT provider and variable/); assert.match(v.hint, /set_provider_key/); assert.match(v.hint, /Never ask for the key in the chat/);
+  S.recibido = [];
+  const x = await c.llamar('dpo_report', { month: '2026-11', country: 'XX' });
+  assert.equal(x.error, 'country_not_in_the_report_list'); assert.ok(x.allowed.includes('GB') && !x.allowed.includes('UK'));
+  assert.ok(!S.recibido.some((q) => q.url.startsWith('/api/informe')), 'nothing asked for an unknown country');
+  await c.llamar('dpo_report', { month: '2026-11', country: 'uk' });
+  assert.ok(S.recibido.some((q) => q.url.startsWith('/api/informe') && new URL(q.url, 'http://x').searchParams.get('pais') === 'GB'), 'UK → GB');
+  c.p.kill(); nadaSecreto(c);
+});
+
+// 🏷️ AG-12 (ORQ-52): the same scan over what ships next to src/ (README, llms.txt, the .mcpb manifest, server.json, smithery.yaml).
+const VIEJAS_FUERA = /\b(despacho|medida)\b|\b(office|company) plan\b|\bempresa\b.*\bplan\b|\bplan\b.*\bempresa\b|despacho\/empresa|office\/company|old words/i;
+const lineasViejas = (texto) => texto.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => VIEJAS_FUERA.test(l));
+test('AG-12: no old plan word in README, llms.txt or the published manifests (and the scan does catch one)', () => {
+  const RAIZ = fileURLToPath(new URL('../', import.meta.url));
+  for (const f of ['README.md', 'llms.txt', 'mcpb/manifest.json', 'server.json', 'smithery.yaml'].filter((x) => fs.existsSync(path.join(RAIZ, x)))) {
+    assert.deepEqual(lineasViejas(fs.readFileSync(path.join(RAIZ, f), 'utf8')), [], f);
+  }
+  // Negative cases: what 0.2.3 used to say must be caught.
+  for (const malo of ['**Plans** are Pro, Business and Enterprise; the old words `despacho`/`empresa`/`office`/`company` still work.', 'seats: 15 on the office plan, 30 on the company plan', 'plan pro (despacho)']) assert.ok(lineasViejas(malo).length > 0, malo);
+});
+
 // ── planted reds: each mutation of src/ must make comprobaciones() fail ─────────────────────────────────────────────
-test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog that comes back, a dedupe that goes… are caught', async () => {
+test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog that comes back, a dedupe that goes… are caught', { timeout: 120000 }, async () => {
   const SRC = fileURLToPath(new URL('../src/', import.meta.url));
   const muta = [
     ['un alias viejo olvidado', 'planes.mjs', "despacho: 'pro', ", ''],
@@ -259,6 +361,20 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai'", "'https://pruebas-api.nonimo.ai'"],
     ['vuelve una ventana del sistema', 'r1.mjs', "import fs from 'node:fs';", "import fs from 'node:fs';\nconst _v = 'osascript';"],
     ['los repetidos dos veces', 'r1.mjs', 'if (vistos.has(k)) { repetidos += 1; continue; }', ''],
+    ['AG13-03 el alta australiana vuelve a .ai', 'herramientas.mjs', 'const base = apiDelAlta(ctx.env, mercado);', 'const base = apiDe(ctx.env);'],
+    ['AG13-03 la región olvidada', 'herramientas.mjs', "if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;", ''],
+    ['AG-12 un enum de plan con la palabra vieja', 'herramientas.mjs', "plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS,", "plan: { type: 'string', enum: [...PLANES_DE_LA_PRUEBA_ACEPTADOS, 'empresa'],"],
+    ['AG-12 una descripción con el plan viejo', 'herramientas.mjs', "'pro = Pro (15 seats)", "'pro = Pro (the small office plan, 15 seats)"],
+    ['F04 editar antes de probar (instrucciones)', 'servidor.mjs', "→ test with that provider. Only when the test passes, edit the app\\'s code →", "→ edit the app\\'s code → test with that provider →"],
+    ['F04 editar antes de probar (connect)', 'ordenes.mjs', "'5. test with the main provider.", "'5. edit the code, then test with the main provider."],
+    ['F04 sin la regla de no borrar', 'servidor.mjs', "  '- Never delete Nonimo\\'s configuration", "  '- Keep Nonimo\\'s configuration"],
+    ['F04 vuelven los reinicios', 'ordenes.mjs', "'1. status.',", "'1. status (restart the assistant if the tools are missing).',"],
+    ['F11 gateway ya no es el primero', 'ordenes.mjs', "arguments: [{ name: 'gateway', description: 'Your Gateway address, https://<id>.gw.nonimo.ai (or gateway=<address>).', required: false },\n      { name: 'email', description: 'The email the Gateway was created with (optional).', required: false }] },", "arguments: [{ name: 'email', description: 'The email the Gateway was created with (optional).', required: false },\n      { name: 'gateway', description: 'Your Gateway address, https://<id>.gw.nonimo.ai (or gateway=<address>).', required: false }] },"],
+    ['F11 gateway= no se entiende', 'ordenes.mjs', ".replace(/^-{0,2}gateway\\s*[=:]?\\s*/i, '')", ''],
+    ['F11 el Gateway en otra casilla se pierde', 'ordenes.mjs', ' ?? Object.values(a).map(gatewayDeTexto).find(Boolean) ?? null;', ' ?? null;'],
+    ['F16 UK sin normalizar', 'herramientas.mjs', "const p = c === 'UK' ? 'GB' : c;", 'const p = c;'],
+    ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
+    ['F06 CSV sin comillas', 'r1.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
   ];
   for (const [que, f, de, a] of muta) {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-'));

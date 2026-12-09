@@ -1,10 +1,16 @@
 // 0.2.3 · PLANES-CLAVES-R1 (Joaquín, 8-dic-2026): the Gateway plans are Pro / Business / Enterprise, the same words in every language.
-// The old keys (despacho / empresa / medida, the letters a / b, office / company of 0.2.x) stay valid FOREVER as aliases, so an assistant
+// The old keys (despacho / empresa / medida, the letters a / b, office / company of 0.2.x) stay valid as aliases (see WHY below), so an assistant
 // that learnt the old words, an old link or an old Worker never breaks. Same table as nonimo-web `reportes/src/planes-gw-canon.js`.
 //
 // AG-12 (9-dic-2026, Joaquín: the new names inside too): what goes OUT to Nonimo is the new key (`pro` / `business`; the R1 Worker
 // also still accepts the old ones from published 0.2.2) and the letter for pay. What goes to the ASSISTANT is the new key plus the
-// name a person reads (`Pro`). The old words are only READ (this table): never sent, never shown, never in a tool description.
+// name a person reads (`Pro`). The old words are only READ (this table): never sent, never shown, never in a tool description,
+// an enum, the README or llms.txt (test/r1.test.mjs scans all of them; this file is the only one allowed to know them).
+//
+// WHY the old words are still read here (AG-12 / ORQ-52, 9-dic-2026): (1) the published @nonimo/mcp 0.2.2 taught assistants
+// despacho/empresa/office/company, and an assistant may still pass them; (2) if the Worker is rolled back to 6bdb594e (the rollback
+// point of the R1 window), its licences and answers carry despacho/empresa/medida again, and status/account must still read them.
+// Remove the old entries of ALIAS when no 0.2.2 client and no licence with an old plan key remain.
 
 export const PLANES = Object.freeze(['pro', 'business', 'enterprise']);
 export const NOMBRE_DEL_PLAN = Object.freeze({ pro: 'Pro', business: 'Business', enterprise: 'Enterprise' });

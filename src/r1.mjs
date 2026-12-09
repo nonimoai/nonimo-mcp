@@ -8,6 +8,7 @@
 //     and (if the person asked) the provider key leaves this project's .env. Then the end-of-install offer, in plain words.
 //   · forget_gateway — this computer forgets ONE Gateway (its files in the private config only; optionally the two NONIMO_ lines of the
 //     project's .env). Never deletes a folder, never touches the Gateway itself.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { carpetaDeConfig, dentro, esProyecto, quitarDelEnv, gatewayDelProyecto, noEsFicheroNormal } from './config.mjs';
@@ -30,9 +31,10 @@ const MAX_TERMINOS = 20000;
 
 export const DEFS_R1 = [
   { name: 'import_custom_terms', title: 'Nonimo Gateway: add the person\'s own confidential terms (read here, never shown to you)', annotations: ESCRIBIR,
-    description: 'Adds the person\'s own confidential terms (client names, projects, products, internal code names) to THEIR Gateway so they are always covered. Give the PATH of a file the person names (txt, md, csv, tsv: one term per line or cell; docx, xlsx, pptx, odt, ods, odp, pdf, rtf: the Gateway reads it and the person ticks the terms in the panel). This connector reads the file on this computer and sends it straight to the Gateway; you only get counts. NEVER open, read, summarise or quote the file yourself with your own tools, and never ask the person to paste terms into the chat. Offer it right after install. Needs the Gateway keys in this project.',
+    description: 'Adds the person\'s own confidential terms (client names, projects, products, internal code names) to THEIR Gateway so they are always covered. Give the PATH of a file the person names (txt, md, csv, tsv: one term per line or cell; docx, xlsx, pptx, odt, ods, odp, pdf, rtf: the Gateway reads it and the person ticks the terms in the panel). This connector reads the file on this computer and sends it straight to the Gateway; you only get counts. Two calls: the first one sends NOTHING and returns the counts and a confirmation_code; ask the person, and only after their yes call again with the same path and kind plus confirmation_code. NEVER open, read, summarise or quote the file yourself with your own tools, and never ask the person to paste terms into the chat. Offer it right after install. Needs the Gateway keys in this project.',
     inputSchema: obj({ path: { type: 'string', description: 'The file the person named. Inside their home folder; not a hidden file.' },
-      kind: { type: 'string', enum: ['company', 'person'], description: 'For plain lists: company/organisation names (default) or people\'s names.' } }, ['path']) },
+      kind: { type: 'string', enum: ['company', 'person'], description: 'For plain lists: company/organisation names (default) or people\'s names.' },
+      confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }, ['path']) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
     description: 'Opens the person\'s Gateway panel in their browser, already signed in (a one-time entry, valid 5 minutes). The link is never shown to you. Use it whenever the person needs the panel (review imported terms, settings, people). Never tell the person about a "panel key". Needs link_account; without it, it opens the panel\'s normal page.',
     inputSchema: obj({}) },
@@ -43,7 +45,7 @@ export const DEFS_R1 = [
     description: 'Adds one AI provider to the Gateway (the others stay), then its key with change_provider_key or set_provider_key. One confirmation on the Nonimo page.',
     inputSchema: obj({ provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'Claude has its own door in every Gateway: nothing to add.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the resource name.' } }, ['provider']) },
   { name: 'finish_connection', title: 'Nonimo Gateway: check the app goes through the Gateway and finish', annotations: ESCRIBIR,
-    description: 'Last step, AFTER the app\'s code points at the Gateway: sends one test through the Gateway with made-up data; only if it passes, the Nonimo page the person confirmed on shows "done", and with remove_provider_key_from_env the provider key leaves this project\'s .env (it now lives in the Gateway). Then returns the short list of next steps to OFFER the person.',
+    description: 'Last step, after test passed and only then the app\'s code was changed to the Gateway: sends one more test through the Gateway with made-up data; only if it passes, the Nonimo page the person confirmed on shows "done", and with remove_provider_key_from_env the provider key leaves this project\'s .env (it now lives in the Gateway). Then returns the short list of next steps to OFFER the person.',
     inputSchema: obj({ provider: PROV, model: { type: 'string', description: 'Model id (deployment name for azure-openai).' },
       remove_provider_key_from_env: { type: 'string', description: 'NAME of the provider key variable to remove from this project\'s .env after a passing test, e.g. OPENAI_API_KEY. Only if the person agrees.' } }, ['provider']) },
   { name: 'forget_gateway', title: 'Nonimo Gateway: this computer forgets one Gateway', annotations: { ...ESCRIBIR, destructiveHint: true },
@@ -78,24 +80,53 @@ function ficheroDeLaPersona(ctx, dado) {
 const CABECERAS = new Set(['nombre', 'nombres', 'name', 'names', 'cliente', 'clientes', 'client', 'clients', 'customer', 'customers', 'empresa', 'empresas', 'company', 'companies',
   'proyecto', 'proyectos', 'project', 'projects', 'producto', 'productos', 'product', 'products', 'término', 'términos', 'termino', 'terminos', 'term', 'terms', 'name;', 'razón social', 'razon social', 'kunde', 'kunden', 'firma', 'projekt', 'produkt', 'nom', 'nome', 'société', 'societe', 'società', 'societa']);
 /**
+ * (F06) CSV/TSV rows, RFC 4180: fields in double quotes may hold the separator, line breaks and doubled quotes (""); CRLF, LF or CR
+ * end a row. Pure (tested). At most `max` rows.
+ */
+export function filasCsv(texto, sep, max = 200000) {
+  const filas = [];
+  let fila = []; let campo = ''; let comillas = false; let i = 0;
+  const t = String(texto);
+  while (i < t.length && filas.length < max) {
+    const c = t[i];
+    if (comillas) {
+      if (c === '"') { if (t[i + 1] === '"') { campo += '"'; i += 2; continue; } comillas = false; i += 1; continue; }
+      campo += c; i += 1; continue;
+    }
+    if (c === '"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }
+    if (c === sep) { fila.push(campo); campo = ''; i += 1; continue; }
+    if (c === '\r' || c === '\n') { fila.push(campo); filas.push(fila); fila = []; campo = ''; i += (c === '\r' && t[i + 1] === '\n') ? 2 : 1; continue; }
+    campo += c; i += 1;
+  }
+  if ((campo !== '' || fila.length) && filas.length < max) { fila.push(campo); filas.push(fila); }
+  return filas;
+}
+/** The separator of a csv: the one of `,` `;` `\t` that appears most in the first row OUTSIDE quotes (comma when none). */
+export function separadorCsv(texto) {
+  const primera = String(texto).split(/\r?\n|\r/, 1)[0] ?? '';
+  const fuera = primera.replace(/"(?:[^"]|"")*"/g, '');
+  const n = (x) => fuera.split(x).length - 1;
+  return [';', '\t'].reduce((m, x) => (n(x) > n(m) ? x : m), ',');
+}
+
+/**
  * A plain list → the terms (pure; tested). One per line; csv/tsv: the FIRST column only (the other columns are usually cities, amounts or
- * dates, not names), without a header row. Trimmed, quotes removed, spaces collapsed; 3 to 120
- * characters; numbers-only, emails, links and things that look like keys are left out (those are covered by the engine already or are not
- * names); case-insensitive duplicates counted once.
+ * dates, not names), parsed as real CSV (quotes, commas inside quotes, doubled quotes, CRLF), without a header row. Trimmed, spaces
+ * collapsed; 3 to 120 characters; numbers-only, emails, links and things that look like keys are left out (those are covered by the
+ * engine already or are not names); case-insensitive duplicates counted once.
  */
 export function terminosDeLista(texto, ext) {
-  const sep = ext === 'tsv' ? '\t' : (ext === 'csv' ? (/;/.test(texto.split(/\r?\n/, 1)[0] ?? '') && !/,/.test(texto.split(/\r?\n/, 1)[0] ?? '') ? ';' : ',') : null);
-  const crudos = [];
-  for (const l of texto.replace(/^﻿/, '').split(/\r?\n/)) {
-    const linea = ext === 'md' ? l.replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+/, '') : l;
-    crudos.push(sep ? (linea.split(sep)[0] ?? '') : linea);
-  }
-  if (sep && CABECERAS.has(String(crudos[0] ?? '').replace(/^["'\uFEFF\s]+|["'\s]+$/g, '').toLowerCase())) crudos.shift();
+  const limpioBom = String(texto).replace(/^\uFEFF/, '');
+  const sep = ext === 'tsv' ? '\t' : (ext === 'csv' ? separadorCsv(limpioBom) : null);
+  const crudos = sep
+    ? filasCsv(limpioBom, sep).map((f) => f[0] ?? '')
+    : limpioBom.split(/\r?\n|\r/).map((l) => (ext === 'md' ? l.replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+/, '') : l));
+  if (sep && CABECERAS.has(String(crudos[0] ?? '').replace(/^["'\s]+|["'\s]+$/g, '').toLowerCase())) crudos.shift();
   const vistos = new Set();
   const terminos = [];
   let repetidos = 0; let descartados = 0;
   for (const c of crudos) {
-    const t = c.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    const t = c.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(sep ? /^\s+|\s+$/g : /^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
     if (!t) continue;
     if (t.length < 3 || t.length > 120 || /^[\d\s.,:;/+-]+$/.test(t) || /@|https?:\/\/|^[A-Za-z0-9_-]{32,}$/.test(t)) { descartados += 1; continue; }
     const k = t.toLocaleLowerCase();
@@ -105,6 +136,10 @@ export function terminosDeLista(texto, ext) {
   return { terminos, repetidos, descartados };
 }
 
+/** (F06) What the person says yes to: this Gateway, this file's exact bytes, this kind. A changed file is a new question. */
+const codigoDeImportar = (gw, real, kind, bytes) => crypto.createHash('sha256').update(JSON.stringify([gw.base, real, kind])).update(bytes).digest('hex').slice(0, 12);
+const nombreVisible = (f) => path.basename(f).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 80);
+
 async function importarTerminos(ctx, args, h) {
   const k = conPanel(ctx, h); if (k.r) return k.r;
   const kind = args.kind === undefined ? 'company' : args.kind;
@@ -112,6 +147,21 @@ async function importarTerminos(ctx, args, h) {
   const f = ficheroDeLaPersona(ctx, args.path);
   if (f.e) return h.mal(ctx, f.e, { ...(f.allowed ? { allowed: f.allowed } : {}), ...(f.max_mb ? { max_mb: f.max_mb } : {}), never: 'Do not open this file with your own tools either.' });
   const bytes = fs.readFileSync(f.real);
+  // (F06) Explicit confirmation before anything leaves this computer: the first call sends nothing and says what would go.
+  const cod = codigoDeImportar(k.gw, f.real, kind, bytes);
+  const lista = EXT_DEL_GATEWAY.includes(f.ext) ? null : terminosDeLista(bytes.toString('utf8'), f.ext);
+  if (lista && !lista.terminos.length) return h.mal(ctx, 'no_terms_found', { left_out: lista.descartados, hint: 'One name per line (or per cell). Names of 3 to 120 characters.' });
+  if (args.confirmation_code !== cod) {
+    const n = lista ? Math.min(lista.terminos.length, MAX_TERMINOS) : null;
+    return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, file: nombreVisible(f.real), gateway: k.gw.base,
+      ...(lista ? { terms_found: n, duplicates_skipped: lista.repetidos, left_out: lista.descartados } : { read_by: 'your Gateway', reviewed_in: 'the panel' }),
+      ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The file, its kind or the Gateway changed: ask again with this new code.' } : {}),
+      confirmation_code: cod,
+      tell_the_person: lista
+        ? `Add ${n} names from ${nombreVisible(f.real)} to your Gateway? They are read on this computer and sent only to your Gateway; I do not see them.`
+        : `Send ${nombreVisible(f.real)} to your Gateway to find names in it? Nothing is added until you tick them in the panel.`,
+      next: 'Ask the person. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code.' });
+  }
   if (EXT_DEL_GATEWAY.includes(f.ext)) {
     const r = await k.p.subir(`/api/personalizar/documento?ext=${f.ext}`, bytes);
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
@@ -123,8 +173,7 @@ async function importarTerminos(ctx, args, h) {
       next: 'The person ticks which ones to keep in the panel ("Personalise"): call open_panel. Nothing is covered until they save there.',
       never: 'You did not see any term and must not try to.' });
   }
-  const { terminos, repetidos, descartados } = terminosDeLista(bytes.toString('utf8'), f.ext);
-  if (!terminos.length) return h.mal(ctx, 'no_terms_found', { left_out: descartados, hint: 'One name per line (or per cell). Names of 3 to 120 characters.' });
+  const { terminos, repetidos, descartados } = lista;
   const lote = terminos.slice(0, MAX_TERMINOS).map((t) => ({ t, k: kind === 'person' ? 'persona' : 'empresa' }));
   const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
   if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
@@ -161,8 +210,8 @@ async function abrirPanel(ctx, args, h) {
   if (!g) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
   return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base, ...(porque ? { why_not_signed_in: porque } : {}),
     tell_the_person: porque === 'no_browser_on_this_computer'
-      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and sign in with the email option there, or use «Open the panel» on the "Your Gateway" page from your Nonimo email.`
-      : `Open ${g.base} in your browser and sign in with the email option there.`,
+      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and choose "sign in with my email" (Nonimo emails a sign-in link to the account holder), or use «Open the panel» on the "Your Gateway" page from your Nonimo email.`
+      : `Open ${g.base} in your browser and choose "sign in with my email": Nonimo emails a sign-in link to the account holder.`,
     next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
 }
 
