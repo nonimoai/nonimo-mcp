@@ -32,7 +32,7 @@ test('publish guard: only GitHub Actions with provenance gets through', () => {
 
 test('publish guard: the versions in package.json and the code agree', () => {
   const v = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8')).version;
-  assert.match(readFileSync(join(RAIZ, 'src', 'servidor.mjs'), 'utf8'), new RegExp(`export const VERSION = '${v.replaceAll('.', '\\.')}';`));
+  assert.match(readFileSync(join(RAIZ, 'src', 'version.mjs'), 'utf8'), new RegExp(`export const VERSION = '${v.replaceAll('.', '\\.')}';`));
   assert.match(readFileSync(join(RAIZ, 'src', 'red.mjs'), 'utf8'), new RegExp(`nonimo-mcp/${v.replaceAll('.', '\\.')}'`));
 });
 

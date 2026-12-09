@@ -4,10 +4,11 @@
 import { herramientas, ejecutar } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { ORDENES, textoDeLaOrden } from './ordenes.mjs';
+import { VERSION } from './version.mjs';
 
 const VERSIONES = ['2025-06-18', '2025-03-26', '2024-11-05'];
 export const NOMBRE = 'nonimo';
-export const VERSION = '0.2.3';
+export { VERSION };
 
 export const INSTRUCCIONES = [
   'Nonimo Gateway connector. The Gateway covers personal data before a request reaches the AI provider (one or several of OpenAI, Gemini, Mistral and Azure OpenAI, plus Claude) and puts it back in the answer.',

@@ -10,8 +10,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PAQUETE, NPX } from '../src/version.mjs';
 
-export const PAQUETE = '@nonimo/mcp@latest';
+export { PAQUETE };
 const CONFIG = { command: 'npx', args: ['-y', PAQUETE] };
 
 /** The install links, built ONLY from constants. */
@@ -22,9 +23,9 @@ export const ENLACES = {
 };
 /** The one-line commands (no deeplink exists for these). */
 export const ORDENES = {
-  'claude-code': 'claude mcp add nonimo -- npx -y @nonimo/mcp@latest',
-  codex: 'codex mcp add nonimo -- npx -y @nonimo/mcp@latest',
-  gemini: 'gemini mcp add nonimo npx -y @nonimo/mcp@latest',
+  'claude-code': `claude mcp add nonimo -- ${NPX}`,
+  codex: `codex mcp add nonimo -- ${NPX}`,
+  gemini: `gemini mcp add nonimo ${NPX}`,
 };
 /** Claude Desktop: the .mcpb from the GitHub release of the public repo (same package, with provenance and sha256). */
 export const MCPB = 'https://github.com/nonimoai/nonimo-mcp/releases/latest';
@@ -67,7 +68,7 @@ export function pagina(id, lengua) {
   const copiar = (texto) => `<pre id="o">${esc(texto)}</pre><button class="b" id="k" type="button">${esc(L.copiar)}</button>`;
   if (A.enlace) {
     const url = ENLACES[A.enlace];
-    cuerpo = `<p>${esc(L.abriendo(A.nombre))}</p><p><a class="b" id="a" href="${esc(url)}">${esc(L.boton(A.nombre))}</a></p><h2>${esc(L.noabre)}</h2><p>${esc(L.noabre_p(A.nombre))}</p>${copiar(id === 'vscode' ? 'code --add-mcp \'{"name":"nonimo","command":"npx","args":["-y","@nonimo/mcp@latest"]}\'' : `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","${PAQUETE}"]}}}`)}`;
+    cuerpo = `<p>${esc(L.abriendo(A.nombre))}</p><p><a class="b" id="a" href="${esc(url)}">${esc(L.boton(A.nombre))}</a></p><h2>${esc(L.noabre)}</h2><p>${esc(L.noabre_p(A.nombre))}</p>${copiar(id === 'vscode' ? `code --add-mcp '{"name":"nonimo","command":"npx","args":["-y","${PAQUETE}"]}'` : `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","${PAQUETE}"]}}}`)}`;
     // Opens the FIXED link once, on load; the link is a constant of this page (the address bar is never read).
     guion = `(function(){var a=document.getElementById('a');setTimeout(function(){location.href=a.getAttribute('href')},400);var k=document.getElementById('k');k.addEventListener('click',function(){navigator.clipboard.writeText(document.getElementById('o').textContent).then(function(){k.textContent=${JSON.stringify(L.copiado)}})})})();`;
   } else if (A.orden) {

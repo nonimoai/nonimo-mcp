@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pagina, ENLACES, RUTAS } from '../instalar/paginas.mjs';
+import { PAQUETE } from '../src/version.mjs';
 
 const leer = (f) => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 const V = leer('package.json').version;
@@ -25,16 +26,16 @@ test('each page: one fixed install link, nothing read from the address, CSP matc
 
 test('the install links carry the public package and nothing else', () => {
   const cur = JSON.parse(Buffer.from(new URL(ENLACES.cursor.replace('cursor://', 'https://')).searchParams.get('config'), 'base64').toString());
-  assert.deepEqual(cur, { command: 'npx', args: ['-y', '@nonimo/mcp@latest'] });
+  assert.deepEqual(cur, { command: 'npx', args: ['-y', PAQUETE] });
   const vs = JSON.parse(decodeURIComponent(ENLACES.vscode.split('?')[1]));
-  assert.deepEqual(vs, { name: 'nonimo', command: 'npx', args: ['-y', '@nonimo/mcp@latest'] });
+  assert.deepEqual(vs, { name: 'nonimo', command: 'npx', args: ['-y', PAQUETE] });
 });
 
 test('manifests (registry, .mcpb, plugin, marketplace): same version as package.json, no secret settings', () => {
   assert.equal(leer('server.json').version, V); assert.equal(leer('server.json').packages[0].version, V);
   assert.equal(leer('mcpb/manifest.json').version, V); assert.equal(leer('plugin/.claude-plugin/plugin.json').version, V);
   assert.equal(leer('.claude-plugin/marketplace.json').plugins[0].version, V);
-  assert.deepEqual(leer('plugin/.mcp.json').mcpServers.nonimo.args, ['-y', `@nonimo/mcp@${V}`]);
+  assert.deepEqual(leer('plugin/.mcp.json').mcpServers.nonimo.args, ['-y', PAQUETE]);
   assert.equal(leer('package.json').mcpName, leer('server.json').name);
   const todo = JSON.stringify([leer('server.json'), leer('mcpb/manifest.json'), leer('plugin/.mcp.json')]) + fs.readFileSync(new URL('../smithery.yaml', import.meta.url), 'utf8');
   assert.ok(!/"isSecret":\s*true|sensitive|api_?key|password|token|NONIMO_(GATEWAY_KEY|PANEL_KEY|ALLOW_UNCONFIRMED|ALLOW_HOST|API)/i.test(todo), 'no key, no unsafe switch in any manifest');

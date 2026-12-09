@@ -143,7 +143,7 @@ test('conectar: --proyecto, the bare id, bad options, no Gateway, the help', asy
   const s = await correr([], { h: h2, cwd: d2 });
   assert.equal(s.codigo, 1); assert.match(s.salida, /--gateway https:\/\/<id>\.gw\.nonimo\.ai/);
   const u = await correr(['--help'], { h, cwd: d });
-  assert.equal(u.codigo, 0); assert.match(u.salida, /npx -y @nonimo\/mcp@0\.2\.3 conectar --gateway/);
+  assert.equal(u.codigo, 0); assert.match(u.salida, /npx -y @nonimo\/mcp@0\.2 conectar --gateway/);
   const { leerOpciones } = await import('../src/conectar.mjs');
   assert.deepEqual(leerOpciones(['--gateway=abcdef1234', '--proyecto', '.']), { gateway: 'abcdef1234', proyecto: '.' });
   assert.deepEqual(leerOpciones(['https://abcdef1234.gw.nonimo.ai']), { gateway: 'https://abcdef1234.gw.nonimo.ai' });

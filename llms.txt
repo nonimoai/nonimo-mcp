@@ -7,23 +7,23 @@
 
 ## Do it from the terminal (nothing to install)
 Run in the project folder, with your own shell tool:
-`npx -y @nonimo/mcp@0.2.3 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
+`npx -y @nonimo/mcp@0.2 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
 It prints a 6-letter code: show it to the person in the chat; Nonimo emails the account holder a button, they type the code and confirm
 ONCE on the Nonimo page. Then run the SAME command again (exit code 2 = still waiting; same code). It puts the Gateway keys in the
 project's .env, moves the provider key into the Gateway and tests through the Gateway. Only after "✓ Test" change the app as it
-prints (only base URL and key, show the diff), then run `npx -y @nonimo/mcp@0.2.3 conectar --terminar`.
+prints (only base URL and key, show the diff), then run `npx -y @nonimo/mcp@0.2 conectar --terminar`.
 
 ## Do it (with the connector)
 1. Install the connector in YOUR assistant (pick one line):
-   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@latest`
-   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@latest`
-     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@latest"]`)
-   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@latest` (in the project folder; Gemini asks to trust the folder)
-   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@latest"]}}}`, or the person clicks
+   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2`
+   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2`
+     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2"]`)
+   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2` (in the project folder; Gemini asks to trust the folder)
+   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`, or the person clicks
      "Add to Cursor" on https://nonimo.eu/conectar/cursor (Australia: https://nonimo.com.au/connect/cursor)
-   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@latest"]}}}`,
+   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`,
      or "Install in VS Code" on https://nonimo.eu/conectar/vscode (Australia: …/connect/vscode)
-   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@latest"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
+   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
    - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/latest (double-click it)
    If `status` shows the wrong `project_folder`, add `"env": {"NONIMO_PROJECT_DIR": "/path/to/your/project"}` to that config.
 2. Run the connector's command "connect" with the Gateway (Claude Code: `/mcp__nonimo__connect gateway=https://<id>.gw.nonimo.ai`;

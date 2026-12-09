@@ -24,13 +24,13 @@ cancellation are confirmed on their own pages (the email button, Paddle, the ema
 `import_custom_terms` (the person's own confidential names, read on this computer and sent only to their Gateway: the assistant sees
 counts only), `open_panel` (the Gateway panel, already signed in), `change_provider_key`, `add_provider`, `forget_gateway`.
 
-**Install.** `npx -y @nonimo/mcp` (one line per assistant in `llms.txt`). Published only from GitHub Actions, with npm provenance.
+**Install.** `npx -y @nonimo/mcp@0.2` (one line per assistant in `llms.txt`; the 0.2.x line, never `latest`). Published only from GitHub Actions, with npm provenance.
 
-**From the terminal, without installing the connector** (0.2.3): `npx -y @nonimo/mcp@0.2.3 conectar --gateway <https://<id>.gw.nonimo.ai or id>
+**From the terminal, without installing the connector** (0.2.3): `npx -y @nonimo/mcp@0.2 conectar --gateway <https://<id>.gw.nonimo.ai or id>
 [--proyecto <folder>]`. The same tools in the same order: a 6-letter code that the account holder confirms once on the Nonimo page (run
 the same command again after confirming; exit code 2 = still waiting), the keys into the project's `.env`, the provider key into the
 Gateway, a test through the Gateway. It never edits the app: after the test passes it prints what to change; then
-`npx -y @nonimo/mcp@0.2.3 conectar --terminar [--quitar-clave <VARIABLE>]`. Options: `--proveedor`, `--variable`, `--region eu|au`,
+`npx -y @nonimo/mcp@0.2 conectar --terminar [--quitar-clave <VARIABLE>]`. Options: `--proveedor`, `--variable`, `--region eu|au`,
 `--asistente`, `--esperar <seconds>`, `--json`. No key is ever printed.
 
 **Tests.** `npm test` (a fake Gateway on 127.0.0.1; no network to Nonimo).

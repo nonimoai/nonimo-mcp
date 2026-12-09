@@ -39,12 +39,12 @@ jobs:
         run: |
           V="$(node -p "require('./package.json').version")"
           test "v$V" = "$TAG" || { echo "tag $TAG != package.json $V"; exit 1; }
-          grep -q "export const VERSION = '$V';" src/servidor.mjs || { echo "src/servidor.mjs VERSION != $V"; exit 1; }
+          grep -q "export const VERSION = '$V';" src/version.mjs || { echo "src/version.mjs VERSION != $V"; exit 1; }
           grep -q "nonimo-mcp/$V'" src/red.mjs || { echo "src/red.mjs user-agent != $V"; exit 1; }
           for f in server.json mcpb/manifest.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json; do
             node -e "const j=require('./'+process.argv[1]);const v=j.version??j.plugins?.[0]?.version;if(v!==process.argv[2]){console.error(process.argv[1],v);process.exit(1)}" "$f" "$V"
           done
-          grep -q "@nonimo/mcp@$V" plugin/.mcp.json || { echo "plugin/.mcp.json != $V"; exit 1; }
+          grep -q "\"@nonimo/mcp@${V%.*}\"" plugin/.mcp.json || { echo "plugin/.mcp.json != the ${V%.*} line"; exit 1; }
       - run: npm test
       - run: npm pack --dry-run
       - name: Publish with provenance, no token (OIDC)

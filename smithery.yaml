@@ -9,4 +9,4 @@ startCommand:
         type: string
         description: The folder of the app to connect (optional).
   commandFunction: |-
-    (config) => ({ command: 'npx', args: ['-y', '@nonimo/mcp@latest'], env: config.projectDir ? { NONIMO_PROJECT_DIR: config.projectDir } : {} })
+    (config) => ({ command: 'npx', args: ['-y', '@nonimo/mcp@0.2'], env: config.projectDir ? { NONIMO_PROJECT_DIR: config.projectDir } : {} })
