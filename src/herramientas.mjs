@@ -402,8 +402,35 @@ const H2 = {
       after: 'Do not edit yet: first the keys (link_account, install_keys) and test with each provider. Only when the test passes, make these edits, then finish_connection.' });
   },
 
-  async test(ctx, args) { return (await probarCrudo(ctx, args)).r; },
+  async test(ctx, args) { return (await probarEsperando(ctx, args)).r; },
 };
+
+/** What the Nonimo page is told when a test fails (closed list of the Worker). */
+export const motivoDelFallo = (reason) => ({ provider_key: 'sin_clave', nonimo_provider_rejected_key: 'clave_mal', key_rejected: 'clave_mal', provider_rejected: 'clave_mal', provider_down: 'proveedor_caido', provider_error: 'proveedor_caido' })[reason] ?? 'otro';
+/** (AG-10 F03) At most this long, in all, waiting for a provider key that is still on its way to the Gateway. */
+export const SEGUNDOS_APLICANDO = 60;
+
+/**
+ * (AG-10 F03, POSPAGO) The test, patient with a provider key that is still being applied: when it fails because of the key, the Worker is
+ * told (`avance` with the reason); if it answers `aplicando`, this waits `reintentar_s` (at most 60 s in all) and tests again. The key is
+ * NOT «wrong» then. Still applying after that → the same plain words as a Gateway that does not answer. The person sees nothing new.
+ */
+async function probarEsperando(ctx, args) {
+  const { gw } = proyecto(ctx);
+  const ms = Number(ctx.env.NONIMO_RETRY_MS) > 0 && ctx.env.NODE_TEST_CONTEXT ? Number(ctx.env.NONIMO_RETRY_MS) : 1000;
+  let esperado = 0;
+  for (;;) {
+    const t = await probarCrudo(ctx, args);
+    const motivo = t.ok ? null : motivoDelFallo(t.reason);
+    if (t.ok || !gw || !['clave_mal', 'sin_clave'].includes(motivo)) return t;
+    const a = await avance(ctx, gw, { hechos: 2, motivo });
+    if (!a.aplicando) return { ...t, reportado: true };
+    if (esperado >= SEGUNDOS_APLICANDO) return { ok: false, reason: 'gateway_unreachable', reportado: true, r: mal(ctx, 'gateway_unreachable', { provider: args.provider, still_applying_the_provider_key: true, next: 'Nothing changed. Try test again in a few minutes.' }) };
+    const s = Math.min(a.reintentar_s, SEGUNDOS_APLICANDO - esperado);
+    await new Promise((ok) => setTimeout(ok, s * ms));
+    esperado += s;
+  }
+}
 
 /** (0.2.3) The test, with what finish_connection needs besides the answer: passed, covered count, reason. */
 async function probarCrudo(ctx, args) {
@@ -616,7 +643,7 @@ export function totalesPorDiaLocal(resumen, n, tz, ahora = Date.now()) {
 
 Object.assign(H, H2, H3);
 
-const AYUDA = { probar: probarCrudo, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
+const AYUDA = { probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
 
 export async function ejecutar(nombre, args, ctx) {
   const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : null));

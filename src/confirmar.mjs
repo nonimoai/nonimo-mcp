@@ -108,7 +108,10 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null })
   ctx.secretos?.apuntar?.(a.dispositivo);
   const r = await api(base).post('/v1/gwagente', { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}) }).catch(() => ({ codigo: 0 }));
   const e = String(r.json?.error ?? '');
-  return { reported: r.codigo === 200, ...(e === 'sin_prueba' ? { refused: 'needs_a_passing_test_first' } : {}) };
+  // (AG-10 F03) The provider key is still on its way to the Gateway: the Worker says so and when to try again.
+  const aplicando = r.codigo === 200 && r.json?.aplicando === true;
+  return { reported: r.codigo === 200, ...(e === 'sin_prueba' ? { refused: 'needs_a_passing_test_first' } : {}),
+    ...(aplicando ? { aplicando: true, reintentar_s: Math.min(60, Math.max(1, Number(r.json.reintentar_s) || 20)) } : {}) };
 }
 
 /**

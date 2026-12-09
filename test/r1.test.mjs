@@ -37,7 +37,7 @@ before(async () => {
       if (q.url === '/v1/gwagente') {
         if (c.accion === 'iniciar') return j(200, { ok: true, dispositivo: DISP, codigo: 'RSTVWX', caduca_ms: Date.now() + 900000, intervalo: 5 });
         if (c.accion === 'recoger') return S.aprobado ? j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar' }) : j(409, { ok: false, error: 'pendiente' });
-        if (c.accion === 'avance') { S.avances.push(c); return j(200, { ok: true }); }
+        if (c.accion === 'avance') { S.avances.push(c); if (S.aplicando > 0 && ['clave_mal', 'sin_clave'].includes(c.motivo)) { S.aplicando -= 1; return j(200, { ok: true, aplicando: true, reintentar_s: S.reintentar ?? 20 }); } return j(200, { ok: true }); }
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: ENTRADA });
         if (c.accion === 'mantener') return S.mantener === 'sin_estado' ? j(409, { ok: false, error: 'sin_estado_persistente', detalle: 'cambio_de_proveedor_no_aplicable' })
@@ -57,6 +57,7 @@ before(async () => {
         if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
         return j(404, { error: 'not_found' });
       }
+      if (q.url === '/v1/chat/completions' && S.claveEnCamino > 0) { S.claveEnCamino -= 1; return j(401, { error: { type: 'nonimo_provider_rejected_key' } }); }
       if (q.url === '/v1/chat/completions') return j(200, { choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }, { 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
       return j(404, {});
     });
@@ -81,7 +82,7 @@ function casa() {
   return { h, d };
 }
 function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
-  const env = { ...process.env, NONIMO_LANG: 'en', NONIMO_TEST_DIALOG: dialogo, NONIMO_TEST_OPEN: 'yes', NONIMO_ALLOW_HOST: host, NONIMO_API: `http://${host}`, NONIMO_LINK_WAIT_MS: '200',
+  const env = { ...process.env, NONIMO_LANG: 'en', NONIMO_TEST_DIALOG: dialogo, NONIMO_TEST_OPEN: 'yes', NONIMO_ALLOW_HOST: host, NONIMO_API: `http://${host}`, NONIMO_LINK_WAIT_MS: '200', NONIMO_RETRY_MS: '5',
     NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_HOME_FOR_TESTS: h, NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_SHOW_LINKS: '', OPENAI_API_KEY: '', ...mas };
   const p = spawn(process.execPath, [new URL('../bin/nonimo-mcp.mjs', import.meta.url).pathname], { cwd, env, stdio: ['pipe', 'pipe', 'inherit'] });
   vivos.push(p);
@@ -521,4 +522,32 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
       assert.ok((await comprobaciones(t)).length > 0, `🌱 ${que} → NOT caught`);
     } finally { fs.rmSync(t, { recursive: true, force: true }); }
   }
+});
+
+// (AG-10 F03, POSPAGO) The Worker says the provider key is still being applied: wait `reintentar_s` (≤ 60 s in all) and test again; never
+// «wrong key». Applying forever → after the cap, the existing «Gateway not answering» words.
+test('F03: a provider key still on its way is waited for (aplicando → ok ends well; forever → «not answering», never clave_mal)', async () => {
+  const { c } = await conectado();
+  S.recibido = []; S.avances = []; S.claveEnCamino = 2; S.aplicando = 2; S.reintentar = 20;
+  const t0 = Date.now();
+  const r = await c.llamar('finish_connection', { provider: 'openai' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.covered_in_test, 3);
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/chat/completions').length, 3, 'tested again after each wait');
+  assert.deepEqual(S.avances.map((x) => x.motivo ?? x.hechos), ['clave_mal', 'clave_mal', 3], 'the page was told, then «done»');
+  assert.ok(Date.now() - t0 >= 2 * 20 * 5, 'it waited reintentar_s each time (scaled in the test)');
+  assert.ok(!/clave_mal|wrong key|rejected the key/i.test(JSON.stringify(r)));
+  // Forever: 20 + 20 + 20 = the 60 s cap, then the plain words of a Gateway that does not answer.
+  S.claveEnCamino = 99; S.aplicando = 99; S.reintentar = 500; S.recibido = []; S.avances = [];
+  const f = await c.llamar('finish_connection', { provider: 'openai' });
+  assert.equal(f.error, 'gateway_unreachable', JSON.stringify(f));
+  assert.match(f.tell_the_person, /^Your Gateway is not answering right now\. While it is down, your app sends nothing to the AI/);
+  assert.ok(!/clave_mal|wrong key|rejected the key|set_provider_key/i.test(JSON.stringify(f)), 'never «wrong key»');
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/chat/completions').length, 2, 'reintentar_s capped at 60: one wait of 60, then one more test');
+  assert.ok(S.avances.every((x) => x.hechos === 2), 'never «done» while it is still applying');
+  // The plain `test` tool waits the same way.
+  S.claveEnCamino = 1; S.aplicando = 1; S.reintentar = 20;
+  const t = await c.llamar('test', { provider: 'openai' });
+  assert.equal(t.ok, true, JSON.stringify(t));
+  S.claveEnCamino = 0; S.aplicando = 0;
+  c.p.kill(); nadaSecreto(c);
 });

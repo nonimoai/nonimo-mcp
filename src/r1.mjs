@@ -17,6 +17,7 @@ import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
 import { texto as T } from './textos.mjs';
 import { OPCIONES_FINALES, idiomaFinal, mensajeFinal } from './final.mjs';
+import { motivoDelFallo } from './herramientas.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
 import { codigo } from './secretos.mjs';
@@ -341,8 +342,8 @@ async function terminarConexion(ctx, args, h) {
   if (!gw) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
   const t = await h.probar(ctx, { provider: args.provider, ...(args.model ? { model: args.model } : {}) });
   if (!t.ok) {
-    const motivo = ({ provider_key: 'sin_clave', nonimo_provider_rejected_key: 'clave_mal', key_rejected: 'clave_mal', provider_rejected: 'clave_mal', provider_down: 'proveedor_caido', provider_error: 'proveedor_caido' })[t.reason] ?? 'otro';
-    await avance(ctx, gw, { hechos: 2, motivo });
+    if (t.reason === 'gateway_unreachable' && t.r) return t.r;   // (F03) the key still on its way: never «wrong key»
+    if (!t.reportado) await avance(ctx, gw, { hechos: 2, motivo: motivoDelFallo(t.reason) });
     return h.mal(ctx, 'test_failed', { provider: args.provider, reason: t.reason, hint: t.hint, nothing_changed: 'The provider key stays in the project; fix and call finish_connection again.' });
   }
   if (!(t.covered > 0)) return h.mal(ctx, 'test_did_not_cover_anything', { hint: 'The request went through but nothing was covered: check the app really calls the Gateway address.' });
