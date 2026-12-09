@@ -653,7 +653,8 @@ test('the confirmation page opens by itself, only a Nonimo https page and never 
     const d = proyecto(); const c = cliente(d); await c.init();
     const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
     assert.equal(a.page_opened, abre, pagina);
-    assert.match(a.tell_the_person, abre ? /I have opened the Nonimo page in your browser: type the code there and confirm\. I will carry on as soon as you do\.$/ : /Open the email "Connect your AI assistant"/);
+    assert.match(a.tell_the_person, abre ? /Your assistant displays the code [A-Z]{6}\./ : /Open the email "Connect your AI assistant"/);
+    if (abre) assert.doesNotMatch(a.tell_the_person, /type the code/i);
     let abiertos = ''; try { abiertos = fs.readFileSync(path.join(conf(d), 'opened.log'), 'utf8'); } catch {}
     assert.equal(abiertos.includes(pagina), abre, pagina);
     assert.ok(!JSON.stringify(a).includes('tu-gateway'), 'the page address never reaches the assistant');

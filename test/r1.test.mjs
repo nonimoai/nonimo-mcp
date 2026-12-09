@@ -145,7 +145,7 @@ async function comprobaciones(dir) {
   globalThis.fetch = async (u) => { hacia.push(new URL(String(u)).origin); return { status: 200, headers: new Map([['content-type', 'application/json']]), body: [Buffer.from('{"ok":true}')] }; };
   try {
     const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-alta-'));
-    for (const [mercado, extra, esperado] of [['en-au', {}, 'https://api.nonimo.com.au'], ['es', {}, 'https://api.nonimo.ai'], ['en-gb', {}, 'https://api.nonimo.ai'], ['en-au', { NONIMO_REGION: 'eu' }, 'https://api.nonimo.eu'], ['en-au', { NONIMO_API: 'https://api.nonimo.ai' }, 'https://api.nonimo.ai']]) {
+    for (const [mercado, extra, esperado] of [['en-au', {}, 'https://api.nonimo.com.au'], ['es', {}, 'https://api.nonimo.eu'], ['en-gb', {}, 'https://api.nonimo.eu'], ['en-us', {}, 'https://api.nonimo.ai'], ['en-au', { NONIMO_REGION: 'eu' }, 'https://api.nonimo.eu'], ['en-au', { NONIMO_API: 'https://api.nonimo.ai' }, 'https://api.nonimo.ai']]) {
       hacia.length = 0;
       await H.ejecutar('signup', { email: 'ana@empresa.example', market: mercado }, { env: { NONIMO_LANG: 'en', NONIMO_CONFIG_DIR: cfg, ...extra }, cwd: cfg, secretos: new SE.Secretos() });
       ok(hacia[0] === esperado, `AG13-03 signup ${mercado} ${JSON.stringify(extra)} → ${esperado} (went to ${hacia[0]})`);

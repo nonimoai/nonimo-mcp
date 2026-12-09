@@ -46,8 +46,11 @@ export const MERCADOS_SIN_TARJETA = ['en', 'en-us', 'es-mx', 'es-ar', 'es-cl', '
  * payment link lives; every other market → apiDe (api.nonimo.ai by default). NONIMO_API / NONIMO_REGION set by the human always win.
  * signup is the only tool that creates a record; every other tool works on an existing one, through the API it was linked with.
  */
+const MERCADOS_EU_ALTA = new Set(['es', 'de', 'de-ch', 'de-lu', 'fr', 'fr-ch', 'fr-lu', 'it', 'pt', 'en-gb', 'en-ie']);
 export function apiDelAlta(env, mercado) {
   if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;
+  if (MERCADOS_EU_ALTA.has(mercado) && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.eu;
+  if (MERCADOS_SIN_TARJETA.includes(mercado) && !env.NONIMO_API && !env.NONIMO_REGION) return 'https://api.nonimo.ai';
   return apiDe(env);
 }
 /** (F16) The countries the Gateway's DPO report knows (Gateway 0.1.11 `panel_mas.rs · PAISES`). */

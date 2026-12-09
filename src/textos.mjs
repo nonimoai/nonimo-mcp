@@ -5,6 +5,23 @@
 
 export const IDIOMAS = ['en', 'es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br'];
 
+const MERCADOS_SERVIDOR = new Set([
+  'en', 'en-gb', 'en-us', 'en-au', 'en-ie',
+  'es', 'es-mx', 'es-ar', 'es-co', 'es-cl', 'es-pe', 'es-uy', 'es-pa',
+  'de', 'de-ch', 'de-lu', 'fr', 'fr-ch', 'fr-lu', 'it', 'pt', 'pt-br',
+]);
+
+/** The market/language code to send to the Worker (`iniciar.lengua`). */
+export function lenguaDelServidor(env = process.env, explicita = null) {
+  const raw = String(explicita || env.NONIMO_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG || '').trim();
+  let l = raw;
+  if (!l || l === 'C' || l === 'POSIX') { try { l = Intl.DateTimeFormat().resolvedOptions().locale; } catch { l = 'en'; } }
+  l = l.toLowerCase().replace('_', '-').split('.')[0];
+  if (MERCADOS_SERVIDOR.has(l)) return l;
+  const base = l.slice(0, 2);
+  return MERCADOS_SERVIDOR.has(base) ? base : 'en';
+}
+
 export function idiomaDe(env = process.env) {
   let l = String(env.NONIMO_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG || '').trim();
   if (!l || l === 'C' || l === 'POSIX') { try { l = Intl.DateTimeFormat().resolvedOptions().locale; } catch { l = 'en'; } }
@@ -59,6 +76,9 @@ const EN = {
   // (RETENCION-1 n.º 3, like the new email 52) The holder may be someone else (the manager): they type the code you give them.
   code_team: 'Activation code for {nombre}: {codigo} . Give it to the person; they type it in the Nonimo browser extension.',
   code_office: 'Office code: {codigo} . Give it to the people in your office; they type it in the Nonimo browser extension.',
+  as_cod: 'Your assistant displays the code {codigo}. If you see any other code, it isn’t your assistant, and you shouldn’t connect it.',
+  as_p: 'If you’re the one connecting it right now, confirm below. If not, choose No and nothing will be connected.',
+  as_si: 'Yes, it’s me',
 };
 const ES = {
   ext_alias: 'Titular',
@@ -99,6 +119,9 @@ const ES = {
   eu_only: ' (solo UE)', main: ' (principal)', claude_change: ' Claude: {antes} → {despues}.',
   code_team: 'Código de activación para {nombre}: {codigo} . Dáselo a esa persona; lo escribe en la extensión de Nonimo de su navegador.',
   code_office: 'Código de oficina: {codigo} . Dáselo a las personas de tu oficina; lo escriben en la extensión de Nonimo de su navegador.',
+  as_cod: 'Tu asistente te enseña el código {codigo}. Si no es ese, no es tu asistente: no lo conectes.',
+  as_p: 'Si eres tú quien lo está conectando ahora mismo, confírmalo. Si no, pulsa No y no se conectará nada.',
+  as_si: 'Sí, soy yo',
 };
 const ES_VOS = {
   cuenta_aqui: 'enlazada acá',
@@ -117,6 +140,9 @@ const ES_VOS = {
   remove_key: '¿Quitar la clave de {prov} de tu Gateway {gw}? Las peticiones a {prov} van a fallar hasta que vuelvas a poner una clave.',
   code_team: 'Código de activación para {nombre}: {codigo} . Pasáselo a esa persona; lo escribe en la extensión de Nonimo de su navegador.',
   code_office: 'Código de oficina: {codigo} . Pasáselo a las personas de tu oficina; lo escriben en la extensión de Nonimo de su navegador.',
+  as_cod: 'Tu asistente te tiene que mostrar el código {codigo}. Si ves otro, no es tu asistente: no lo conectes.',
+  as_p: 'Si lo estás conectando vos ahora, confirmalo acá. Si no, tocá No: no se va a conectar nada.',
+  as_si: 'Sí, fui yo',
 };
 const DE = {
   ext_alias: 'Kontoinhaber',
@@ -157,6 +183,9 @@ const DE = {
   eu_only: ' (nur EU)', main: ' (Hauptanbieter)', claude_change: ' Claude: {antes} → {despues}.',
   code_team: 'Aktivierungscode für {nombre}: {codigo} . Geben Sie ihn der Person; sie gibt ihn in der Nonimo-Erweiterung ein.',
   code_office: 'Büro-Code: {codigo} . Geben Sie ihn den Personen in Ihrem Büro; sie geben ihn in der Nonimo-Erweiterung ein.',
+  as_cod: 'Ihr Assistent zeigt Ihnen den Code {codigo}. Zeigt er einen anderen, ist es nicht Ihr Assistent: Verbinden Sie ihn nicht.',
+  as_p: 'Wenn Sie ihn gerade selbst verbinden, bestätigen Sie das bitte. Andernfalls klicken Sie auf Nein – dann wird nichts verbunden.',
+  as_si: 'Ja, das bin ich',
 };
 const FR = {
   ext_alias: 'Titulaire du compte',
@@ -209,6 +238,9 @@ const FR = {
   claude_change: ' Claude : {antes} → {despues}.',
   code_team: 'Code d\'activation pour {nombre} : {codigo} . Donnez-le à cette personne ; elle le saisit dans l\'extension Nonimo de son navigateur.',
   code_office: 'Code de bureau : {codigo} . Donnez-le aux personnes de votre bureau ; elles le saisissent dans l\'extension Nonimo de leur navigateur.',
+  as_cod: 'Votre assistant vous affiche le code {codigo}. Si ce n’est pas celui-là, ce n’est pas votre assistant : ne le connectez pas.',
+  as_p: 'C’est vous qui le connectez en ce moment ? Confirmez-le. Sinon, cliquez sur Non : rien ne sera connecté.',
+  as_si: 'Oui, c’est moi',
 };
 
 const IT = {
@@ -262,6 +294,9 @@ const IT = {
   claude_change: ' Claude: {antes} → {despues}.',
   code_team: 'Codice di attivazione per {nombre}: {codigo} . Dallo a questa persona; lo inserisce nell\'estensione Nonimo del suo browser.',
   code_office: 'Codice ufficio: {codigo} . Dallo alle persone del tuo ufficio; lo inseriscono nell\'estensione Nonimo del loro browser.',
+  as_cod: 'Il tuo assistente ti mostra il codice {codigo}. Se non è questo, non è il tuo assistente: non collegarlo.',
+  as_p: 'Se sei tu a collegarlo proprio adesso, conferma. Altrimenti premi No e non verrà collegato niente.',
+  as_si: 'Sì, sono io',
 };
 
 const PT = {
@@ -315,6 +350,9 @@ const PT = {
   claude_change: ' Claude: {antes} → {despues}.',
   code_team: 'Código de ativação para {nombre}: {codigo} . Entregue-o a essa pessoa; ela escreve-o na extensão Nonimo do navegador.',
   code_office: 'Código de escritório: {codigo} . Entregue-o às pessoas do seu escritório; elas escrevem-no na extensão Nonimo do navegador.',
+  as_cod: 'O seu assistente mostra-lhe o código {codigo}. Se não for esse, não é o seu assistente: não o ligue.',
+  as_p: 'Se está a ligá-lo neste momento, confirme. Caso contrário, carregue em Não e nada será ligado.',
+  as_si: 'Sim, sou eu',
 };
 
 const PT_BR = {
@@ -368,6 +406,9 @@ const PT_BR = {
   claude_change: ' Claude: {antes} → {despues}.',
   code_team: 'Código de ativação para {nombre}: {codigo} . Passe para essa pessoa; ela digita o código na extensão do Nonimo no navegador.',
   code_office: 'Código do escritório: {codigo} . Passe para as pessoas do seu escritório; elas digitam o código na extensão do Nonimo no navegador.',
+  as_cod: 'Seu assistente mostra o código {codigo}. Se no chat aparecer outro, não é o seu assistente: não conecte.',
+  as_p: 'Se é você quem está fazendo a conexão agora, confirme. Se não for, clique em Não e nada será conectado.',
+  as_si: 'Sim, fui eu',
 };
 
 const TODOS = { en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR };

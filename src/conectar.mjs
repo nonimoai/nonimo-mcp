@@ -67,7 +67,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   const dir = path.resolve(cwd, o.proyecto ?? env.NONIMO_PROJECT_DIR ?? '.');
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { decir(`Project folder not found: ${path.basename(dir)}`); return fin(1, { ok: false, error: 'project_folder_not_found' }); }
   const asistente = o.asistente ?? (env.CLAUDECODE === '1' ? 'claude-code' : null);
-  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente };
+  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, idioma: o.idioma ?? null };
   const llamar = async (nombre, args) => {
     const r = await ejecutar(nombre, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null)), ctx);
     try { return JSON.parse(r.content[0].text); } catch { return { ok: false, error: 'internal_error' }; }
@@ -114,7 +114,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, page_opened: l.page_opened === true, expires_in_minutes: l.expires_in_minutes });
       }
       if (Date.now() >= hasta) {
-        decir(`Still waiting for the person to type the code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
+        decir(`Still waiting for the person to confirm code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, expires_in_minutes: l.expires_in_minutes });
       }
     }

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "nonimo",
   "display_name": "Nonimo Gateway",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Nonimo Gateway from your AI assistant: connect your app, keys, usage, reports, plan and billing. Runs on your machine; keys never pass through Nonimo.",
   "author": {
     "name": "Nonimo",

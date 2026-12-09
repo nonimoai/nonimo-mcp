@@ -9,7 +9,7 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, crudo, segun
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.2.3', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
+      headers: { 'user-agent': 'nonimo-mcp/0.2.4', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
       body: crudo !== undefined ? crudo : (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined),
       redirect: 'manual',
       signal: ctl.signal,
@@ -58,4 +58,5 @@ export function porElGateway(gw, claveDeAcceso, proveedor, cuerpo, proveedorNomb
 /** GET /v1/models with the access key: tells a wrong ACCESS key (Gateway's own 401) apart without spending anything. */
 export const modelosDelGateway = (gw, claveDeAcceso) => pedir(`${gw.openai}/models`, { cabeceras: { authorization: `Bearer ${claveDeAcceso}` }, segundos: 15 });
 
-export const api = (base) => ({ post: (ruta, cuerpo) => pedir(`${base}${ruta}`, { metodo: 'POST', cuerpo, cabeceras: { origin: 'https://nonimo.ai' } }) });
+const origenDe = (base) => (base === 'https://api.nonimo.eu' ? 'https://nonimo.eu' : base === 'https://api.nonimo.com.au' ? 'https://nonimo.com.au' : 'https://nonimo.ai');
+export const api = (base) => ({ post: (ruta, cuerpo) => pedir(`${base}${ruta}`, { metodo: 'POST', cuerpo, cabeceras: { origin: origenDe(base) } }) });

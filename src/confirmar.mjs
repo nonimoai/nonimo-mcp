@@ -18,10 +18,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, gatewayDe } from './config.mjs';
+import { apiDe, gatewayDe, APIS } from './config.mjs';
 import { api } from './red.mjs';
 import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
-import { texto as T } from './textos.mjs';
+import { texto as T, lenguaDelServidor } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
  *  turn them on with NODE_TEST_CONTEXT. */
@@ -129,14 +129,16 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
-    tell_the_person: esperando
-      ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
-      : (p.abierta === true
-        ? `Your code: ${p.codigo}. I have opened the Nonimo page in your browser: type the code there and confirm. I will carry on as soon as you do.`
+    tell_the_person: p.abierta === true
+      ? (esperando
+        ? T(env, 'as_cod', { codigo: p.codigo })
+        : `${T(env, 'as_cod', { codigo: p.codigo })} ${T(env, 'as_p')}`)
+      : (esperando
+        ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
         : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I will carry on as soon as you do.`),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
-      : 'Show the person tell_the_person (with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
+      : 'Show the person tell_the_person (with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
     const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
@@ -165,8 +167,10 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo };
   }
   // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
+  const lengua = lenguaDelServidor(env, ctx.idioma);
   const cuerpo = { accion: 'iniciar', ...(gw?.id && /^[a-z0-9]{6,32}$/.test(gw.id) ? { gateway: gw.id } : {}), ...(correo ? { correo } : {}),
     ...(ctx.nombreDelCliente ? { cliente: String(ctx.nombreDelCliente).slice(0, 60) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
+    lengua,
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
   if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: 'You have reached today\'s limit on this computer. Try again tomorrow, or do it on the "Your Gateway" page.' }, true) };
@@ -179,7 +183,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: 'Too many tries in a short time. Try again in an hour, or do it on the "Your Gateway" page.' }, true) };
   if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
-  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: base, correo: correo ?? null };
+  const apiRespuesta = typeof r.json.api === 'string' && (APIS.includes(r.json.api) || (env.NONIMO_ALLOW_HOST && r.json.api === `http://${env.NONIMO_ALLOW_HOST}`)) ? r.json.api : base;
+  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }

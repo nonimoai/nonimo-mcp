@@ -23,17 +23,44 @@ export function gatewayDe(url, env = process.env) {
 }
 
 /**
- * Nonimo's own API. (0.2.3, R1) Two regions: Europe (api.nonimo.eu; api.nonimo.ai is the same EU Worker) and Australia
- * (api.nonimo.com.au). An Australian account only exists in the Australian Worker (the agent channel does not cross regions), so the
- * connector uses, in this order: NONIMO_API set by the human in the MCP config · the API this Gateway's account was linked through
- * (saved per Gateway) · NONIMO_REGION (eu | au) · api.nonimo.ai. Production, or the test twin. Nothing else.
+ * Nonimo's own API. (0.2.4, ARR-3) Two regions: Europe (api.nonimo.eu; api.nonimo.ai is the same EU Worker for Americas/rest of world)
+ * and Australia (api.nonimo.com.au). The EU↔AU bridge still forwards `gwagente` for backwards compatibility with 0.2.2/0.2.3, but 0.2.4
+ * picks the right regional API without defaulting to .ai:
+ *   1. NONIMO_API set by the human / tests
+ *   2. the API saved for this Gateway (unless it was stuck on .ai from 0.2.3 and NONIMO_REGION is explicitly set)
+ *   3. NONIMO_REGION (eu | au)
+ *   4. inferred from system locale / timezone (Australia → .com.au, Americas → .ai, Europe or unknown → .eu).
+ * Production, or the test twin. Nothing else.
  */
 export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
 export const API_DE_LA_REGION = Object.freeze({ eu: 'https://api.nonimo.eu', au: 'https://api.nonimo.com.au' });
 export const HOSTS_DE_LA_API = Object.freeze(APIS.map((a) => new URL(a).hostname));
+
+const MERCADOS_AI = new Set(['en-us', 'es-mx', 'es-ar', 'es-co', 'es-cl', 'es-pe', 'es-uy', 'es-pa', 'pt-br']);
+const TZ_AU = /^(Australia\/|Antarctica\/Macquarie$|Indian\/(Christmas|Cocos)$|Pacific\/Norfolk$)/;
+
+function apiPorDefecto(env = process.env) {
+  let loc = String(env.NONIMO_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG || '').trim();
+  let tz = String(env.TZ || '').trim();
+  if (!loc || loc === 'C' || loc === 'POSIX') {
+    // Only fall back to host Intl when neither LANG nor TZ was explicitly given in env
+    if (!env.LANG && !env.LC_ALL && !env.LC_MESSAGES && !env.NONIMO_LANG) {
+      try { loc = Intl.DateTimeFormat().resolvedOptions().locale; } catch { loc = ''; }
+    } else { loc = ''; }
+  }
+  if (!tz && !('TZ' in env)) {
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { tz = ''; }
+  }
+  loc = loc.toLowerCase().replace('_', '-').split('.')[0];
+  if (loc === 'en-au' || TZ_AU.test(tz)) return API_DE_LA_REGION.au;
+  if (MERCADOS_AI.has(loc) || tz.startsWith('America/')) return 'https://api.nonimo.ai';
+  return API_DE_LA_REGION.eu;
+}
+
 export function apiDe(env = process.env, guardada = null) {
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
-  const a = env.NONIMO_API || guardada || region || 'https://api.nonimo.ai';
+  const g = guardada === 'https://api.nonimo.ai' && region ? region : guardada;
+  const a = env.NONIMO_API || g || region || apiPorDefecto(env);
   if (env.NONIMO_ALLOW_HOST && a === `http://${env.NONIMO_ALLOW_HOST}` && /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(env.NONIMO_ALLOW_HOST)) return a; // tests
   return APIS.includes(a) ? a : null;
 }
