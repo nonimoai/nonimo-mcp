@@ -183,7 +183,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: 'Too many tries in a short time. Try again in an hour, or do it on the "Your Gateway" page.' }, true) };
   if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
-  const apiRespuesta = typeof r.json.api === 'string' && (APIS.includes(r.json.api) || (env.NONIMO_ALLOW_HOST && r.json.api === `http://${env.NONIMO_ALLOW_HOST}`)) ? r.json.api : base;
+  const apiRespuesta = !env.NONIMO_API && typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base;
   const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
