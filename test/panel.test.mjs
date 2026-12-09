@@ -139,7 +139,7 @@ async function enlazado() {
   // (0.2.3, AG-10, approved by Joaquín 8-dic 19:35) The code goes IN THE CHAT (it can be shown again); no system window, ever.
   assert.equal(a.status, 'confirm_on_the_nonimo_page', JSON.stringify(a));
   assert.equal(a.code_to_show_the_person, 'BCDFGH');
-  assert.match(a.tell_the_person, /^Your code: BCDFGH\. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm\. I carry on as soon as you do\.$/);
+  assert.match(a.tell_the_person, /^Your code: BCDFGH\. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm\. I will carry on as soon as you do\.$/);
   assert.equal(a.waiting, false); assert.match(a.next, /call this tool again right away/, 'the assistant waits by calling again, never «tell me when»');
   assert.ok(!fs.existsSync(path.join(conf(d), 'shown.log')), 'nothing shown in a system window');
   const otra = await c.llamar('link_account');
@@ -421,7 +421,7 @@ test('planDeProveedores, revisor CLARO: EU-only single provider goes as a list; 
   assert.equal(planDeProveedores({ proveedor: 'otro', url: 'https://api.mistral.ai/v1', proveedores: [{ proveedor: 'otro', url: 'https://api.mistral.ai/v1' }] }, 'add_provider', { provider: 'gemini' }).error, 'gateway_has_a_provider_this_connector_does_not_know', 'B8');
   const eu = planDeProveedores({ proveedor: 'openai', url: 'https://api.openai.com/v1', proveedores: [{ proveedor: 'openai', url: 'https://api.openai.com/v1' }, { proveedor: 'gemini' }] }, 'add_provider', { provider: 'openai', eu_only: 'yes' });
   assert.deepEqual(eu.destino[0], { proveedor: 'openai', ue: true }, 'EU only: the Worker picks the EU address');
-  assert.match(eu.cambio, /^Changed: OpenAI now EU only/);
+  assert.match(eu.cambio, /^Changed: OpenAI is now EU only/);
   const bed = { ...d, claude: 'bedrock', claude_url: 'https://bedrock-runtime.eu-west-1.amazonaws.com/anthropic/v1', ue_claude: true };
   assert.match(planDeProveedores(bed, 'add_provider', { provider: 'gemini', claude: 'anthropic' }).cambio, /Claude: AWS Bedrock \(eu-west-1\) \(EU only\) → Anthropic/);
   assert.deepEqual(planDeProveedores(d, 'add_provider', { provider: 'gemini', claude: 'bedrock', bedrock_region: 'us-east-1', eu_only: 'yes' }).error, 'gemini_has_no_eu_only_address');
@@ -525,7 +525,7 @@ test('0.2.1 «My apps»: list without keys, create writes the key to .env (never
   assert.equal((await c.llamar('apps', { action: 'revoke', app_id: 'nope' })).error, 'app_id_required');
   const rv = await c.llamar('apps', { action: 'revoke', app_id: 'app_0a1b2c3d' });
   assert.equal(rv.revoked, true);
-  assert.match(preguntas(d).at(-1), /Revoke the access key of the app CRM ventas \(ending beef\).*stops working AT ONCE/);
+  assert.match(preguntas(d).at(-1), /Revoke the access key of the app CRM ventas \(ending in beef\).*stops working AT ONCE/);
   assert.equal(rv.this_project_uses_it, true);
   assert.equal(recibido.filter((x) => x.cuerpo?.accion === 'anular').at(-1).cuerpo.confirmar, true);
   assert.equal((await c.llamar('apps', { action: 'list' })).apps[0].revoked, '2026-12-02');
@@ -653,7 +653,7 @@ test('the confirmation page opens by itself, only a Nonimo https page and never 
     const d = proyecto(); const c = cliente(d); await c.init();
     const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
     assert.equal(a.page_opened, abre, pagina);
-    assert.match(a.tell_the_person, abre ? /I have opened the Nonimo page in your browser: type the code there and confirm\. I carry on as soon as you do\.$/ : /Open the email "Connect your AI assistant"/);
+    assert.match(a.tell_the_person, abre ? /I have opened the Nonimo page in your browser: type the code there and confirm\. I will carry on as soon as you do\.$/ : /Open the email "Connect your AI assistant"/);
     let abiertos = ''; try { abiertos = fs.readFileSync(path.join(conf(d), 'opened.log'), 'utf8'); } catch {}
     assert.equal(abiertos.includes(pagina), abre, pagina);
     assert.ok(!JSON.stringify(a).includes('tu-gateway'), 'the page address never reaches the assistant');

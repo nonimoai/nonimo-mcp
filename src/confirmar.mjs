@@ -129,8 +129,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     tell_the_person: esperando
       ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
       : (p.abierta === true
-        ? `Your code: ${p.codigo}. I have opened the Nonimo page in your browser: type the code there and confirm. I carry on as soon as you do.`
-        : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I carry on as soon as you do.`),
+        ? `Your code: ${p.codigo}. I have opened the Nonimo page in your browser: type the code there and confirm. I will carry on as soon as you do.`
+        : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I will carry on as soon as you do.`),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
       : 'Show the person tell_the_person (with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
@@ -150,7 +150,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     delete pend[clave]; escribirJ(fPendientes(env), pend);
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: 'The account holder pressed "It wasn\'t me" on the Nonimo page. Nothing was done.' }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
-      tell_the_person: e === 'caducado' ? 'The code expired before it was confirmed. Nothing was changed; here comes a new one.' : 'The confirmation could not be checked. Nothing was changed; here comes a new code.',
+      tell_the_person: e === 'caducado' ? 'The code expired before it was confirmed. Nothing was changed; here is a new one.' : 'The confirmation could not be checked. Nothing was changed; here is a new code.',
       next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };
     const testigo = String(r.json?.testigo_agente ?? '');
     ctx.secretos?.apuntar?.(testigo);
@@ -166,7 +166,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     ...(ctx.nombreDelCliente ? { cliente: String(ctx.nombreDelCliente).slice(0, 60) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
-  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: 'That is enough for today from this computer. Try again tomorrow, or do it on the "Your Gateway" page.' }, true) };
+  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: 'You have reached today\'s limit on this computer. Try again tomorrow, or do it on the "Your Gateway" page.' }, true) };
   const r = await api(base).post('/v1/gwagente', cuerpo);
   const e = String(r.json?.error ?? r.json?.motivo ?? '');
   if (r.codigo === 422 && e === 'correo_no_valido') {

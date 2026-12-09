@@ -265,14 +265,14 @@ async function importarTerminos(ctx, args, h) {
   //     That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
   if (listas.length) {
     const pz = await k.p.get('/api/personalizar');
-    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
+    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
     const pendientes = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
     if (pz.codigo === 200 && pendientes > 0) return h.res(ctx, { ok: false, status: 'review_waiting_in_the_panel', waiting_for_review: pendientes, sent: 0,
-      tell_the_person: `You have ${pendientes} names waiting for your review in your Gateway panel. Save or clear them there first, then I add these.`, next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
+      tell_the_person: `You have ${pendientes} names waiting for your review in your Gateway panel. Save or clear them there first, then I will add these.`, next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
     const vistos = new Set(); const lote = [];
     for (const x of listas) for (const t of x.lista.terminos) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
     const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
     if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
     out.sent = lote.length;
     out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.lista.terminos.length, 0) - lote.length);
@@ -284,7 +284,7 @@ async function importarTerminos(ctx, args, h) {
   let candidatos = 0; let pendiente = null; const sinLeer = [];
   for (const x of docs) {
     const r = await k.p.subir(`/api/personalizar/documento?ext=${x.ext}`, x.bytes);   // eslint-disable-line no-await-in-loop
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we add them for you.' });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     if (r.json?.leido !== true) { sinLeer.push(x.nombre); continue; }
     // (Gateway 0.1.11) `nuevos` = what THIS document added; `candidatos` = everything waiting for review (0.1.10 only has that one).
@@ -329,7 +329,7 @@ async function abrirPanel(ctx, args, h) {
   if (!g) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
   return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base, ...(porque ? { why_not_signed_in: porque } : {}),
     tell_the_person: porque === 'no_browser_on_this_computer'
-      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and choose "sign in with my email" (Nonimo emails a sign-in link to the account holder), or use «Open the panel» on the "Your Gateway" page from your Nonimo email.`
+      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and choose "sign in with my email" (Nonimo emails a sign-in link to the account holder), or use "Open the panel" on the "Your Gateway" page from your Nonimo email.`
       : `Open ${g.base} in your browser and choose "sign in with my email": Nonimo emails a sign-in link to the account holder.`,
     next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
 }
@@ -374,7 +374,7 @@ async function instalarExtension(ctx, args, h) {
   if (!Object.hasOwn(TIENDAS, nav)) return h.mal(ctx, 'bad_browser', { allowed: Object.keys(TIENDAS) });
   const alias = etiqueta(args.name === undefined ? T(ctx.env, 'ext_alias') : args.name);
   if (!alias) return h.mal(ctx, 'bad_name', { hint: 'Letters, digits, spaces, . _ - ; up to 40.' });
-  if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'That is enough for today from this computer. Try again tomorrow, or add the person in your panel.' });
+  if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'You have reached today\'s limit on this computer. Try again tomorrow, or add the person in your panel.' });
   let r = await k.p.post('/api/personas/alta', { alias });
   if (r.codigo !== 200 && String(r.json?.error) === 'alias_taken') {
     // The same person again (a new browser, or the line expired): a new line for that seat, not a second seat.

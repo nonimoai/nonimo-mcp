@@ -35,9 +35,9 @@ const T = {
     lang: 'es', base: '/conectar/', titulo: (a) => `Añadir Nonimo a ${a}`, abriendo: (a) => `Estamos abriendo ${a}. Si te pregunta, acepta instalar «nonimo».`,
     boton: (a) => `Abrir ${a}`, noabre: '¿No se abre?', noabre_p: (a) => `Comprueba que ${a} está instalado y vuelve a pulsar el botón. O añádelo a mano con esta línea en la terminal:`,
     copiar: 'Copiar', copiado: 'Copiado', luego: 'Luego, en tu proyecto, pide a tu asistente: «Conecta mi app a Nonimo».',
-    codex_p: 'Codex no tiene botón de instalación. Pega esta línea en la terminal:', claude_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto:', gemini_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto (Gemini te pedirá confiar en la carpeta):',
+    codex_p: 'Codex no tiene botón de instalación. Pega esta línea en la terminal:', claude_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto:', gemini_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto (Gemini te pedirá que confíes en la carpeta):',
     desktop_p: 'Descarga la extensión para Claude Desktop y ábrela con doble clic.', desktop_b: 'Descargar la extensión',
-    pie: '¿Atascado? Escríbenos a support@nonimo.ai.',
+    pie: '¿Te has atascado? Escríbenos a support@nonimo.ai.',
   },
   'en-au': {
     lang: 'en-AU', base: '/connect/', titulo: (a) => `Add Nonimo to ${a}`, abriendo: (a) => `We are opening ${a}. If it asks, accept installing “nonimo”.`,

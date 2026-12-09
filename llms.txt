@@ -85,7 +85,7 @@ their language (pass `language`; English, Spanish and German come ready, any oth
     4. Connect another AI (Gemini, Mistral, Azure OpenAI or Claude).
     5. See your usage and what has been covered.
     6. Open your panel.
-    7. Undo everything: just say "disconnect Nonimo".
+    7. Undo everything: just ask me to disconnect Nonimo.
 
     If that's all, you're all set.
 

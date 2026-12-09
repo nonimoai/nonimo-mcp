@@ -42,7 +42,7 @@ test('the final message: 7 options, each one a real tool, the same order in ever
     assert.ok(m.length < 900, `${l}: short`);
   }
   assert.match(mensajeFinal('es', 1), /se tapó 1 dato personal y volvió bien/);
-  assert.match(mensajeFinal('de', 2), /wurden 2 personenbezogene Daten/);
+  assert.match(mensajeFinal('de', 2), /wurden 2 personenbezogene Angaben/);
   assert.deepEqual(idiomaFinal('es_AR', {}), { l: 'es-vos', traducir: false });
   assert.deepEqual(idiomaFinal('it', {}), { l: 'en', traducir: true });
   assert.equal(idiomaFinal('', { NONIMO_LANG: 'de' }).l, 'de');
