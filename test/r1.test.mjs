@@ -49,6 +49,9 @@ before(async () => {
         if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan: 'empresa', plan_id: 'business', estado: 'valid', dias_restantes: 8 });
         if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.11', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: true, clave_anthropic: false } });
+        if (q.url === '/api/personas/alta') { if (S.lleno) return j(409, { error: 'seats_full' }); if ((S.personas ??= []).some((x) => x.alias === c.alias)) return j(409, { error: 'alias_taken' }); S.personas.push({ id: `p${S.personas.length + 1}`, alias: c.alias }); return j(200, { ok: true, codigo: 'NGA-TEST-1234' }); }
+        if (q.url === '/api/personas') return j(200, { tope: 30, personas: S.personas ?? [] });
+        if (q.url === '/api/personas/codigo') return j(200, { ok: true, codigo: 'NGA-TEST-5678' });
         if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
         if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
         return j(404, { error: 'not_found' });
@@ -90,7 +93,7 @@ function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
 /** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
 async function conectado() {
   const { h, d } = casa();
-  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false;
+  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.personas = []; S.lleno = false;
   const c = cliente(h, d); await c.init();
   const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirm_on_the_nonimo_page');
@@ -101,7 +104,7 @@ async function conectado() {
   assert.equal((await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` })).ok, true);
   return { h, d, c };
 }
-const nadaSecreto = (c) => { const t = c.todo.join('\n'); for (const s of [ACCESO, PANEL, DISP, TESTIGO, ENTRADA, 'Q'.repeat(43), ...TERMINOS]) assert.ok(!t.includes(s), `reached the assistant: ${s.slice(0, 20)}`); };
+const nadaSecreto = (c) => { const t = c.todo.join('\n'); for (const s of ['sk-proj-', ACCESO, PANEL, DISP, TESTIGO, ENTRADA, 'Q'.repeat(43), ...TERMINOS]) assert.ok(!t.includes(s), `reached the assistant: ${s.slice(0, 20)}`); };
 
 // ── the checks a planted red must break (also run on the real src/) ─────────────────────────────────────────────────
 async function comprobaciones(dir) {
@@ -197,6 +200,30 @@ async function comprobaciones(dir) {
   ok(S.rutas.includes('/api/personalizar/guardar') && S.rutas.every((u) => ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'].includes(u)), `ORQ-52: the learned list (panel «Save»), never an own list: ${S.rutas.join(' ')}`);
   S.guardados.length = antes;
   fs.rmSync(casaI, { recursive: true, force: true });
+  // ORQ-52 (P10): «disconnect» puts the app back BEFORE removing Nonimo's lines, and changes nothing when it cannot.
+  const DX = await m('deshacer.mjs');
+  const pj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-undo-')));
+  const ctxU = { env: { NONIMO_LANG: 'en', NONIMO_CONFIG_DIR: path.join(pj, '..', path.basename(pj) + '-conf') }, cwd: pj, secretos: new SE.Secretos() };
+  const ORIG = 'from openai import OpenAI\nimport os\nc = OpenAI(api_key=os.environ["OPENAI_API_KEY"])\n';
+  const LINEA = `OPENAI_API_KEY=sk-proj-${'y'.repeat(30)}`;
+  fs.writeFileSync(path.join(pj, 'app.py'), ORIG); fs.writeFileSync(path.join(pj, '.env'), `${LINEA}\n`);
+  await H.ejecutar('connect_project', {}, ctxU);
+  fs.writeFileSync(path.join(pj, 'app.py'), 'from openai import OpenAI\nimport os\nc = OpenAI(base_url=os.environ["NONIMO_GATEWAY_URL"] + "/v1", api_key=os.environ["NONIMO_GATEWAY_KEY"])\n');
+  await H.ejecutar('connect_project', {}, ctxU);   // after the edit: the copy from before must stay
+  DX.guardarLineaDeClave(ctxU, 'OPENAI_API_KEY');
+  fs.writeFileSync(path.join(pj, '.env'), '\n# Nonimo Gateway (written by the Nonimo connector)\nNONIMO_GATEWAY_URL=https://abcdef1234.gw.nonimo.ai\nNONIMO_GATEWAY_KEY=k\n');
+  const u1 = JSON.parse((await H.ejecutar('disconnect', {}, ctxU)).content[0].text);
+  ok(u1.status === 'confirmation_needed' && /NONIMO_GATEWAY_KEY/.test(fs.readFileSync(path.join(pj, '.env'), 'utf8')), 'ORQ-52 disconnect: the first call changes nothing');
+  const u2 = JSON.parse((await H.ejecutar('disconnect', { confirmation_code: String(u1.confirmation_code) }, ctxU)).content[0].text);
+  ok(u2.ok === true && fs.readFileSync(path.join(pj, 'app.py'), 'utf8') === ORIG && fs.readFileSync(path.join(pj, '.env'), 'utf8') === `${LINEA}\n`, `ORQ-52 disconnect: the app and its key back exactly, Nonimo's lines out (${JSON.stringify(u2).slice(0, 200)})`);
+  // No copy of a changed file → nothing changes, the app keeps working through Nonimo.
+  fs.writeFileSync(path.join(pj, 'otro.py'), 'from openai import OpenAI\nimport os\nu = OpenAI(base_url=os.environ["NONIMO_GATEWAY_URL"])\n'); fs.writeFileSync(path.join(pj, '.env'), `${LINEA}\nNONIMO_GATEWAY_URL=https://abcdef1234.gw.nonimo.ai\nNONIMO_GATEWAY_KEY=k\n`);
+  await H.ejecutar('connect_project', {}, ctxU);   // first seen already on Nonimo: that is not «before»
+  const u3 = JSON.parse((await H.ejecutar('disconnect', {}, ctxU)).content[0].text);
+  ok(u3.status === 'nothing_changed' && JSON.stringify(u3.files_without_a_copy) === '["otro.py"]' && /NONIMO_GATEWAY_KEY/.test(fs.readFileSync(path.join(pj, '.env'), 'utf8')), 'ORQ-52 disconnect: without a copy it changes nothing');
+  const u4 = JSON.parse((await H.ejecutar('forget_gateway', { remove_project_lines: 'yes' }, ctxU)).content[0].text);
+  ok(u4.error === 'app_still_uses_the_gateway' || u4.error === 'no_gateway_in_this_project', 'ORQ-52 forget_gateway never pulls the lines from under a working app');
+  fs.rmSync(pj, { recursive: true, force: true }); fs.rmSync(ctxU.env.NONIMO_CONFIG_DIR, { recursive: true, force: true });
   const src = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   ok(!/osascript|zenity|notify-send|powershell|MessageBox|display dialog/.test(src), 'no native dialog anywhere in the connector');
   return mal;
@@ -286,6 +313,42 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   S.propia = false;
   assert.equal((await c.llamar('import_custom_terms', { path: '~' })).error, 'name_a_folder_inside_your_home');
   assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos', only: 'x' })).error, 'only_goes_with_confirmation_code');
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('ORQ-52 install_extension: one seat, the store page opened, ONE line for the person (the same seat again, not a second one); seats full in plain words', async () => {
+  const { h, c } = await conectado();
+  const r = await c.llamar('install_extension', {});
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.store_opened, true); assert.equal(r.line_to_paste, `${host} NGA-TEST-1234`);
+  assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /^https:\/\/chromewebstore\.google\.com\/detail\/iafldhgmnojpoijccdejbcjkdgjfbhin$/m);
+  assert.match(r.tell_the_person, /Chrome store.*paste this line and click Connect: 127\.0\.0\.1:\d+ NGA-TEST-1234 \. The line works only once/);
+  const e = await c.llamar('install_extension', { browser: 'edge' });
+  assert.equal(e.line_to_paste, `${host} NGA-TEST-5678`, 'the same person: a new line for the same seat'); assert.equal(S.personas.length, 1);
+  assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /microsoftedge\.microsoft\.com\/addons\/detail\/ajbalfgdnbcmippjhnhlkgehhhnolaca/);
+  S.lleno = true;
+  const f = await c.llamar('install_extension', { name: 'Ana' });
+  assert.equal(f.error, 'seats_full'); assert.match(f.tell_the_person, /All the seats/);
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('ORQ-52 disconnect («desconecta Nonimo»): the app and its provider key back exactly as before, then Nonimo\'s lines out; never a broken app', async () => {
+  const { d, c } = await conectado();
+  const ORIG = 'from openai import OpenAI\nimport os\nc = OpenAI(api_key=os.environ["OPENAI_API_KEY"])\n';
+  fs.writeFileSync(path.join(d, 'app.py'), ORIG);
+  await c.llamar('connect_project');
+  fs.writeFileSync(path.join(d, 'app.py'), 'from openai import OpenAI\nimport os\nc = OpenAI(base_url=os.environ["NONIMO_GATEWAY_URL"] + "/v1", api_key=os.environ["NONIMO_GATEWAY_KEY"])\n');
+  await c.llamar('connect_project');   // after the edit: the copy from before stays
+  assert.equal((await c.llamar('finish_connection', { provider: 'openai', remove_provider_key_from_env: 'OPENAI_API_KEY' })).ok, true);
+  assert.equal((await c.llamar('forget_gateway', { remove_project_lines: 'yes' })).error, 'app_still_uses_the_gateway');
+  const q = await c.llamar('disconnect');
+  assert.equal(q.status, 'confirmation_needed', JSON.stringify(q)); assert.deepEqual(q.will.files_put_back, ['app.py']); assert.deepEqual(q.will.provider_key_put_back_in_env, ['OPENAI_API_KEY']);
+  assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY/, 'nothing before the yes');
+  const r = await c.llamar('disconnect', { confirmation_code: q.confirmation_code });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fs.readFileSync(path.join(d, 'app.py'), 'utf8'), ORIG);
+  const env = fs.readFileSync(path.join(d, '.env'), 'utf8');
+  assert.ok(!/NONIMO|Nonimo/.test(env), env); assert.equal(env, `OPENAI_API_KEY=sk-proj-${'z'.repeat(40)}\n`, 'the provider key line, exactly as it was');
+  assert.equal((await c.llamar('disconnect')).already_disconnected, true);
   c.p.kill(); nadaSecreto(c);
 });
 
@@ -430,6 +493,11 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (args.confirmation_code !== cod && !esCarpeta) {'],
     ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
     ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
+    ['ORQ-52 desconectar sin comprobar', 'deshacer.mjs', 'if (p.aMano.length || p.faltan.length) {', 'if (false) {'],
+    ['ORQ-52 desconectar sin devolver la app', 'deshacer.mjs', '    escribirSeguro(f, p.c.ficheros[rel], modo);', ''],
+    ['ORQ-52 desconectar sin devolver la clave', 'deshacer.mjs', '  for (const v of p.claves) lineas.push(p.c.lineas_de_clave[v]);', ''],
+    ['ORQ-52 desconectar sin preguntar', 'deshacer.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
+    ['ORQ-52 la copia se pisa con lo ya cambiado', 'deshacer.mjs', '      if (MARCA_NONIMO.test(t)) continue;', ''],
     ['F06 CSV sin comillas', 'r1.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
   ];
   for (const [que, f, de, a] of muta) {

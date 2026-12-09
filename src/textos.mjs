@@ -16,6 +16,9 @@ export function idiomaDe(env = process.env) {
 }
 
 const EN = {
+  ext_alias: 'Account holder',
+  ext_abierta: 'I have opened the Nonimo extension in the {navegador} store. Add it, click the Nonimo icon in your browser, paste this line and click Connect: {linea} . The line works only once and expires in 7 days.',
+  ext_enlace: 'Open {tienda} in {navegador} and add the Nonimo extension. Then click the Nonimo icon in your browser, paste this line and click Connect: {linea} . The line works only once and expires in 7 days.',
   entorno: 'the environment',
   nota_gemini: 'Google processes Gemini API requests outside the EU.', nota_mistral: 'Mistral runs on its EU address (api.eu.mistral.ai).',
   nota_azure: 'Nonimo then emails you a one-time link to confirm this Azure resource; until you open it, your Gateway uses OpenAI.',
@@ -55,6 +58,9 @@ const EN = {
   code_office: 'Office code: {codigo} . Give it to the people in your office; they type it in the Nonimo browser extension.',
 };
 const ES = {
+  ext_alias: 'Titular',
+  ext_abierta: 'He abierto la extensión de Nonimo en la tienda de {navegador}. Añádela, pulsa el icono de Nonimo en el navegador, pega esta línea y pulsa Conectar: {linea} . La línea solo sirve una vez y caduca en 7 días.',
+  ext_enlace: 'Abre {tienda} en {navegador} y añade la extensión de Nonimo. Después pulsa el icono de Nonimo en el navegador, pega esta línea y pulsa Conectar: {linea} . La línea solo sirve una vez y caduca en 7 días.',
   entorno: 'las variables de entorno',
   nota_gemini: 'Google procesa las peticiones a la API de Gemini fuera de la UE.', nota_mistral: 'Mistral funciona a través de su dirección de la UE (api.eu.mistral.ai).',
   nota_azure: 'Después, Nonimo te manda un enlace de un solo uso para confirmar este recurso de Azure; hasta que lo abras, tu Gateway usa OpenAI.',
@@ -94,6 +100,8 @@ const ES = {
 };
 const ES_VOS = {
   ...ES,
+  ext_abierta: 'Abrí la extensión de Nonimo en la tienda de {navegador}. Agregala, hacé clic en el ícono de Nonimo en el navegador, pegá esta línea y hacé clic en Conectar: {linea} . La línea sirve una sola vez y vence en 7 días.',
+  ext_enlace: 'Abrí {tienda} en {navegador} y agregá la extensión de Nonimo. Después hacé clic en el ícono de Nonimo en el navegador, pegá esta línea y hacé clic en Conectar: {linea} . La línea sirve una sola vez y vence en 7 días.',
   added: 'Se agrega: {p}. Los demás quedan como están.', changed: 'Cambia: {p}. Los demás quedan como están.', changed_eu: 'Cambia: {p}, ahora solo en la UE. Los demás quedan como están.',
 
   footer: '(Te lo pidió tu asistente de IA. Pulsá Confirmar solo si lo pediste vos.)',
@@ -106,6 +114,9 @@ const ES_VOS = {
   code_office: 'Código de oficina: {codigo} . Pasáselo a las personas de tu oficina; lo escriben en la extensión de Nonimo de su navegador.',
 };
 const DE = {
+  ext_alias: 'Kontoinhaber',
+  ext_abierta: 'Ich habe die Nonimo-Erweiterung im Store von {navegador} geöffnet. Fügen Sie sie hinzu, klicken Sie im Browser auf das Nonimo-Symbol, fügen Sie diese Zeile ein und klicken Sie auf Verbinden: {linea} . Die Zeile gilt nur einmal und läuft nach 7 Tagen ab.',
+  ext_enlace: 'Öffnen Sie {tienda} in {navegador} und fügen Sie die Nonimo-Erweiterung hinzu. Klicken Sie dann im Browser auf das Nonimo-Symbol, fügen Sie diese Zeile ein und klicken Sie auf Verbinden: {linea} . Die Zeile gilt nur einmal und läuft nach 7 Tagen ab.',
   entorno: 'den Umgebungsvariablen',
   nota_gemini: 'Google verarbeitet Anfragen an die Gemini-API außerhalb der EU.', nota_mistral: 'Mistral läuft über seine EU-Adresse (api.eu.mistral.ai).',
   nota_azure: 'Danach schickt Ihnen Nonimo einen Einmal-Link zur Bestätigung dieser Azure-Ressource; bis Sie ihn öffnen, nutzt Ihr Gateway OpenAI.',

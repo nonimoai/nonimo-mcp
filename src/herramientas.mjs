@@ -14,6 +14,7 @@ import path from 'node:path';
 import { leerCuenta, cabe } from './apoyo.mjs';
 import { gatewayDe, apiDe, API_DE_LA_REGION, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
+import { guardarCopia } from './deshacer.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
 import { texto as T } from './textos.mjs';
@@ -380,6 +381,7 @@ const H2 = {
     if (args.provider !== undefined && !PROVEEDORES[args.provider]) return mal(ctx, 'bad_provider', { allowed: LISTA_PROV });
     const { gw, panelKey } = proyecto(ctx);
     const e = escanear(raiz, args.provider);
+    guardarCopia(ctx, e.hits);   // (ORQ-52) how the app was BEFORE Nonimo, so «disconnect» can put it back
     const provs = [...new Set(e.hits.map((h) => h.provider))];
     let sirve = null;
     if (gw && panelKey) { const a = await panel(gw, panelKey).get('/api/ajustes'); if (a.codigo === 200) sirve = servidos(a.json); }

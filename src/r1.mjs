@@ -12,7 +12,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { carpetaDeConfig, dentro, esProyecto, quitarDelEnv, gatewayDelProyecto, noEsFicheroNormal } from './config.mjs';
-import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace } from './apoyo.mjs';
+import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } from './apoyo.mjs';
+import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
+import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
+import { texto as T } from './textos.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
 import { codigo } from './secretos.mjs';
@@ -57,6 +60,11 @@ export const DEFS_R1 = [
     description: 'Last step, after test passed and only then the app\'s code was changed to the Gateway: sends one more test through the Gateway with made-up data; only if it passes, the Nonimo page the person confirmed on shows "done", and with remove_provider_key_from_env the provider key leaves this project\'s .env (it now lives in the Gateway). Then returns the short list of next steps to OFFER the person.',
     inputSchema: obj({ provider: PROV, model: { type: 'string', description: 'Model id (deployment name for azure-openai).' },
       remove_provider_key_from_env: { type: 'string', description: 'NAME of the provider key variable to remove from this project\'s .env after a passing test, e.g. OPENAI_API_KEY. Only if the person agrees.' } }, ['provider']) },
+  { name: 'install_extension', title: 'Nonimo: install the browser extension for the person', annotations: ESCRIBIR,
+    description: 'For the person themselves (colleagues: team invite). Takes one seat of the Gateway, opens the Nonimo extension in the Chrome Web Store (or Edge Add-ons) in their browser, and returns ONE line for the person: they add the extension, click the Nonimo icon, paste the line and click Connect. The extension covers personal data in ChatGPT, Claude, Gemini and other AI sites. Show tell_the_person in the chat as it is; the line works once and lasts 7 days.',
+    inputSchema: obj({ browser: { type: 'string', enum: ['chrome', 'edge'], description: 'The person\'s browser. Default chrome.' },
+      name: { type: 'string', description: 'How this person appears in the panel. Default: the account holder.' } }) },
+  DEF_DESCONECTAR,
   { name: 'forget_gateway', title: 'Nonimo Gateway: this computer forgets one Gateway', annotations: { ...ESCRIBIR, destructiveHint: true },
     description: 'This computer forgets this project\'s Gateway: the account link (revoked at Nonimo), the saved panel key and pending confirmations, only for THIS Gateway. With remove_project_lines "yes" it also removes NONIMO_GATEWAY_URL and NONIMO_GATEWAY_KEY from this project\'s .env (the app then needs its own provider key again). The Gateway itself, its data and the subscription are untouched (cancel_subscription is separate).',
     inputSchema: obj({ remove_project_lines: { type: 'string', enum: ['yes', 'no'], description: 'Also remove the two NONIMO_ lines from this project\'s .env. Default no.' } }) },
@@ -350,12 +358,44 @@ async function terminarConexion(ctx, args, h) {
     const v = String(args.remove_provider_key_from_env);
     if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(v) || v.startsWith('NONIMO_')) return h.mal(ctx, 'bad_variable');
     if (!esProyecto(ctx.cwd)) return h.mal(ctx, 'no_project_folder');
+    guardarLineaDeClave(ctx, v);   // (ORQ-52) so «disconnect» can give it back
     quitada = quitarDelEnv(path.join(ctx.cwd, '.env'), [v]) > 0 ? v : null;
   }
   return h.res(ctx, { ok: true, working: true, covered_in_test: t.covered, shown_on_the_nonimo_page: a.reported === true,
     ...(quitada ? { removed_from_env: quitada, note: 'The provider key now lives only in the Gateway. If the app also reads it from elsewhere (CI, hosting), remove it there too.' } : {}),
     offer_the_person: OFERTA,
     how_to_offer: 'In the person\'s language, in one short list, ask which they want. Do not do any of them without a yes.' });
+}
+
+// ── install_extension ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const TIENDAS = Object.freeze({ chrome: ['Chrome', `https://chromewebstore.google.com/detail/${ID_CHROME}`], edge: ['Edge', `https://microsoftedge.microsoft.com/addons/detail/${ID_EDGE}`] });
+
+/** (ORQ-52, «instalar la extensión») The person's own browser: one seat, the store page opened, ONE line to paste (as the panel gives it). */
+async function instalarExtension(ctx, args, h) {
+  const k = conPanel(ctx, h); if (k.r) return k.r;
+  const nav = args.browser ?? 'chrome';
+  if (!Object.hasOwn(TIENDAS, nav)) return h.mal(ctx, 'bad_browser', { allowed: Object.keys(TIENDAS) });
+  const alias = etiqueta(args.name === undefined ? T(ctx.env, 'ext_alias') : args.name);
+  if (!alias) return h.mal(ctx, 'bad_name', { hint: 'Letters, digits, spaces, . _ - ; up to 40.' });
+  if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'That is enough for today from this computer. Try again tomorrow, or add the person in your panel.' });
+  let r = await k.p.post('/api/personas/alta', { alias });
+  if (r.codigo !== 200 && String(r.json?.error) === 'alias_taken') {
+    // The same person again (a new browser, or the line expired): a new line for that seat, not a second seat.
+    const l = await k.p.get('/api/personas');
+    const id = (Array.isArray(l.json?.personas) ? l.json.personas : []).find((q) => etiqueta(q?.alias) === alias)?.id;
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(String(id))) r = await k.p.post('/api/personas/codigo', { id });
+  }
+  if (r.codigo !== 200 && String(r.json?.error) === 'seats_full') return h.mal(ctx, 'seats_full', { tell_the_person: 'All the seats of your plan are taken. Free one in your panel (People), or ask me to show you who has one.' });
+  if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
+  const c = String(r.json?.codigo ?? '');
+  if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
+  const linea = `${k.gw.base.replace(/^https?:\/\//, '')} ${c}`;
+  const [nombre, tienda] = TIENDAS[nav];
+  const a = await abrirEnlace(ctx.env, tienda, 'store', 'tienda');
+  return h.res(ctx, { ok: true, store_opened: a.opened === true, browser: nombre, line_to_paste: linea, seat_for: alias,
+    tell_the_person: T(ctx.env, a.opened === true ? 'ext_abierta' : 'ext_enlace', { navegador: nombre, tienda, linea }),
+    never: 'Show the line only to the person, in this chat. Never put it in a file, ticket, email or other tool.' });
 }
 
 // ── forget_gateway ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -379,8 +419,11 @@ async function olvidarGateway(ctx, args, h) {
   let lineas = 0;
   if (args.remove_project_lines === 'yes') {
     if (!esProyecto(ctx.cwd)) return h.mal(ctx, 'no_project_folder');
+    // (ORQ-52, P10) Removing the two lines while the app still reads them would break it: that is «disconnect», which puts the app back first.
+    if (appConNonimo(ctx.cwd)) return h.mal(ctx, 'app_still_uses_the_gateway', { nothing_changed: true, next: 'Call disconnect: it puts the app back as it was, then removes these lines.' });
     const env = gatewayDelProyecto(ctx.cwd, ctx.env);
     if (env.gw && env.gw.base === g.base) lineas = quitarDelEnv(path.join(ctx.cwd, '.env'), ['NONIMO_GATEWAY_URL', 'NONIMO_GATEWAY_KEY']);
+    olvidarCopia(ctx.env, ctx.cwd);
   }
   return h.res(ctx, { ok: true, forgotten: g.base, removed_here: hecho, ...(lineas ? { removed_from_project_env: ['NONIMO_GATEWAY_URL', 'NONIMO_GATEWAY_KEY'], note: 'The app now needs its own provider key and address again.' } : {}),
     untouched: 'The Gateway, its data and the subscription (cancel_subscription is separate).' });
@@ -391,6 +434,8 @@ export const H_R1 = {
   open_panel: abrirPanel,
   finish_connection: terminarConexion,
   forget_gateway: olvidarGateway,
+  install_extension: instalarExtension,
+  disconnect: desconectar,
   async change_provider_key(ctx, args, h) { return h.ponerClave(ctx, args, 'cambiar_clave'); },
   async add_provider(ctx, args, h) { return h.accionDelGateway(ctx, { action: 'add_provider', provider: args.provider, ...(args.azure_resource ? { azure_resource: args.azure_resource } : {}) }); },
 };
