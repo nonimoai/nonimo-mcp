@@ -17,6 +17,9 @@ import { leerEnv } from './config.mjs';
 import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
 
+/** What the Gateway answers when the ACCESS key (not the provider's) is not valid any more. */
+export const CLAVE_DE_ACCESO_RECHAZADA = Object.freeze(['nonimo_unauthorized', 'nonimo_no_autorizado', 'wrong_key']);
+
 export const USO = [
   'Usage:',
   `  ${NPX} conectar --gateway <https://<id>.gw.nonimo.ai or id> [--proyecto <folder>]`,
@@ -94,12 +97,9 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     return fin(0, { ok: true, step: 'finished', result: r });
   }
 
-  // 1 · Link + keys, unless this project already has them.
-  const s0 = await llamar('status', {});
-  const yaEsta = s0.ok && s0.gateway && s0.local?.access_key_set && s0.local?.panel_key_saved;
-  if (!yaEsta) {
-    if (!o.gateway && !s0.gateway && !gatewayConocido(env, dir)) { decir('Which Gateway? Ask the person for its address (https://<id>.gw.nonimo.ai, in their Nonimo email) and pass it with --gateway.'); return fin(1, { ok: false, error: 'gateway_needed' }); }
-    const conProv = variable && tiene(variable) ? { provider: prov, variable } : {};
+  // 1 · Link + keys, unless this project already has them. (POSPAGO 2a) Also when the Gateway REJECTS the access key this project has (keys
+  // rotated): the same single confirmation on the Nonimo page, then the Gateway keys again (the NONIMO_ lines, never the provider key).
+  const enlazarYClaves = async (conProv) => {
     const enlazar = { gateway: o.gateway, ...conProv, files: ficheros.slice(0, 4).map((f) => path.basename(f)).join(',') || undefined, region: o.region };
     const hasta = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : 50);
     let l;
@@ -125,7 +125,24 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     decir(`✓ Gateway keys saved: ${(k.wrote ?? []).join(', ')} in .env (git-ignored); the panel key in your private config.`);
     if (k.provider_key?.sent) decir(`✓ ${prov} key moved into the Gateway (from ${variable}).`);
     else if (conProv.provider) decir(`! ${prov} key not moved: ${k.provider_key?.error ?? 'not sent'}.`);
-  } else decir(`✓ This project already uses ${s0.gateway}.`);
+    return null;
+  };
+  const s0 = await llamar('status', {});
+  const yaEsta = s0.ok && s0.gateway && s0.local?.access_key_set && s0.local?.panel_key_saved;
+  if (!yaEsta) {
+    if (!o.gateway && !s0.gateway && !gatewayConocido(env, dir)) { decir('Which Gateway? Ask the person for its address (https://<id>.gw.nonimo.ai, in their Nonimo email) and pass it with --gateway.'); return fin(1, { ok: false, error: 'gateway_needed' }); }
+    const fin1 = await enlazarYClaves(variable && tiene(variable) ? { provider: prov, variable } : {});
+    if (fin1 !== null) return fin1;
+  } else {
+    decir(`✓ This project already uses ${s0.gateway}.`);
+    // Keys rotated since? A test now tells: the Gateway rejecting THIS access key → fetch the current ones (one confirmation).
+    const t0 = await llamar('test', { provider: prov });
+    if (!t0.ok && CLAVE_DE_ACCESO_RECHAZADA.includes(t0.reason)) {
+      decir('! The Gateway no longer accepts this project\'s access key (the keys were changed): getting the current ones.');
+      const fin1 = await enlazarYClaves({});
+      if (fin1 !== null) return fin1;
+    }
+  }
 
   // 2 · The provider key in the Gateway (when it was not part of the step above).
   const s1 = await llamar('status', {});

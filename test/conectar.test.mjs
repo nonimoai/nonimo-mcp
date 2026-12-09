@@ -16,10 +16,12 @@ const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
 const OPENAI = 'sk-proj-' + 'z'.repeat(40);
 const DISP = 'c'.repeat(64);
 const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}.1765000000000.1.${'e'.repeat(32)}`;
-const SECRETOS = [ACCESO, PANEL, OPENAI, DISP, TESTIGO];
+const ACCESO2 = 'n'.repeat(30) + 'NUEVAA' + '3'.repeat(28);
+const PANEL2 = 'q'.repeat(30) + 'PANELN' + '4'.repeat(28);
+const SECRETOS = [ACCESO, PANEL, OPENAI, DISP, TESTIGO, ACCESO2, PANEL2];
 let servidor, host;
 const G = {};
-const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [] });
+const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [], acceso: ACCESO, panel: PANEL });
 reiniciar();
 
 before(async () => {
@@ -35,12 +37,12 @@ before(async () => {
         if (c.accion === 'avance') return j(200, { ok: true });
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (c.accion === 'estado') return j(200, { ok: true, estado: 'en_uso', url_base: `http://${host}/v1` });
-        if (c.accion === 'claves') { if (G.vistas) return j(409, { ok: false, error: 'claves_ya_vistas' }); G.vistas = true; return j(200, { ok: true, clave_de_acceso: ACCESO, clave_del_panel: PANEL, url_base: `http://${host}/v1` }); }
+        if (c.accion === 'claves') { if (G.vistas) return j(409, { ok: false, error: 'claves_ya_vistas' }); G.vistas = true; return j(200, { ok: true, clave_de_acceso: G.acceso, clave_del_panel: G.panel, url_base: `http://${host}/v1` }); }
         if (c.accion === 'claves_guardadas') return j(200, { ok: true });
         return j(400, { ok: false, error: 'accion_desconocida' });
       }
       if (q.url.startsWith('/api/')) {
-        if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
+        if (q.headers.authorization !== `Bearer ${G.panel}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
         if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.11', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: false } });
         if (q.url === '/api/clave-proveedor') { G.claveOpenai = c.clave === OPENAI; return j(200, { ok: true }); }
@@ -48,7 +50,7 @@ before(async () => {
         return j(404, { error: 'not_found' });
       }
       if (q.url === '/v1/chat/completions') {
-        if (q.headers.authorization !== `Bearer ${ACCESO}`) return j(401, { error: { type: 'nonimo_unauthorized' } });
+        if (q.headers.authorization !== `Bearer ${G.acceso}`) return j(401, { error: { type: 'nonimo_unauthorized' } });
         if (G.pruebaMal || !G.claveOpenai) return j(401, { error: { type: 'nonimo_provider_rejected_key' } });
         return j(200, { choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }, { 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
       }
@@ -113,6 +115,22 @@ async function comprobarElFlujo(bin) {
   ok(c.codigo === 1, `failed test → exit 1 (got ${c.codigo})`);
   ok(/Do NOT change the app/.test(c.salida) && !/Now change the app/.test(c.salida), `a failing test stops before the app: ${c.salida}`);
   G.pruebaMal = false;
+  // 4 · (POSPAGO 2a) The keys were rotated in the panel: the Gateway rejects this project's access key. Not a dead end: the single
+  //     confirmation on the Nonimo page (code, exit 2), then the current Gateway keys (never the provider key again), then the test.
+  G.acceso = ACCESO2; G.panel = PANEL2; G.vistas = false; G.aprobado = false;
+  const antes = G.iniciar.length; const proveedorAntes = G.recibido.filter((x) => x.url === '/api/clave-proveedor').length;
+  const r1 = await correr(['--gateway', `http://${host}`, '--esperar', '0'], { h, cwd: d, bin });
+  ok(r1.codigo === 2 && /Code: KVNCXW/.test(r1.salida), `rotated keys → the code, exit 2 (got ${r1.codigo}): ${r1.salida}`);
+  ok(G.iniciar.length === antes + 1, 'one new confirmation');
+  G.aprobado = true;
+  const r2 = await correr(['--gateway', `http://${host}`], { h, cwd: d, bin });
+  ok(r2.codigo === 0 && /✓ Test through the Gateway/.test(r2.salida), `rotated keys → fetched again and tested (got ${r2.codigo}): ${r2.salida}`);
+  const env2 = fs.readFileSync(path.join(d, '.env'), 'utf8');
+  ok(env2.includes(`NONIMO_GATEWAY_KEY=${ACCESO2}`) && !env2.includes(ACCESO) && env2.split('NONIMO_GATEWAY_KEY=').length === 2, 'the old NONIMO_ lines overwritten, once');
+  ok(env2.includes(`OPENAI_API_KEY=${OPENAI}`), 'the provider key in .env untouched');
+  ok(G.recibido.filter((x) => x.url === '/api/clave-proveedor').length === proveedorAntes, 'the provider key is not sent again');
+  ok(G.iniciar.length === antes + 1, 'asked once in all for the rotation');
+  for (const s of SECRETOS) ok(!r1.salida.includes(s) && !r2.salida.includes(s), `printed a secret: ${s.slice(0, 12)}`);
   return { mal, h, d };
 }
 
@@ -165,6 +183,7 @@ test('conectar planted reds: the app before the test, keys printed, no subcomman
     ['F04 «cambia la app» antes del test', 'src/conectar.mjs', "  // 3 · Test through the Gateway BEFORE anything in the app changes.", "  decir('Now change the app now.');\n  // 3 ·"],
     ['F08 sin subcomando', 'bin/nonimo-mcp.mjs', "if (sub === 'conectar' || sub === 'connect') {", 'if (false) {'],
     ['una clave en pantalla', 'src/conectar.mjs', "    decir(`✓ Gateway keys saved:", "    decir(require_secret_never);\n    decir(`✓ Gateway keys saved:"],
+    ['POSPAGO 2a claves rotadas: sin volver a pedirlas', 'src/conectar.mjs', 'if (!t0.ok && CLAVE_DE_ACCESO_RECHAZADA.includes(t0.reason)) {', 'if (false) {'],
     ['no enseña el código ni espera a la página', 'src/conectar.mjs', "      if (l.status !== 'confirm_on_the_nonimo_page') break;", "      if (l.status) break;"],
   ];
   for (const [que, f, de, a] of muta) {

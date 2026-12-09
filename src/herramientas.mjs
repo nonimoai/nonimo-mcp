@@ -164,7 +164,7 @@ const DEFS = [
     inputSchema: { type: 'object', properties: { folder: { type: 'string', description: 'Sub-folder to scan. Default: the whole project.' }, provider: { ...PROV_ARG, description: 'Only this provider. Default: every provider found.' } }, additionalProperties: false } },
   { name: 'test', title: 'Nonimo Gateway: send a test request', annotations: ESCRIBIR,
     description: 'Send one request through the Gateway with made-up personal data (fictional name, email and IBAN) and check it was covered on the way out and came back in the answer. Costs a fraction of a cent on the person\'s AI provider account.',
-    inputSchema: { type: 'object', properties: { provider: PROV_ARG, model: { type: 'string', description: 'Model id. Required for azure-openai (the deployment name).' } }, required: ['provider'], additionalProperties: false } },
+    inputSchema: { type: 'object', properties: { provider: { ...PROV_ARG, description: 'Optional: by default, the provider this project uses (as connect_project finds it).' }, model: { type: 'string', description: 'Model id. Required for azure-openai (the deployment name).' } }, additionalProperties: false } },
   { name: 'usage', title: 'Nonimo Gateway: usage', annotations: LEER,
     description: 'Counts only: requests, requests with personal data, items covered and returned, by type, model and provider, errors by reason, words this month against the plan limit. Periods are the person\'s local days (from the hourly counts of the Gateway; on older Gateways, the days of the Gateway); never mention a time zone to the person.',
     inputSchema: { type: 'object', properties: { period: { type: 'string', enum: ['today', '7_days', '30_days'] } }, additionalProperties: false } },
@@ -437,7 +437,13 @@ async function probarCrudo(ctx, args) {
   const R = (r, x = {}) => ({ r, ok: false, ...x });
     const { gw, clave, panelKey } = proyecto(ctx);
     if (!gw || !clave) return R(mal(ctx, SIN_GATEWAY.error, { next: SIN_GATEWAY.next }));
-    const prov = PROVEEDORES[args.provider] ? args.provider : null;
+    // (POSPAGO 2a) No provider given: the one this project uses, as connect_project finds it. Several or none → say which.
+    let prov = PROVEEDORES[args.provider] ? args.provider : null;
+    if (args.provider === undefined || args.provider === null || args.provider === '') {
+      const provs = [...new Set(escanear(ctx.cwd).hits.map((x) => x.provider))].filter((p) => PROVEEDORES[p]);
+      if (provs.length !== 1) return R(mal(ctx, 'provider_needed', { candidates: provs.length ? provs : LISTA_PROV, hint: provs.length ? 'This project uses several providers: call test with provider, one of candidates.' : 'No AI client found in this project: call test with provider.' }), { reason: 'provider_needed' });
+      prov = provs[0];
+    }
     if (!prov) return R(mal(ctx, 'bad_provider', { allowed: LISTA_PROV }));
     const P = PROVEEDORES[prov];
     // Don't send a Gemini test through a door that points at OpenAI (it would reach the wrong provider).

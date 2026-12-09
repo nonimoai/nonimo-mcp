@@ -551,3 +551,21 @@ test('F03: a provider key still on its way is waited for (aplicando → ok ends 
   S.claveEnCamino = 0; S.aplicando = 0;
   c.p.kill(); nadaSecreto(c);
 });
+
+// (POSPAGO 2a) `test` without provider: the project's own (as connect_project finds it); several or none → the candidates, nothing sent.
+test('test with no provider uses the project\'s; several or none → provider_needed with the candidates', async () => {
+  const { d, c } = await conectado();
+  const t = await c.llamar('test', {});
+  assert.equal(t.ok, true, JSON.stringify(t)); assert.equal(t.provider, 'openai');
+  fs.writeFileSync(path.join(d, 'otro.py'), 'import anthropic\nc = anthropic.Anthropic()\n');
+  S.recibido = [];
+  const v = await c.llamar('test', {});
+  assert.equal(v.error, 'provider_needed', JSON.stringify(v)); assert.deepEqual([...v.candidates].sort(), ['anthropic', 'openai']);
+  assert.ok(!S.recibido.some((x) => x.url === '/v1/chat/completions'), 'nothing sent');
+  assert.equal((await c.llamar('test', { provider: 'openai' })).ok, true, 'naming it still works');
+  fs.rmSync(path.join(d, 'otro.py')); fs.rmSync(path.join(d, 'app.py'));
+  fs.writeFileSync(path.join(d, '.env'), fs.readFileSync(path.join(d, '.env'), 'utf8').split('\n').filter((l) => !l.startsWith('OPENAI_API_KEY=')).join('\n'));
+  const n = await c.llamar('test', {});
+  assert.equal(n.error, 'provider_needed'); assert.ok(n.candidates.includes('openai') && n.candidates.length === 5);
+  c.p.kill(); nadaSecreto(c);
+});
