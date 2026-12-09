@@ -10,10 +10,11 @@ import { api } from '../src/red.mjs';
 import { VERSION } from '../src/version.mjs';
 
 test('ARR-3: apiDe sin env/guardada resuelve por región (TZ/locale) sin caer en .ai por omisión', () => {
-  assert.equal(apiDe({ LANG: 'en_AU.UTF-8' }), 'https://api.nonimo.com.au');
+  // Sin zona (TZ vacía: no se mira la del ordenador que corre la prueba), decide el idioma.
+  assert.equal(apiDe({ LANG: 'en_AU.UTF-8', TZ: '' }), 'https://api.nonimo.com.au');
   assert.equal(apiDe({ TZ: 'Australia/Sydney', LANG: 'en_GB.UTF-8' }), 'https://api.nonimo.com.au');
   assert.equal(apiDe({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ LANG: 'de_DE.UTF-8' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ LANG: 'de_DE.UTF-8', TZ: '' }), 'https://api.nonimo.eu');
   assert.equal(apiDe({ TZ: 'Europe/Paris', LANG: 'C' }), 'https://api.nonimo.eu');
   assert.equal(apiDe({ TZ: 'UTC', LANG: 'C' }), 'https://api.nonimo.eu');
   // América sigue usando .ai
