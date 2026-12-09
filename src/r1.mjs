@@ -16,6 +16,7 @@ import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } fro
 import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
 import { texto as T } from './textos.mjs';
+import { OPCIONES_FINALES, idiomaFinal, mensajeFinal } from './final.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
 import { codigo } from './secretos.mjs';
@@ -48,7 +49,7 @@ export const DEFS_R1 = [
       only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
       confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
-    description: 'Opens the person\'s Gateway panel in their browser, already signed in (a one-time entry, valid 5 minutes). The link is never shown to you. Use it whenever the person needs the panel (review imported terms, settings, people). Never tell the person about a "panel key". Needs link_account; without it, it opens the panel\'s normal page.',
+    description: 'Opens the Gateway panel in the person\'s browser, already signed in. The link is never shown to you. Use it whenever the person needs the panel (review names, settings, people).',
     inputSchema: obj({}) },
   { name: 'change_provider_key', title: 'Nonimo Gateway: replace an AI provider key in the Gateway', annotations: ESCRIBIR,
     description: 'Replaces the key the Gateway uses for one AI provider with the one in this project (read by variable NAME, never the key itself): the key is sent, tested, and only then used. One confirmation on the Nonimo page.',
@@ -57,9 +58,10 @@ export const DEFS_R1 = [
     description: 'Adds one AI provider to the Gateway (the others stay), then its key with change_provider_key or set_provider_key. One confirmation on the Nonimo page.',
     inputSchema: obj({ provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'Claude has its own door in every Gateway: nothing to add.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the resource name.' } }, ['provider']) },
   { name: 'finish_connection', title: 'Nonimo Gateway: check the app goes through the Gateway and finish', annotations: ESCRIBIR,
-    description: 'Last step, after test passed and only then the app\'s code was changed to the Gateway: sends one more test through the Gateway with made-up data; only if it passes, the Nonimo page the person confirmed on shows "done", and with remove_provider_key_from_env the provider key leaves this project\'s .env (it now lives in the Gateway). Then returns the short list of next steps to OFFER the person.',
+    description: 'The LAST step, once test passed and then the app\'s code was changed to the Gateway: one more test through the Gateway with made-up data; only if it passes, the Nonimo page the person confirmed on shows "done", and with remove_provider_key_from_env the provider key leaves this project\'s .env (it now lives in the Gateway). Returns message_for_the_person: show it to the person EXACTLY as it comes, as your whole closing message (it is already in their language when you pass language). Then wait for their answer: options maps each number to the tool that does it.',
     inputSchema: obj({ provider: PROV, model: { type: 'string', description: 'Model id (deployment name for azure-openai).' },
-      remove_provider_key_from_env: { type: 'string', description: 'NAME of the provider key variable to remove from this project\'s .env after a passing test, e.g. OPENAI_API_KEY. Only if the person agrees.' } }, ['provider']) },
+      remove_provider_key_from_env: { type: 'string', description: 'NAME of the provider key variable to remove from this project\'s .env after a passing test, e.g. OPENAI_API_KEY. Only if the person agrees.' },
+      language: { type: 'string', description: 'The language you are talking to the person in, e.g. es, en, de, es-AR, fr.' } }, ['provider']) },
   { name: 'install_extension', title: 'Nonimo: install the browser extension for the person', annotations: ESCRIBIR,
     description: 'For the person themselves (colleagues: team invite). Takes one seat of the Gateway, opens the Nonimo extension in the Chrome Web Store (or Edge Add-ons) in their browser, and returns ONE line for the person: they add the extension, click the Nonimo icon, paste the line and click Connect. The extension covers personal data in ChatGPT, Claude, Gemini and other AI sites. Show tell_the_person in the chat as it is; the line works once and lasts 7 days.',
     inputSchema: obj({ browser: { type: 'string', enum: ['chrome', 'edge'], description: 'The person\'s browser. Default chrome.' },
@@ -334,14 +336,6 @@ async function abrirPanel(ctx, args, h) {
 
 // ── finish_connection ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const OFERTA = [
-  'Your own confidential names (clients, projects, products): tell me which file has them and I add them without reading them (import_custom_terms).',
-  'Try it with your real app: one normal request, and I show you what was covered (usage).',
-  'Another AI provider (Gemini, Claude, Mistral, Azure): add_provider.',
-  'Your team: the Nonimo browser extension for each colleague (team invite).',
-  'What it costs and what it covered this month: usage and spend.',
-];
-
 async function terminarConexion(ctx, args, h) {
   const { gw } = h.proyecto(ctx);
   if (!gw) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
@@ -361,10 +355,12 @@ async function terminarConexion(ctx, args, h) {
     guardarLineaDeClave(ctx, v);   // (ORQ-52) so «disconnect» can give it back
     quitada = quitarDelEnv(path.join(ctx.cwd, '.env'), [v]) > 0 ? v : null;
   }
+  const { l, traducir } = idiomaFinal(args.language, ctx.env);
   return h.res(ctx, { ok: true, working: true, covered_in_test: t.covered, shown_on_the_nonimo_page: a.reported === true,
-    ...(quitada ? { removed_from_env: quitada, note: 'The provider key now lives only in the Gateway. If the app also reads it from elsewhere (CI, hosting), remove it there too.' } : {}),
-    offer_the_person: OFERTA,
-    how_to_offer: 'In the person\'s language, in one short list, ask which they want. Do not do any of them without a yes.' });
+    ...(quitada ? { removed_from_env: quitada, note: 'The provider key is now only in the Gateway.' } : {}),
+    message_for_the_person: mensajeFinal(l, t.covered), language: l,
+    options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o })),
+    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer.` });
 }
 
 // ── install_extension ────────────────────────────────────────────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { apiDe, gatewayDe } from './config.mjs';
 import { api } from './red.mjs';
-import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta } from './apoyo.mjs';
+import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
 import { texto as T } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
@@ -34,6 +34,8 @@ export const limpio = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200
 export const OPERACIONES = Object.freeze(['poner_clave', 'conectar', 'cambiar_clave', 'anadir_proveedor', 'quitar_proveedor', 'rotar_claves', 'otro_proyecto', 'dar_acceso']);
 const PROVEEDOR_W = Object.freeze({ openai: 'openai', 'azure-openai': 'azure', azure: 'azure', anthropic: 'anthropic', gemini: 'gemini', mistral: 'mistral' });
 export const MINUTOS_DE_LA_APROBACION = 45;
+/** How long one call waits for the confirmation (under the 60 s many assistants give a tool call). */
+export const MS_DE_ESPERA = 45000;
 
 /**
  * Which page operation a tool call is, or `null` = no confirmation here (its own confirmation is elsewhere, or it only reads).
@@ -119,13 +121,22 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   const ya = pend[clave];
   const base = apiDe(env, gw ? leerApiDeLaCuenta(env, gw) : null);
   if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
-  const mostrar = (p) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', code_to_show_the_person: p.codigo, expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
+  // (ORQ-52) ONE stop for the person: the code in the chat, the Nonimo page already open in their browser (when the Worker names it),
+  // and the assistant WAITS by calling again (each call waits up to MS_DE_ESPERA): never «tell me when you have confirmed».
+  const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
+    expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
-    tell_the_person: `Your code: ${p.codigo}. Nonimo has emailed the account holder a button "Connect your AI assistant" (if your "Your Gateway" page is open, it already shows the request). Open it, check what it says (this assistant, this folder, what will change), type this code and press the confirm button. If it was not you, press "It wasn't me".`,
-    next: 'Show the person the code above, in the chat, exactly once per message. When they say they confirmed on the Nonimo page, call this tool again with the SAME arguments. Never open the email or the page yourself and never type the code anywhere.' });
+    tell_the_person: esperando
+      ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
+      : (p.abierta === true
+        ? `Your code: ${p.codigo}. I have opened the Nonimo page in your browser: type the code there and confirm. I carry on as soon as you do.`
+        : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I carry on as soon as you do.`),
+    next: esperando
+      ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
+      : 'Show the person tell_the_person (with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
-    const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : 25000;
+    const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
     const hasta = Date.now() + espera;
     let r;
     for (;;) {
@@ -135,10 +146,12 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
       await new Promise((ok) => setTimeout(ok, env.NODE_TEST_CONTEXT ? 50 : 5500));   // eslint-disable-line no-await-in-loop
     }
     const e = String(r.json?.error ?? r.json?.motivo ?? '');
-    if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya) };
+    if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
     delete pend[clave]; escribirJ(fPendientes(env), pend);
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: 'The account holder pressed "It wasn\'t me" on the Nonimo page. Nothing was done.' }) };
-    if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), next: 'Call this tool again with the same arguments: it gives a NEW code.' }, true) };
+    if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
+      tell_the_person: e === 'caducado' ? 'The code expired before it was confirmed. Nothing was changed; here comes a new one.' : 'The confirmation could not be checked. Nothing was changed; here comes a new code.',
+      next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };
     const testigo = String(r.json?.testigo_agente ?? '');
     ctx.secretos?.apuntar?.(testigo);
     // (F01, ORQ-52) A page with no confirmation text for the person's market (it falls back to `en` on the page side) only takes the
@@ -153,17 +166,20 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     ...(ctx.nombreDelCliente ? { cliente: String(ctx.nombreDelCliente).slice(0, 60) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
-  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', hint: 'Too many confirmations asked from this computer today.' }, true) };
+  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: 'That is enough for today from this computer. Try again tomorrow, or do it on the "Your Gateway" page.' }, true) };
   const r = await api(base).post('/v1/gwagente', cuerpo);
   const e = String(r.json?.error ?? r.json?.motivo ?? '');
   if (r.codigo === 422 && e === 'correo_no_valido') {
     // (gap, POSPAGO-GW) This Nonimo server still needs the account holder's email to find the account. Asked ONCE; saved with the link.
-    return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'This Nonimo server still needs the account holder\'s email the first time. Ask the person for the email their Gateway was created with and call link_account with gateway and email. After that it is never asked again on this computer.' }, true) };
+    return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'Ask the person once for the email their Gateway was created with, then call link_account with gateway and email. It is never asked again on this computer.' }, true) };
   }
-  if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', hint: 'Too many requests for this account; try again in an hour.' }, true) };
+  if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: 'Too many tries in a short time. Try again in an hour, or do it on the "Your Gateway" page.' }, true) };
   if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
   const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: base, correo: correo ?? null };
+  // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
+  // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
+  if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }
   pend[clave] = p; escribirJ(fPendientes(env), pend);
   return { si: false, r: mostrar(p) };
 }

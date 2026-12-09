@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mensajeFinal } from '../src/final.mjs';
 
 const ACCESO = 'a'.repeat(30) + 'ACCESO' + '1'.repeat(28);
 const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
@@ -400,7 +401,7 @@ test('0.2.3 gateway_action keep: licence_right only when the Worker says it; sin
   assert.equal((await c.llamar('gateway_action', { action: 'keep' })).licence_right, 'pago');
   S.mantener = 'sin_estado';
   const e = await c.llamar('gateway_action', { action: 'keep' });
-  assert.equal(e.error, 'gateway_without_saved_state', JSON.stringify(e)); assert.equal(e._error, true); assert.match(e.hint, /saved state/);
+  assert.equal(e.error, 'gateway_without_saved_state', JSON.stringify(e)); assert.equal(e._error, true); assert.match(e.tell_the_person, /create your Gateway again/);
   S.mantener = undefined;
   c.p.kill(); nadaSecreto(c);
 });
@@ -413,7 +414,12 @@ test('0.2.3 finish_connection: test through the Gateway → the page shows step 
   assert.equal(r.removed_from_env, 'OPENAI_API_KEY');
   const env = fs.readFileSync(path.join(d, '.env'), 'utf8');
   assert.ok(!env.includes('OPENAI_API_KEY') && env.includes('NONIMO_GATEWAY_KEY'));
-  assert.ok(r.offer_the_person.length >= 4 && r.offer_the_person.some((x) => /import_custom_terms/.test(x)));
+  assert.equal(r.message_for_the_person, mensajeFinal('en', 3), 'THE closing message, nothing else');
+  assert.deepEqual(r.options.map((o) => o.tool), ['import_custom_terms', 'install_extension', 'team', 'add_provider', 'usage', 'open_panel', 'disconnect']);
+  const es = await c.llamar('finish_connection', { provider: 'openai', language: 'es-ES' });
+  assert.equal(es.message_for_the_person, mensajeFinal('es', 3)); assert.match(es.how_to_show, /exactly as it is\./);
+  const fr = await c.llamar('finish_connection', { provider: 'openai', language: 'fr' });
+  assert.equal(fr.language, 'en'); assert.match(fr.how_to_show, /translated faithfully into their language/);
   assert.equal((await c.llamar('finish_connection', { provider: 'openai', remove_provider_key_from_env: 'NONIMO_GATEWAY_KEY' })).error, 'bad_variable', 'never its own lines');
   c.p.kill(); nadaSecreto(c);
 });
@@ -480,13 +486,13 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['AG13-03 la región olvidada', 'herramientas.mjs', "if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;", ''],
     ['AG-12 un enum de plan con la palabra vieja', 'herramientas.mjs', "plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS,", "plan: { type: 'string', enum: [...PLANES_DE_LA_PRUEBA_ACEPTADOS, 'empresa'],"],
     ['AG-12 una descripción con el plan viejo', 'herramientas.mjs', "'pro = Pro (15 seats)", "'pro = Pro (the small office plan, 15 seats)"],
-    ['F04 editar antes de probar (instrucciones)', 'servidor.mjs', "→ test with that provider. Only when the test passes, edit the app\\'s code →", "→ edit the app\\'s code → test with that provider →"],
+    ['F04 editar antes de probar (instrucciones)', 'servidor.mjs', "→ test with that provider. Only when the test passes, edit the app\\'s code (", "→ edit the app\\'s code → test with that provider ("],
     ['F04 editar antes de probar (connect)', 'ordenes.mjs', "'5. test with the main provider.", "'5. edit the code, then test with the main provider."],
     ['F04 sin la regla de no borrar', 'servidor.mjs', "  '- Never delete Nonimo\\'s configuration", "  '- Keep Nonimo\\'s configuration"],
     ['F04 vuelven los reinicios', 'ordenes.mjs', "'1. status.',", "'1. status (restart the assistant if the tools are missing).',"],
     ['F11 gateway ya no es el primero', 'ordenes.mjs', "arguments: [{ name: 'gateway', description: 'Your Gateway address, https://<id>.gw.nonimo.ai (or gateway=<address>).', required: false },\n      { name: 'email', description: 'The email the Gateway was created with (optional).', required: false }] },", "arguments: [{ name: 'email', description: 'The email the Gateway was created with (optional).', required: false },\n      { name: 'gateway', description: 'Your Gateway address, https://<id>.gw.nonimo.ai (or gateway=<address>).', required: false }] },"],
     ['F11 gateway= no se entiende', 'ordenes.mjs', ".replace(/^-{0,2}gateway\\s*[=:]?\\s*/i, '')", ''],
-    ['F11 el Gateway en otra casilla se pierde', 'ordenes.mjs', ' ?? Object.values(a).map(gatewayDeTexto).find(Boolean) ?? null;', ' ?? null;'],
+    ['F11 el Gateway en otra casilla se pierde', 'ordenes.mjs', ' ?? Object.values(a).map(gatewayDeTexto).find(Boolean) ?? (typeof', ' ?? (typeof'],
     ['F16 UK sin normalizar', 'herramientas.mjs', "const p = c === 'UK' ? 'GB' : c;", 'const p = c;'],
     ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
     ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/guardar', { aceptados: lote })", "k.p.post('/api/personalizar/terminos', { aceptados: lote })"],

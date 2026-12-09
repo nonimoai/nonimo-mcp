@@ -181,7 +181,18 @@ export const herramientas = () => [...DEFS, ...DEFS_MAS, ...DEFS_R1];
 // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const res = (ctx, obj, error = false) => ({ content: [{ type: 'text', text: ctx.secretos.tapar(JSON.stringify(obj, null, 2)) }], ...(error ? { isError: true } : {}) });
-const mal = (ctx, error, mas = {}) => res(ctx, { ok: false, error, ...mas }, true);
+/**
+ * (ORQ-52) What the PERSON reads when something fails: plain words and what to do, never a code. Added to any error that has none.
+ * «Gateway down»: the app sends nothing to the AI while it is down, so nothing leaves uncovered.
+ */
+export const PARA_LA_PERSONA = Object.freeze({
+  gateway_unreachable: 'Your Gateway is not answering right now. While it is down, your app sends nothing to the AI, so no data goes out uncovered. It usually comes back within minutes: try again shortly. If it lasts, write to support@nonimo.ai.',
+  panel_key_rejected: 'This computer\'s access to your Gateway no longer works (the keys were changed). Ask me to connect again: you confirm once on the Nonimo page.',
+  trial_ended: 'Your trial has ended. To keep going, add a payment method on the "Your Gateway" page.',
+  rate_limited_here: 'Try again tomorrow, or do it on the "Your Gateway" page.',
+  internal_error: 'Something went wrong on this computer. Nothing was changed. Try again; if it happens again, write to support@nonimo.ai.',
+});
+export const mal = (ctx, error, mas = {}) => res(ctx, { ok: false, error, ...mas, ...(mas.tell_the_person === undefined && PARA_LA_PERSONA[error] ? { tell_the_person: PARA_LA_PERSONA[error] } : {}) }, true);
 const huellaDe = (v) => crypto.createHash('sha256').update(String(v)).digest('hex').slice(0, 16);
 
 function proyecto(ctx) {
@@ -277,7 +288,7 @@ const H = {
     }
     const e = [r.json?.error, r.json?.type, r.error].map((x) => codigo(x, CODIGOS)).find((x) => x !== 'other') ?? 'other';
     return mal(ctx, e, { http: r.codigo, meaning: { ya_probado: 'This email or company already had a trial.', correo_personal: 'Use a work email.', desechable: 'Use a work email.', tope: 'Too many sign-ups from here today; try tomorrow.', mercado_invalido: 'Market not accepted.',
-      destino_invalido: 'Provider address not accepted.', destino_de_otro_proveedor: 'Provider address not accepted.', proveedor_desconocido: 'Provider not accepted.', destino_fuera_de_la_ue: 'This provider cannot run in the EU.', destino_claude_no_disponible: 'Claude through Bedrock comes with a later Gateway version.',
+      destino_invalido: 'Provider address not accepted.', destino_de_otro_proveedor: 'Provider address not accepted.', proveedor_desconocido: 'Provider not accepted.', destino_fuera_de_la_ue: 'This provider cannot run in the EU.', destino_claude_no_disponible: 'Claude through Bedrock is not available yet.',
       campo_desconocido: d.destino ? 'Choosing this provider at sign-up is not open yet: sign up with provider openai or anthropic.' : null }[e] ?? null });
   },
 
@@ -504,7 +515,7 @@ function pista(http, tipo) {
   if (tipo === 'nonimo_provider_rejected_key' || tipo === 'provider_key' || tipo === 'authentication_error' || http === 401) return 'The provider rejected the key stored in the Gateway: call set_provider_key with a valid key.';
   if (http === 402 || tipo === 'licence' || tipo.startsWith('nonimo_license') || tipo === 'nonimo_trial_ended') return 'The trial or plan has ended: call activate.';
   if (http === 404 || tipo === 'not_found_error' || tipo === 'invalid_request_error' || tipo === 'model') return 'The model name may be wrong for this provider, or the Gateway does not serve this provider yet (see status).';
-  if (http === 0) return 'The Gateway did not answer: check status.';
+  if (http === 0) return PARA_LA_PERSONA.gateway_unreachable;
   return null;
 }
 

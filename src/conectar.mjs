@@ -15,12 +15,14 @@ import { ejecutar } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { leerEnv } from './config.mjs';
 import { NPX } from './version.mjs';
+import { gatewayConocido } from './mas.mjs';
 
 export const USO = [
   'Usage:',
   `  ${NPX} conectar --gateway <https://<id>.gw.nonimo.ai or id> [--proyecto <folder>]`,
   `  ${NPX} conectar --terminar [--proyecto <folder>] [--quitar-clave <VARIABLE>]`,
-  'Options: --proveedor openai|anthropic|gemini|azure-openai|mistral  --variable <NAME>  --region eu|au  --asistente <name>  --esperar <seconds>  --json',
+  `  ${NPX} tool <tool name> ['{"argument":"value"}']   (any tool of the connector, e.g. import_custom_terms, install_extension, disconnect)`,
+  'Options: --proveedor openai|anthropic|gemini|azure-openai|mistral  --variable <NAME>  --region eu|au  --asistente <name>  --idioma <es|en|de|…>  --esperar <seconds>  --json',
 ].join('\n');
 
 /** The variables a provider key is usually in, by provider (the first one present in the project's .env or the environment wins). */
@@ -29,7 +31,7 @@ const VARIABLES = {
   'azure-openai': ['AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_KEY'], mistral: ['MISTRAL_API_KEY'],
 };
 const OPCIONES = { gateway: 'gateway', proyecto: 'proyecto', project: 'proyecto', proveedor: 'proveedor', provider: 'proveedor', variable: 'variable', region: 'region',
-  asistente: 'asistente', assistant: 'asistente', esperar: 'esperar', wait: 'esperar', 'quitar-clave': 'quitar', 'remove-key': 'quitar' };
+  asistente: 'asistente', assistant: 'asistente', idioma: 'idioma', language: 'idioma', esperar: 'esperar', wait: 'esperar', 'quitar-clave': 'quitar', 'remove-key': 'quitar' };
 const BANDERAS = { terminar: 'terminar', finish: 'terminar', json: 'json', help: 'ayuda', ayuda: 'ayuda' };
 
 /** argv after the subcommand → options, or `{error}`. `--x value` and `--x=value`. */
@@ -83,10 +85,12 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   const ficheros = [...new Set((escaneo.hits ?? []).map((x) => x.file).filter((f) => typeof f === 'string' && !/(^|\/)\.env[^/]*$/.test(f)))];
 
   if (o.terminar) {
-    const r = await llamar('finish_connection', { provider: prov, remove_provider_key_from_env: o.quitar });
+    const r = await llamar('finish_connection', { provider: prov, remove_provider_key_from_env: o.quitar, language: o.idioma });
     if (!r.ok) return fallo('finish_connection', r);
-    decir(`✓ The app goes through the Gateway: ${r.covered_in_test} items covered in the test.${r.removed_from_env ? ` ${r.removed_from_env} removed from .env (it now lives only in the Gateway).` : ''}`);
-    decir('Next (offer, do not do): ' + (r.offer_the_person ?? []).join(' · '));
+    // (ORQ-52) THE closing message, exactly as finish_connection gives it: the assistant shows it to the person as it is.
+    decir('Show the person this message exactly as it is, then wait for their answer:');
+    decir('');
+    decir(r.message_for_the_person);
     return fin(0, { ok: true, step: 'finished', result: r });
   }
 
@@ -94,23 +98,24 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   const s0 = await llamar('status', {});
   const yaEsta = s0.ok && s0.gateway && s0.local?.access_key_set && s0.local?.panel_key_saved;
   if (!yaEsta) {
-    if (!o.gateway && !s0.gateway) { decir('Which Gateway? Pass --gateway https://<id>.gw.nonimo.ai (it is in the Nonimo email).'); return fin(1, { ok: false, error: 'gateway_needed' }); }
+    if (!o.gateway && !s0.gateway && !gatewayConocido(env, dir)) { decir('Which Gateway? Ask the person for its address (https://<id>.gw.nonimo.ai, in their Nonimo email) and pass it with --gateway.'); return fin(1, { ok: false, error: 'gateway_needed' }); }
     const conProv = variable && tiene(variable) ? { provider: prov, variable } : {};
     const enlazar = { gateway: o.gateway, ...conProv, files: ficheros.slice(0, 4).map((f) => path.basename(f)).join(',') || undefined, region: o.region };
-    const hasta = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : 90);
-    let codigoVisto = null;
+    const hasta = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : 50);
     let l;
     for (;;) {
       l = await llamar('link_account', enlazar);   // eslint-disable-line no-await-in-loop
       if (l.status !== 'confirm_on_the_nonimo_page') break;
-      if (l.code_to_show_the_person !== codigoVisto) {
-        codigoVisto = l.code_to_show_the_person;
-        decir(`Code: ${codigoVisto}`);
-        decir('Nonimo has emailed the account holder a button "Connect your AI assistant" (an open "Your Gateway" page shows it too). They open it, check what it says, type this code and confirm. Never type it yourself.');
+      // (ORQ-52) A NEW code goes to the person at once (the assistant can only show it once this command ends); the next run waits.
+      if (!l.waiting) {
+        decir(`Code: ${l.code_to_show_the_person}`);
+        decir(`Tell the person: ${l.tell_the_person}`);
+        decir('Then run this same command again right away: it waits for the confirmation. Do not ask the person to tell you when they have confirmed.');
+        return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, page_opened: l.page_opened === true, expires_in_minutes: l.expires_in_minutes });
       }
       if (Date.now() >= hasta) {
-        decir('Waiting for the confirmation on the Nonimo page. When it is done, run the same command again (same code).');
-        return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: codigoVisto, expires_in_minutes: l.expires_in_minutes });
+        decir(`Still waiting for the person to type the code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
+        return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, expires_in_minutes: l.expires_in_minutes });
       }
     }
     if (!l.linked) return fallo('link_account', l);
@@ -130,7 +135,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       return fin(1, { ok: false, error: 'provider_key_not_in_the_project', provider: prov });
     }
     const p = await llamar('set_provider_key', { provider: prov, variable });
-    if (p.status === 'confirm_on_the_nonimo_page') { decir(`Code: ${p.code_to_show_the_person} — the account holder confirms it on the Nonimo page; then run the same command again.`); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person }); }
+    if (p.status === 'confirm_on_the_nonimo_page') { decir(`Code: ${p.code_to_show_the_person}`); decir(`Tell the person: ${p.tell_the_person}`); decir('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person }); }
     if (!p.ok) return fallo('set_provider_key', p);
     decir(`✓ ${prov} key moved into the Gateway (from ${variable}).`);
   }
@@ -143,9 +148,25 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   // 4 · Only now: what to change in the app (the assistant edits it, showing the diff), then --terminar.
   const c = await llamar('connect_project', { provider: prov });
   const cambio = c.change?.by_provider?.[prov] ?? null;
-  decir(`Now change the app (only the base URL and the key, read from NONIMO_GATEWAY_URL and NONIMO_GATEWAY_KEY in .env): ${ficheros.slice(0, 8).join(', ') || 'where it creates its AI client'}.`);
+  decir(`Now change the app (only the base URL and the key, read from NONIMO_GATEWAY_URL and NONIMO_GATEWAY_KEY in .env): ${ficheros.slice(0, 8).join(', ') || 'where it creates its AI client'}. The person already confirmed this on the Nonimo page: do not ask again; show them what you changed.`);
   if (cambio?.base_url) decir(`Base URL: ${prov === 'anthropic' ? '${NONIMO_GATEWAY_URL}' : '${NONIMO_GATEWAY_URL}/v1'}${cambio.note ? ` — ${cambio.note}` : ''}`);
-  decir(`Then: ${NPX} conectar --terminar${o.proyecto ? ` --proyecto ${o.proyecto}` : ''}${variable ? ` (add --quitar-clave ${variable} only if the person wants the key out of .env)` : ''}`);
+  decir(`Then: ${NPX} conectar --terminar --idioma <the person's language>${o.proyecto ? ` --proyecto ${o.proyecto}` : ''}${variable ? ` (add --quitar-clave ${variable} only if the person wants the key out of .env)` : ''}`);
   decir('Never delete Nonimo\'s configuration.');
   return fin(0, { ok: true, step: 'tested', provider: prov, variable, files_to_change: ficheros, change: cambio });
+}
+
+/**
+ * (ORQ-52, no restart) `nonimo-mcp tool <name> ['{json}']`: any tool of the connector from the terminal, with the same rules (keys never
+ * printed, the same confirmations). For assistants that run it with their shell instead of loading the MCP server.
+ */
+export async function herramienta(argv, { env, cwd, escribir = (l) => process.stdout.write(l + '\n') }) {
+  const [nombre, crudo] = argv;
+  let args = {};
+  if (!/^[a-z_]{2,40}$/.test(String(nombre ?? ''))) { escribir(USO); return 1; }
+  if (crudo !== undefined) { try { args = JSON.parse(crudo); } catch { escribir('{"ok":false,"error":"arguments_must_be_json"}'); return 1; } }
+  const dir = path.resolve(cwd, env.NONIMO_PROJECT_DIR ?? '.');
+  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: env.CLAUDECODE === '1' ? 'claude-code' : null };
+  const r = await ejecutar(nombre, args, ctx);
+  escribir(r.content[0].text);
+  return r.isError ? 1 : 0;
 }

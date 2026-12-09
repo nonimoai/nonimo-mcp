@@ -22,11 +22,12 @@ test('every language has every text, with the same holes as English, and no Engl
       assert.ok(!/["\\\n]/.test(catalogo(l)[k]), `${l}.${k}: no quotes, backslashes or newlines (they go into a dialog)`);
     }
   }
-  for (const l of ['es', 'es-vos', 'de']) for (const k of ['signup', 'install_keys', 'rotate', 'footer', 'code_link', 'btn_confirm']) assert.notEqual(catalogo(l)[k], catalogo('en')[k], `${l}.${k} translated`);
+  for (const l of ['es', 'es-vos', 'de']) for (const k of ['signup', 'install_keys', 'rotate', 'footer', 'code_team', 'btn_confirm']) assert.notEqual(catalogo(l)[k], catalogo('en')[k], `${l}.${k} translated`);
 });
 
-test('the link code text, like email 52: give the code to the holder; never type a code that came by chat, email or phone', () => {
-  assert.match(texto({ NONIMO_LANG: 'es' }, 'code_link', { codigo: 'BCDFGH', correo: 'a@b.es' }), /^Tu código: BCDFGH .*a@b\.es.*dale tú este código\. Nunca escribas un código que te llegue por chat, correo o teléfono\. Vale 15 minutos\.$/);
+test('no text tells the person about versions, markets, panel keys or how often keys are shown (TEXTOS-SOBRANTES, ORQ-52)', () => {
+  for (const l of IDIOMAS) for (const k of claves()) assert.ok(!/mercado|\bmarket\b|Markt|panel key|clave del panel|Dashboard-Schlüssel|nur einmal\b.*Schlüssel|solo las muestra|muestra las claves una sola vez|shows them only once|shows the keys only once|zeigt beide nur einmal|zeigt die Schlüssel nur einmal|versión nueva|new version|neue Version|eu\.mistral|AT ONCE|AL MOMENTO|SOFORT/.test(catalogo(l)[k]) || k === 'app_revoke', `${l}.${k}: ${catalogo(l)[k]}`);
+  assert.equal(catalogo('es').code_link, undefined, 'the old code text is gone');
   assert.match(texto({ NONIMO_LANG: 'de' }, 'btn_confirm'), /^Bestätigen$/);
   assert.match(texto({ NONIMO_LANG: 'es' }, 'btn_confirm'), /^Confirmar$/);
 });

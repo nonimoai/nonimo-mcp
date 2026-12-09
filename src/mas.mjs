@@ -72,8 +72,8 @@ export const DEFS_MAS = [
     description: 'Asks Nonimo to email the ACCOUNT HOLDER the cancellation links: cancel the subscription, or delete the Gateway and its data now. Nothing is cancelled until the holder opens one of those links (valid 60 minutes). Asks the person first. Needs link_account.',
     inputSchema: obj({ ...CODIGO_ARG }) },
   { name: 'rotate_access_key', title: 'Nonimo Gateway: new access key', annotations: SENSIBLE,
-    description: 'Make a NEW Gateway access key and write it to this project\'s .env. The old key stops working at once in every app that uses it. The key is never shown. Asks the person first.',
-    inputSchema: obj({ ...CODIGO_ARG }) },
+    description: 'Make a NEW Gateway access key and write it to this project\'s .env. Other apps that use the current key need the new one; when the Gateway keeps the previous key working for a while, the result says until when. immediate "yes" only if the person wants the current key cut at once (e.g. it leaked). The key is never shown. Asks the person first.',
+    inputSchema: obj({ immediate: { type: 'string', enum: ['yes'], description: 'Only if the person wants the current key to stop working at once.' }, ...CODIGO_ARG }) },
   { name: 'remove_provider_key', title: 'Nonimo Gateway: remove the AI provider key from the Gateway', annotations: SENSIBLE,
     description: 'Remove the key stored in the Gateway for ONE provider (openai, anthropic, gemini, mistral or azure-openai); the other providers keep theirs. Requests to that provider fail until a key is set again. To stop using a provider altogether, use gateway_action remove_provider. Asks the person first.',
     inputSchema: obj({ provider: { type: 'string', enum: ['openai', 'anthropic', 'gemini', 'mistral', 'azure-openai'] }, ...CODIGO_ARG }, ['provider']) },
@@ -141,11 +141,11 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
 export function errorDeCuenta(ctx, h, gw, r) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
-  if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { hint: 'This Nonimo server does not offer assistant account links yet.' });
-  if (e === 'tope') return h.mal(ctx, 'rate_limited', { hint: 'Too many account actions; try again later.' });
+  if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: 'This is not available yet. Use the "Your Gateway" page.' });
+  if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: 'Too many tries in a short time. Try again later, or use the "Your Gateway" page.' });
   // (0.2.3, hallazgo b) A hosted Gateway created without saved state cannot be updated in place (nor have its providers changed): say so, not «other».
   if (e === 'sin_estado_persistente') return h.mal(ctx, 'gateway_without_saved_state', { http: r.codigo, nothing_changed: true,
-    hint: 'This Gateway was created before saved state existed, so it cannot be updated or have its AI providers changed in place. On the "Your Gateway" page, create it again (the old one keeps working until then).' });
+    tell_the_person: 'To change this, create your Gateway again on the "Your Gateway" page. The current one keeps working until then.' });
   return h.mal(ctx, e, { http: r.codigo });
 }
 
@@ -302,6 +302,25 @@ export function planDeProveedores(d, accion, args = {}, env = { NONIMO_LANG: 'en
   return { destino, lista: fin.map(nombre).join(', '), claude: nombreClaude(claude), cambio, final: fin.map((x) => x.id) };
 }
 
+/**
+ * (ORQ-52, POSPAGO) The Gateway when the person did not name one: this project's .env, else the last one linked from this folder (1 h),
+ * else the ONLY account linked on this computer. Never a guess among several.
+ */
+export function gatewayConocido(env, cwd) {
+  const { gw } = gatewayDelProyecto(cwd, env);
+  if (gw) return gw;
+  const u = leerUltima(env, cwd);
+  if (u) return u;
+  try {
+    const d = path.join(carpetaDeConfig(env), 'accounts');
+    const fs_ = fs.readdirSync(d).filter((f) => /^[a-z0-9-]{6,40}\.json$/.test(f));
+    if (fs_.length !== 1) return null;
+    const j = JSON.parse(fs.readFileSync(path.join(d, fs_[0]), 'utf8'));
+    const g = gatewayDe(String(j.url ?? ''), env);
+    return g && leerCuenta(env, g) ? g : null;
+  } catch { return null; }
+}
+
 // ── the tools ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const H_MAS = {
@@ -318,16 +337,17 @@ export const H_MAS = {
     }
     const { gw: delProyecto } = h.proyecto(ctx);
     if (dado && delProyecto && dado.base !== delProyecto.base) return h.mal(ctx, 'project_already_uses_another_gateway', { current: delProyecto.base, given: dado.base, hint: 'Ask the person which one is theirs. Nothing was asked.' });
-    const gw = dado ?? delProyecto ?? leerUltima(ctx.env, ctx.cwd);
+    const gw = dado ?? delProyecto ?? gatewayConocido(ctx.env, ctx.cwd);
     let correo = null;
     if (args.email !== undefined) {
       correo = String(args.email).trim().toLowerCase();
       if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return h.mal(ctx, 'email_invalid');
     } else if (gw) correo = leerCorreoDeLaCuenta(ctx.env, gw);
-    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, 'link:none')) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.' });
+    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, 'link:none')) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
+      tell_the_person: 'Which Gateway do I connect? Paste its address here: it is in your Nonimo email and looks like https://….gw.nonimo.ai.' });
     const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
     if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
-    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { hint: 'Too many link attempts from this computer today.' });
+    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
     let k = null;
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
     const p = await porLaPagina({ ...ctx, env }, { clave: `link:${gw?.id ?? 'none'}`, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
@@ -526,7 +546,7 @@ export const H_MAS = {
     else return h.mal(ctx, 'bad_action');
     const conf = await confirmar(ctx, 'gateway_action', args, texto, { gw: c.gw.base, destino }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
-    if (!cabe(ctx.env, c.gw.id, 'gateway_action')) return h.mal(ctx, 'rate_limited_here', { hint: 'At most 3 of these per day from this computer.' });
+    if (!cabe(ctx.env, c.gw.id, 'gateway_action')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
     const r = await c.w(accion === 'activate' ? 'activar' : 'actualizar', destino ? { destino } : {});
     // Activate during a card-less trial: the Worker answers 402 with the Paddle link (url_pago); open it, never show it.
     const urlPago = r.json?.url_pago ?? (r.codigo === 402 ? r.json?.url : null);
@@ -556,14 +576,20 @@ export const H_MAS = {
     const conf = await confirmar(ctx, 'rotate_access_key', args, T(ctx.env, 'rotate', { gw: k.gw.base, final: final(k.clave ?? '') }),
       { gw: k.gw.base, a: k.clave ? final(k.clave) : null }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
-    if (!cabe(ctx.env, k.gw.id, 'rotate_access_key')) return h.mal(ctx, 'rate_limited_here', { hint: 'At most 2 new access keys per day from this computer.' });
-    const r = await k.p.post('/api/clave-de-entrada/nueva', { confirmar: true });
+    if (!cabe(ctx.env, k.gw.id, 'rotate_access_key')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
+    const r = await k.p.post('/api/clave-de-entrada/nueva', { confirmar: true, ...(args.immediate === 'yes' ? { corte_inmediato: true } : {}) });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     const nueva = String(r.json?.clave ?? '');
     ctx.secretos.apuntar(nueva);
     if (!/^[A-Za-z0-9_-]{24,200}$/.test(nueva)) return h.mal(ctx, 'unexpected_response', { hint: 'The Gateway answered without a usable key; the old one may already be invalid. Open the panel to see the new key.' });
     escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: k.gw.base, NONIMO_GATEWAY_KEY: nueva });
-    return h.res(ctx, { ok: true, confirmed_by: conf.via, wrote: [`NONIMO_GATEWAY_KEY (${final(nueva)})`], warning: 'Other apps or servers that used the old access key must get the new one (copy it from this .env yourself; it is not shown here).' });
+    // (ORQ-52, Gateway 0.1.11 grace) Only what the Gateway says: `anterior_hasta` = until when the previous key still works. Nothing → no promise.
+    const hasta = Date.parse(String(r.json?.anterior_hasta ?? '')) || (Number.isFinite(r.json?.anterior_hasta) ? Number(r.json.anterior_hasta) : NaN);
+    const minutos = args.immediate !== 'yes' && r.json?.corte_inmediato !== true && Number.isFinite(hasta) && hasta > Date.now() ? Math.max(1, Math.round((hasta - Date.now()) / 60000)) : null;
+    return h.res(ctx, { ok: true, confirmed_by: conf.via, wrote: [`NONIMO_GATEWAY_KEY (${final(nueva)})`], ...(minutos ? { previous_key_works_for_minutes: minutos } : {}),
+      tell_the_person: minutos
+        ? `Done: this project already uses the new access key. The previous one keeps working for ${minutos} more minutes, so you have time to give the new one to any other app that uses it.`
+        : 'Done: this project already uses the new access key. Any other app that used the previous one needs the new one.' });
   },
 
   async remove_provider_key(ctx, args, h) {

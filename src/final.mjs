@@ -1,0 +1,98 @@
+// ORQ-52 (Joaquín, 9-dic: «al final el asistente de IA le tiene que decir todas las opciones que tiene al usuario») · THE message the
+// person reads when the connection is done. ONE list, the same everywhere: finish_connection returns it, `conectar --terminar` prints
+// it, and the server's instructions, the `connect` command and llms.txt all end by showing it as it comes. Each option is backed by a
+// real tool of this connector (test/final.test.mjs checks it). No mechanics: no tool names, no keys, no restarts.
+// Languages: the ones the connector already speaks (en, es, es-vos, de); any other gets English and the assistant translates it.
+import { idiomaDe } from './textos.mjs';
+
+/** The options, in order, with the tool that does each one (for the assistant, never shown to the person). */
+export const OPCIONES_FINALES = Object.freeze([
+  { id: 'own_names', tool: 'import_custom_terms' },
+  { id: 'extension', tool: 'install_extension' },
+  { id: 'team', tool: 'team', action: 'invite' },
+  { id: 'another_ai', tool: 'add_provider' },
+  { id: 'usage', tool: 'usage' },
+  { id: 'panel', tool: 'open_panel' },
+  { id: 'undo', tool: 'disconnect' },
+]);
+
+const TEXTOS = {
+  en: {
+    listo: (n) => `Done: your app now goes through your Gateway. In the test, ${n === 1 ? '1 personal detail was' : `${n} personal details were`} covered and came back correctly.`,
+    pregunta: 'What would you like to do next? Just tell me the number:',
+    opciones: [
+      'Protect your company\'s own names too (clients, projects, products): I look for the lists in a folder you choose, and you decide which ones to add.',
+      'Install the Nonimo extension in your browser, for ChatGPT, Claude and Gemini.',
+      'Invite your team to the extension.',
+      'Connect another AI (Gemini, Mistral, Azure OpenAI or Claude).',
+      'See your usage and what has been covered.',
+      'Open your panel.',
+      'Undo everything: just say "disconnect Nonimo".',
+    ],
+    cierre: 'If that\'s all, you\'re all set.',
+  },
+  es: {
+    listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
+    pregunta: '¿Qué quieres hacer ahora? Dime el número:',
+    opciones: [
+      'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y tú decides cuáles se añaden.',
+      'Instalar la extensión de Nonimo en tu navegador, para ChatGPT, Claude y Gemini.',
+      'Invitar a tu equipo a la extensión.',
+      'Conectar otra IA (Gemini, Mistral, Azure OpenAI o Claude).',
+      'Ver cuánto se ha usado y qué se ha tapado.',
+      'Abrir tu panel.',
+      'Deshacerlo todo: dime «desconecta Nonimo».',
+    ],
+    cierre: 'Si no quieres nada más, ya está.',
+  },
+  'es-vos': {
+    listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
+    pregunta: '¿Qué querés hacer ahora? Decime el número:',
+    opciones: [
+      'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y vos decidís cuáles se agregan.',
+      'Instalar la extensión de Nonimo en tu navegador, para ChatGPT, Claude y Gemini.',
+      'Invitar a tu equipo a la extensión.',
+      'Conectar otra IA (Gemini, Mistral, Azure OpenAI o Claude).',
+      'Ver cuánto se usó y qué se tapó.',
+      'Abrir tu panel.',
+      'Deshacer todo: decime «desconectá Nonimo».',
+    ],
+    cierre: 'Si no querés nada más, ya está.',
+  },
+  de: {
+    listo: (n) => `Fertig: Ihre Anwendung läuft jetzt über Ihr Gateway. Im Test ${n === 1 ? 'wurde 1 personenbezogenes Datum' : `wurden ${n} personenbezogene Daten`} geschützt und korrekt zurückgegeben.`,
+    pregunta: 'Wie möchten Sie weitermachen? Nennen Sie mir einfach die Nummer:',
+    opciones: [
+      'Auch die eigenen Namen Ihres Unternehmens schützen (Kunden, Projekte, Produkte): Ich suche die Listen in einem Ordner Ihrer Wahl, und Sie entscheiden, welche hinzukommen.',
+      'Die Nonimo-Erweiterung in Ihrem Browser installieren, für ChatGPT, Claude und Gemini.',
+      'Ihr Team zur Erweiterung einladen.',
+      'Eine weitere KI verbinden (Gemini, Mistral, Azure OpenAI oder Claude).',
+      'Nutzung ansehen und was geschützt wurde.',
+      'Ihr Dashboard öffnen.',
+      'Alles rückgängig machen: Sagen Sie einfach „Nonimo trennen“.',
+    ],
+    cierre: 'Wenn Sie nichts weiter brauchen, ist alles erledigt.',
+  },
+};
+export const IDIOMAS_FINALES = Object.freeze(Object.keys(TEXTOS));
+
+/** The language for the list: the one the assistant names (the person's), else the connector's. Unknown → en (and `translate`). */
+export function idiomaFinal(pedido, env) {
+  const p = String(pedido ?? '').trim().toLowerCase().replace('_', '-');
+  if (p) {
+    if (/^es-(ar|uy)/.test(p) || p === 'es-vos') return { l: 'es-vos', traducir: false };
+    if (p.startsWith('es')) return { l: 'es', traducir: false };
+    if (p.startsWith('de')) return { l: 'de', traducir: false };
+    if (p.startsWith('en')) return { l: 'en', traducir: false };
+    return { l: 'en', traducir: true };
+  }
+  return { l: idiomaDe(env), traducir: false };
+}
+
+/** The whole message, as the person reads it. `n` = items covered in the test. Pure (tested). */
+export function mensajeFinal(l, n) {
+  const t = TEXTOS[l] ?? TEXTOS.en;
+  const cubiertos = Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  return [t.listo(cubiertos), '', t.pregunta, ...t.opciones.map((o, i) => `${i + 1}. ${o}`), '', t.cierre].join('\n');
+}
+export const opcionesDe = (l) => (TEXTOS[l] ?? TEXTOS.en).opciones;

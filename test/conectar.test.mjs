@@ -121,7 +121,7 @@ test('conectar: code → page confirmation → keys + provider key → test → 
   assert.deepEqual(mal, []);
   // --terminar: finish_connection, and the provider key leaves .env only when asked.
   const f = await correr(['--terminar', '--quitar-clave', 'OPENAI_API_KEY'], { h, cwd: d });
-  assert.equal(f.codigo, 0, f.salida); assert.match(f.salida, /3 items covered/);
+  assert.equal(f.codigo, 0, f.salida); assert.match(f.salida, /3 personal details were covered/); assert.match(f.salida, /\n1\. Protect your company's own names too/); assert.match(f.salida, /\n7\. Undo everything/);
   assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes('OPENAI_API_KEY='));
   sinSecretos(f.salida);
   // Run again later: it sees the project is connected and just tests (no new code, no keys asked twice).
@@ -141,7 +141,7 @@ test('conectar: --proyecto, the bare id, bad options, no Gateway, the help', asy
   assert.equal((await correr(['--esperar', 'x'], { h, cwd: d })).codigo, 1);
   const { h: h2, d: d2 } = proyecto();
   const s = await correr([], { h: h2, cwd: d2 });
-  assert.equal(s.codigo, 1); assert.match(s.salida, /--gateway https:\/\/<id>\.gw\.nonimo\.ai/);
+  assert.equal(s.codigo, 1); assert.match(s.salida, /https:\/\/<id>\.gw\.nonimo\.ai.*pass it with --gateway/);
   const u = await correr(['--help'], { h, cwd: d });
   assert.equal(u.codigo, 0); assert.match(u.salida, /npx -y @nonimo\/mcp@0\.2 conectar --gateway/);
   const { leerOpciones } = await import('../src/conectar.mjs');

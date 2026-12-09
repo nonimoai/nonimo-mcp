@@ -23,6 +23,9 @@ const PAGINAS = {
   portal: (h, x) => HOSTS_DE_LA_API.includes(h) && x.pathname === '/v1/gwpagar',
   // (0.2.3, open_panel) The Gateway's own panel with the ONE-TIME entry the Worker minted (`#entrada=`, 5 min, one use). Only a hosted Gateway.
   panel: (h, x) => /^[a-z0-9]{6,32}\.gw\.nonimo\.ai$/.test(h) && x.pathname === '/' && !x.search && /^#entrada=[A-Za-z0-9_-]{20,100}$/.test(x.hash),
+  // (ORQ-52) The page where the person types the code: a Nonimo site or API page, as the Worker names it in `iniciar` (`pagina`). Never the
+  // signed approval link of the email (`#<id>.<expiry>.<signature>`): that one proves the inbox and must not travel through the connector.
+  confirmar: (h, x) => (['nonimo.ai', 'nonimo.eu', 'nonimo.com.au', 'www.nonimo.ai', 'www.nonimo.eu', 'www.nonimo.com.au', ...HOSTS_DE_LA_API].includes(h)) && !/^#[0-9a-f]{64}\./.test(x.hash),
   // (ORQ-52, install_extension) The Nonimo extension's own page in the official stores, nothing else.
   tienda: (h, x) => (h === 'chromewebstore.google.com' && x.pathname === `/detail/${ID_CHROME}` && !x.search && !x.hash) || (h === 'microsoftedge.microsoft.com' && x.pathname === `/addons/detail/${ID_EDGE}` && !x.search && !x.hash),
   invoice: (h) => /^paddle-(production|sandbox)-invoice-service-pdfs\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h) || h === 'invoice.paddle.com' || h === 'sandbox-invoice.paddle.com',

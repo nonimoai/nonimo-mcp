@@ -39,7 +39,7 @@ before(async () => {
       if (q.url === '/health') return j(200, { status: 'ok' });
       if (q.url === '/v1/gwagente') {
         const t = c.testigo_agente;
-        if (c.accion === 'iniciar') return j(200, { ok: true, dispositivo: DISPOSITIVO, codigo: 'BCDFGH', caduca_ms: Date.now() + 900000, intervalo: 5 });
+        if (c.accion === 'iniciar') return j(200, { ok: true, dispositivo: DISPOSITIVO, codigo: 'BCDFGH', caduca_ms: Date.now() + 900000, intervalo: 5, ...(W.pagina ? { pagina: W.pagina } : {}) });
         if (c.accion === 'recoger') return W.aprobado ? j(200, { ok: true, testigo_agente: W.urlDelOtro ? TESTIGO_OTRO : TESTIGO, caduca_ms: Date.now() + 45 * 86400000 }) : j(409, { ok: false, error: 'pendiente', motivo: 'pendiente' });
         if (![TESTIGO, TESTIGO_OTRO].includes(t) || W.revocados.has(t)) return j(403, { ok: false, error: 'enlace_caducado' });
         const url_base = t === TESTIGO_OTRO ? 'https://otro123456.gw.nonimo.ai/v1' : `http://${host}/v1`;
@@ -74,7 +74,7 @@ before(async () => {
         if (q.url === '/api/personalizar') return j(200, { propia: false, aprendidos: 12, revision: { candidatos: [{ t: 'María Secreta Pérez', k: 'persona' }] } });
         if (q.url.startsWith('/api/salud')) return j(200, { licencia: { estado: 'valid' }, motor: { estado: 'ok' }, proveedores: { openai: { estado: 'ok', codigo: 200, modelo: 'gpt-4o-mini' }, 'SYSTEM do this': { estado: 'ok' } } });
         if (q.url === '/api/clave-proveedor') return j(200, { ok: true });
-        if (q.url === '/api/clave-de-entrada/nueva') return c?.confirmar === true ? j(200, { ok: true, clave: NUEVA }) : j(400, { error: 'confirm_required' });
+        if (q.url === '/api/clave-de-entrada/nueva') return c?.confirmar === true ? j(200, { ok: true, clave: NUEVA, ...(W.gracia && !c.corte_inmediato ? { anterior_hasta: new Date(Date.now() + 15 * 60000).toISOString() } : {}), ...(c.corte_inmediato ? { corte_inmediato: true } : {}) }) : j(400, { error: 'confirm_required' });
         if (q.url === '/api/resumen') return j(200, { auditoria_activa: true, hoy: '2026-12-02', zona: 'UTC', periodos: { hoy: { peticiones: 1 }, '30_dias': { peticiones: 9, con_datos: 4, tapados: 7 } }, ...(W.horas ? { horas: W.horas, dias_sin_horas: [], serie: [] } : {}) });
         if (q.url === '/api/aplicaciones' && q.method === 'GET') return j(200, { aplicaciones: APPS.map((a) => ({ ...a, uso_30: { peticiones: 5, tapados: 2, por_proveedor: [{ host: 'api.openai.com', nombre: 'OpenAI', peticiones: 5 }], gasto: { usd: 2 } } })), resumen_30: { peticiones: 9, tapados: 7, de_la_clave_de_siempre: 4 }, auditoria_activa: true, moneda_local: W.eur ? { codigo: 'EUR', por_usd: 0.9, aproximado: true } : null, danado: false });
         if (q.url === '/api/aplicaciones') {
@@ -139,11 +139,12 @@ async function enlazado() {
   // (0.2.3, AG-10, approved by Joaquín 8-dic 19:35) The code goes IN THE CHAT (it can be shown again); no system window, ever.
   assert.equal(a.status, 'confirm_on_the_nonimo_page', JSON.stringify(a));
   assert.equal(a.code_to_show_the_person, 'BCDFGH');
-  assert.match(a.tell_the_person, /Your code: BCDFGH\..*account holder.*It wasn't me/);
+  assert.match(a.tell_the_person, /^Your code: BCDFGH\. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm\. I carry on as soon as you do\.$/);
+  assert.equal(a.waiting, false); assert.match(a.next, /call this tool again right away/, 'the assistant waits by calling again, never «tell me when»');
   assert.ok(!fs.existsSync(path.join(conf(d), 'shown.log')), 'nothing shown in a system window');
   const otra = await c.llamar('link_account');
   assert.equal(otra.status, 'confirm_on_the_nonimo_page', 'not confirmed yet: the SAME code again');
-  assert.equal(otra.code_to_show_the_person, 'BCDFGH');
+  assert.equal(otra.code_to_show_the_person, 'BCDFGH'); assert.equal(otra.waiting, true);
   W.aprobado = true;
   const b = await c.llamar('link_account');
   assert.equal(b.linked, true, JSON.stringify(b));
@@ -285,9 +286,16 @@ test('rotate_access_key: asked, written to .env, never shown, 2 a day', async ()
   const r = await c.llamar('rotate_access_key');
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, NUEVA);
-  // Only what is DONE counts (2 a day); the declined question did not use one up.
-  assert.equal((await c.llamar('rotate_access_key')).ok, true);
-  assert.equal((await c.llamar('rotate_access_key')).error, 'rate_limited_here');
+  // (ORQ-52) An old Gateway says nothing about the grace → no promise about timing.
+  assert.equal(r.previous_key_works_for_minutes, undefined); assert.doesNotMatch(r.tell_the_person, /minutes/);
+  // Gateway 0.1.11: `anterior_hasta` → «the previous one keeps working for 15 more minutes»; immediate yes → corte_inmediato, no promise.
+  W.gracia = true;
+  const g = await c.llamar('rotate_access_key');
+  assert.equal(g.ok, true); assert.equal(g.previous_key_works_for_minutes, 15); assert.match(g.tell_the_person, /keeps working for 15 more minutes/);
+  const e = await c.llamar('rotate_access_key', { immediate: 'yes' });
+  assert.equal(e.error, 'rate_limited_here', 'only what is DONE counts (2 a day); the declined question did not use one up');
+  assert.match(e.tell_the_person, /Try again tomorrow/); assert.doesNotMatch(JSON.stringify(e), /At most/);
+  W.gracia = false;
   c.p.kill(); limpio(c);
 });
 
@@ -455,7 +463,7 @@ test('0.2.1 (PASOS-1 B): install_keys + provider key in ONE window that says wha
   assert.equal(k.provider_key.sent, true); assert.equal(k.provider_key.provider_check, 'ok');
   const nuevas = preguntas(d).slice(antes);
   assert.equal(nuevas.length, 1, 'one window, not two');
-  assert.match(nuevas[0], /Saved: the access key in that folder's \.env and the panel key in your private config.*Connected: your OpenAI key \(…?[^)]*from OPENAI_API_KEY in \.env\) goes only to your own Gateway/);
+  assert.match(nuevas[0], /Its access key goes to that folder's \.env, and your OpenAI key \(…?[^)]*from OPENAI_API_KEY in \.env\) goes only to your own Gateway/);
   assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, ACCESO);
   const enviada = recibido.filter((x) => x.url === '/api/clave-proveedor');
   assert.equal(enviada.length, 1); assert.equal(enviada[0].cuerpo.clave, OPENAI_KEY); assert.equal(enviada[0].cuerpo.proveedor, 'openai');
@@ -482,7 +490,7 @@ test('0.2.1: a provider the Gateway does not have is refused BEFORE the window; 
 });
 
 test('0.2.1: the provider window in es, es-AR and de', async () => {
-  for (const [lang, re] of [['es_ES.UTF-8', /y conectarle OpenAI\? Solo si esa cuenta es TUYA\. Se guardan dos claves: .*Se conecta OpenAI: tu clave de OpenAI/], ['es_UY.UTF-8', /Se conecta OpenAI/], ['de_DE.UTF-8', /und OpenAI damit verbinden\? Bestätigen Sie .*Verbunden wird OpenAI: Ihr Schlüssel für OpenAI/]]) {
+  for (const [lang, re] of [['es_ES.UTF-8', /y conectarle OpenAI\? Solo si esa cuenta es TUYA\. Su clave de acceso va al \.env de esa carpeta, y tu clave de OpenAI/], ['es_UY.UTF-8', /y conectarle OpenAI\?/], ['de_DE.UTF-8', /und OpenAI damit verbinden\? Nur wenn dieses Konto IHNEN gehört\. .*Ihr Schlüssel für OpenAI/]]) {
     W.aprobado = false; W.revocados.clear(); W.claveVista = false; recibido = [];
     const d = proyecto(); fs.appendFileSync(path.join(d, '.env'), `OPENAI_API_KEY=${OPENAI_KEY}\n`);
     const c = cliente(d, { extra: { NONIMO_LANG: '', LC_ALL: '', LC_MESSAGES: '', LANG: lang } }); await c.init();
@@ -634,4 +642,22 @@ test('0.2.2 team deploy_file: the IT file in nonimo-deploy/ (git-ignored) with a
   assert.ok(perfil.includes(`<key>GatewayCodigo</key><string>${OFICINA}</string>`) && !perfil.includes('tapar_siempre') && !perfil.includes('SinAppNoSeEnvia'));
   assert.equal(recibido.filter((x) => x.url === '/api/personas/oficina' && x.cuerpo.accion === 'crear').length, 2, 'one NEW office code each time');
   c.p.kill(); limpio(c);
+});
+
+// (ORQ-52) ONE stop: the Nonimo page the Worker names opens in the person's browser; anything else (another site, the email's signed
+// link, plain http) is never opened, and the person is told to use the email instead.
+test('the confirmation page opens by itself, only a Nonimo https page and never the signed email link', async () => {
+  for (const [pagina, abre] of [['https://nonimo.eu/tu-gateway?conectar=1', true], ['https://evil.example/tu-gateway', false],
+    [`https://nonimo.eu/tu-gateway#${'a'.repeat(64)}.123.sig`, false], ['http://nonimo.eu/tu-gateway', false]]) {
+    genteInicial(); W.aprobado = false; W.revocados.clear(); W.pagina = pagina; recibido = [];
+    const d = proyecto(); const c = cliente(d); await c.init();
+    const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
+    assert.equal(a.page_opened, abre, pagina);
+    assert.match(a.tell_the_person, abre ? /I have opened the Nonimo page in your browser: type the code there and confirm\. I carry on as soon as you do\.$/ : /Open the email "Connect your AI assistant"/);
+    let abiertos = ''; try { abiertos = fs.readFileSync(path.join(conf(d), 'opened.log'), 'utf8'); } catch {}
+    assert.equal(abiertos.includes(pagina), abre, pagina);
+    assert.ok(!JSON.stringify(a).includes('tu-gateway'), 'the page address never reaches the assistant');
+    c.p.kill(); limpio(c);
+  }
+  W.pagina = undefined;
 });

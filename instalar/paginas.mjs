@@ -34,18 +34,18 @@ const T = {
   es: {
     lang: 'es', base: '/conectar/', titulo: (a) => `Añadir Nonimo a ${a}`, abriendo: (a) => `Estamos abriendo ${a}. Si te pregunta, acepta instalar «nonimo».`,
     boton: (a) => `Abrir ${a}`, noabre: '¿No se abre?', noabre_p: (a) => `Comprueba que ${a} está instalado y vuelve a pulsar el botón. O añádelo a mano con esta línea en la terminal:`,
-    copiar: 'Copiar', copiado: 'Copiado', luego: 'Luego, en tu proyecto, pide a tu asistente: «Conecta mi app a Nonimo». Las claves te las pide el conector en tu ordenador, nunca aquí.',
+    copiar: 'Copiar', copiado: 'Copiado', luego: 'Luego, en tu proyecto, pide a tu asistente: «Conecta mi app a Nonimo».',
     codex_p: 'Codex no tiene botón de instalación. Pega esta línea en la terminal:', claude_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto:', gemini_p: 'Escribe esta línea en la terminal, en la carpeta de tu proyecto (Gemini te pedirá confiar en la carpeta):',
-    desktop_p: 'Descarga la extensión para Claude Desktop (.mcpb) desde nuestra página de versiones y ábrela con doble clic. Cada versión publica su huella sha256 y su sello de origen.', desktop_b: 'Descargar la extensión',
-    pie: '¿Atascado? Escríbenos a support@nonimo.ai.', seguro: 'Esta página no te pide nada y no envía nada.',
+    desktop_p: 'Descarga la extensión para Claude Desktop y ábrela con doble clic.', desktop_b: 'Descargar la extensión',
+    pie: '¿Atascado? Escríbenos a support@nonimo.ai.',
   },
   'en-au': {
     lang: 'en-AU', base: '/connect/', titulo: (a) => `Add Nonimo to ${a}`, abriendo: (a) => `We are opening ${a}. If it asks, accept installing “nonimo”.`,
     boton: (a) => `Open ${a}`, noabre: 'Didn’t open?', noabre_p: (a) => `Check that ${a} is installed and press the button again. Or add it by hand with this line in the terminal:`,
-    copiar: 'Copy', copiado: 'Copied', luego: 'Then, in your project, ask your assistant: “Connect my app to Nonimo”. The connector asks for the keys on your computer, never here.',
+    copiar: 'Copy', copiado: 'Copied', luego: 'Then, in your project, ask your assistant: “Connect my app to Nonimo”.',
     codex_p: 'Codex has no install button. Paste this line into the terminal:', claude_p: 'Type this line in the terminal, in your project folder:', gemini_p: 'Type this line in the terminal, in your project folder (Gemini asks you to trust the folder):',
-    desktop_p: 'Download the Claude Desktop extension (.mcpb) from our releases page and double-click it. Every version publishes its sha256 and its provenance.', desktop_b: 'Download the extension',
-    pie: 'Stuck? Email us at support@nonimo.ai.', seguro: 'This page asks you for nothing and sends nothing.',
+    desktop_p: 'Download the extension for Claude Desktop and double-click it.', desktop_b: 'Download the extension',
+    pie: 'Stuck? Email us at support@nonimo.ai.',
   },
 };
 const ASISTENTES = {
@@ -79,7 +79,7 @@ export function pagina(id, lengua) {
   }
   const csp = `default-src 'none'; style-src 'sha256-${sha(CSS)}'; ${guion ? `script-src 'sha256-${sha(guion)}'; ` : ''}img-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`;
   // frame-ancestors only works as a HEADER (_headers); the <meta> copy carries the rest, for hosts that drop the headers.
-  const html = `<!doctype html><html lang="${L.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${csp.replace("; frame-ancestors 'none'", '')}"><title>${esc(L.titulo(A.nombre))} · Nonimo Gateway</title><style>${CSS}</style></head><body><main class="c"><h1>${esc(L.titulo(A.nombre))}</h1>${cuerpo}<p>${esc(L.luego)}</p><p class="s">${esc(L.seguro)} ${esc(L.pie)}</p></main>${guion ? `<script>${guion}</script>` : ''}</body></html>`;
+  const html = `<!doctype html><html lang="${L.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${csp.replace("; frame-ancestors 'none'", '')}"><title>${esc(L.titulo(A.nombre))} · Nonimo Gateway</title><style>${CSS}</style></head><body><main class="c"><h1>${esc(L.titulo(A.nombre))}</h1>${cuerpo}<p>${esc(L.luego)}</p><p class="s">${esc(L.pie)}</p></main>${guion ? `<script>${guion}</script>` : ''}</body></html>`;
   return { html, csp, cabeceras: { 'Content-Security-Policy': csp, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=3600', 'X-Robots-Tag': 'noindex' } };
 }
 
