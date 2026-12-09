@@ -29,7 +29,7 @@ export function gatewayDe(url, env = process.env) {
  *   1. NONIMO_API set by the human / tests
  *   2. the API saved for this Gateway (unless it was stuck on .ai from 0.2.3 and NONIMO_REGION is explicitly set)
  *   3. NONIMO_REGION (eu | au)
- *   4. inferred from system locale / timezone (Australia → .com.au, Americas → .ai, Europe or unknown → .eu).
+ *   4. inferred from the time zone, then the system language (Australia → .com.au, Europe → .eu, Americas → .ai, unknown → .eu).
  * Production, or the test twin. Nothing else.
  */
 export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
@@ -38,6 +38,7 @@ export const HOSTS_DE_LA_API = Object.freeze(APIS.map((a) => new URL(a).hostname
 
 const MERCADOS_AI = new Set(['en-us', 'es-mx', 'es-ar', 'es-co', 'es-cl', 'es-pe', 'es-uy', 'es-pa', 'pt-br']);
 const TZ_AU = /^(Australia\/|Antarctica\/Macquarie$|Indian\/(Christmas|Cocos)$|Pacific\/Norfolk$)/;
+const TZ_EU = /^(Europe\/|Atlantic\/(Canary|Madeira|Azores)$|Africa\/Ceuta$)/;
 
 function apiPorDefecto(env = process.env) {
   let loc = String(env.NONIMO_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG || '').trim();
@@ -52,8 +53,13 @@ function apiPorDefecto(env = process.env) {
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { tz = ''; }
   }
   loc = loc.toLowerCase().replace('_', '-').split('.')[0];
-  if (loc === 'en-au' || TZ_AU.test(tz)) return API_DE_LA_REGION.au;
-  if (MERCADOS_AI.has(loc) || tz.startsWith('America/')) return 'https://api.nonimo.ai';
+  // The time zone first, then the language: an English (en-US) system in Madrid or Sydney is still in Europe or Australia
+  // (an assistant opened from the Dock often has no LANG, and Node then says en-US).
+  if (TZ_AU.test(tz)) return API_DE_LA_REGION.au;
+  if (TZ_EU.test(tz)) return API_DE_LA_REGION.eu;
+  if (tz.startsWith('America/')) return 'https://api.nonimo.ai';
+  if (loc === 'en-au') return API_DE_LA_REGION.au;
+  if (MERCADOS_AI.has(loc)) return 'https://api.nonimo.ai';
   return API_DE_LA_REGION.eu;
 }
 
