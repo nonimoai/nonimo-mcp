@@ -25,7 +25,7 @@ test('ARR-3: apiDe sin env/guardada resuelve por región (TZ/locale) sin caer en
   assert.equal(apiDe({ LANG: 'es_ES.UTF-8' }, 'https://api.nonimo.com.au'), 'https://api.nonimo.com.au');
 });
 
-test('ARR-3: porLaPagina manda lengua, adopta api canónica del Worker y no dice "type the code" en Tu Gateway (punto 7)', async () => {
+test('ARR-3: porLaPagina manda lengua y no dice "type the code" en Tu Gateway (punto 7); con NONIMO_API fijada NO adopta la api del Worker: la adopción la prueba region-gana.test.mjs', async () => {
   const peticiones = [];
   const srv = http.createServer(async (req, res) => {
     const chunks = [];

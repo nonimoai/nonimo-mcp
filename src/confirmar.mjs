@@ -18,7 +18,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, gatewayDe, APIS } from './config.mjs';
+import { apiDe, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
 import { api } from './red.mjs';
 import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
 import { texto as T, lenguaDelServidor } from './textos.mjs';
@@ -183,7 +183,11 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: 'Too many tries in a short time. Try again in an hour, or do it on the "Your Gateway" page.' }, true) };
   if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
-  const apiRespuesta = !env.NONIMO_API && typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base;
+  // The API this Gateway lives in, as the Worker names it (closed list). NONIMO_API (tests, self-hosted) and NONIMO_REGION (set by the
+  // person when they installed the connector) win: a Worker that does not know who the customer is yet (asked by email) must not move
+  // a European or Australian customer to api.nonimo.ai.
+  const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
+  const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
   const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
