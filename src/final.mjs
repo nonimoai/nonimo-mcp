@@ -2,7 +2,8 @@
 // person reads when the connection is done. ONE list, the same everywhere: finish_connection returns it, `conectar --terminar` prints
 // it, and the server's instructions, the `connect` command and llms.txt all end by showing it as it comes. Each option is backed by a
 // real tool of this connector (test/final.test.mjs checks it). No mechanics: no tool names, no keys, no restarts.
-// Languages: the ones the connector already speaks (en, es, es-vos, de); any other gets English and the assistant translates it.
+// Languages: en, es, es-vos, de, fr, it, pt (Portugal), pt-br, each by a native writer and an independent native reviewer; any other gets
+// English and the assistant translates it faithfully.
 import { idiomaDe } from './textos.mjs';
 
 /** The options, in order, with the tool that does each one (for the assistant, never shown to the person). */
@@ -73,6 +74,62 @@ const TEXTOS = {
     ],
     cierre: 'Wenn Sie nichts weiter brauchen, ist alles erledigt.',
   },
+  'fr': {
+    listo: (n) => (n === 1 ? 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, 1 donnée personnelle a été masquée, puis restituée correctement.' : 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, {n} données personnelles ont été masquées, puis restituées correctement.'.replace('{n}', String(n))),
+    pregunta: 'Que souhaitez-vous faire maintenant ? Donnez-moi simplement le numéro :',
+    opciones: [
+      'Protéger aussi les noms propres à votre entreprise (clients, projets, produits) : je cherche les listes dans un dossier de votre choix, et vous décidez lesquelles ajouter.',
+      'Installer l\'extension Nonimo dans votre navigateur, pour ChatGPT, Claude et Gemini.',
+      'Inviter votre équipe à utiliser l\'extension.',
+      'Connecter une autre IA (Gemini, Mistral, Azure OpenAI ou Claude).',
+      'Voir votre utilisation et ce qui a été masqué.',
+      'Ouvrir votre tableau de bord.',
+      'Tout annuler : demandez-moi simplement de déconnecter Nonimo.',
+    ],
+    cierre: 'Si vous n\'avez besoin de rien d\'autre, tout est prêt.',
+  },
+  'it': {
+    listo: (n) => (n === 1 ? 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova è stato coperto 1 dato personale, ed è tornato al suo posto senza errori.' : 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova sono stati coperti {n} dati personali, e sono tornati al loro posto senza errori.'.replace('{n}', String(n))),
+    pregunta: 'Cosa vuoi fare adesso? Dimmi solo il numero:',
+    opciones: [
+      'Proteggere anche i nomi della tua azienda (clienti, progetti, prodotti): cerco gli elenchi in una cartella che scegli tu, e decidi tu quali aggiungere.',
+      'Installare l\'estensione Nonimo nel browser, per ChatGPT, Claude e Gemini.',
+      'Invitare il tuo team a usare l\'estensione.',
+      'Collegare un\'altra IA (Gemini, Mistral, Azure OpenAI o Claude).',
+      'Vedere l\'utilizzo e cosa è stato coperto.',
+      'Aprire il tuo pannello.',
+      'Annullare tutto: basta chiedermi di disconnettere Nonimo.',
+    ],
+    cierre: 'Se è tutto, sei a posto.',
+  },
+  'pt': {
+    listo: (n) => (n === 1 ? 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, 1 dado pessoal foi ocultado e voltou corretamente.' : 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, {n} dados pessoais foram ocultados e voltaram corretamente.'.replace('{n}', String(n))),
+    pregunta: 'O que quer fazer a seguir? Basta dizer-me o número:',
+    opciones: [
+      'Proteger também os nomes da sua empresa (clientes, projetos, produtos): procuro as listas numa pasta à sua escolha e decide quais acrescentar.',
+      'Instalar a extensão Nonimo no seu navegador, para ChatGPT, Claude e Gemini.',
+      'Convidar a sua equipa para a extensão.',
+      'Ligar outra IA (Gemini, Mistral, Azure OpenAI ou Claude).',
+      'Ver a sua utilização e o que foi ocultado.',
+      'Abrir o seu painel.',
+      'Desfazer tudo: basta pedir-me que desligue o Nonimo.',
+    ],
+    cierre: 'Se for tudo, já está tudo pronto.',
+  },
+  'pt-br': {
+    listo: (n) => (n === 1 ? 'Pronto: seu app agora passa pelo seu Gateway. No teste, 1 dado pessoal foi coberto e voltou certinho.' : 'Pronto: seu app agora passa pelo seu Gateway. No teste, {n} dados pessoais foram cobertos e voltaram certinho.'.replace('{n}', String(n))),
+    pregunta: 'O que você quer fazer agora? É só me dizer o número:',
+    opciones: [
+      'Proteger também os nomes da sua empresa (clientes, projetos, produtos): eu procuro as listas numa pasta que você escolher, e você decide quais entram.',
+      'Instalar a extensão do Nonimo no seu navegador, para ChatGPT, Claude e Gemini.',
+      'Convidar sua equipe para usar a extensão.',
+      'Conectar outra IA (Gemini, Mistral, Azure OpenAI ou Claude).',
+      'Ver seu uso e o que foi coberto.',
+      'Abrir seu painel.',
+      'Desfazer tudo: é só me dizer “desconecte o Nonimo”.',
+    ],
+    cierre: 'Se era só isso, está tudo pronto.',
+  },
 };
 export const IDIOMAS_FINALES = Object.freeze(Object.keys(TEXTOS));
 
@@ -84,6 +141,10 @@ export function idiomaFinal(pedido, env) {
     if (p.startsWith('es')) return { l: 'es', traducir: false };
     if (p.startsWith('de')) return { l: 'de', traducir: false };
     if (p.startsWith('en')) return { l: 'en', traducir: false };
+    if (p.startsWith('fr')) return { l: 'fr', traducir: false };
+    if (p.startsWith('it')) return { l: 'it', traducir: false };
+    if (p.startsWith('pt-br')) return { l: 'pt-br', traducir: false };
+    if (p.startsWith('pt')) return { l: 'pt', traducir: false };
     return { l: 'en', traducir: true };
   }
   return { l: idiomaDe(env), traducir: false };

@@ -419,7 +419,10 @@ test('0.2.3 finish_connection: test through the Gateway → the page shows step 
   const es = await c.llamar('finish_connection', { provider: 'openai', language: 'es-ES' });
   assert.equal(es.message_for_the_person, mensajeFinal('es', 3)); assert.match(es.how_to_show, /exactly as it is\./);
   const fr = await c.llamar('finish_connection', { provider: 'openai', language: 'fr' });
-  assert.equal(fr.language, 'en'); assert.match(fr.how_to_show, /translated faithfully into their language/);
+  assert.equal(fr.language, 'fr'); assert.equal(fr.message_for_the_person, mensajeFinal('fr', 3));
+  const nl = await c.llamar('finish_connection', { provider: 'openai', language: 'nl' });
+  assert.equal(nl.language, 'en'); assert.match(nl.how_to_show, /translated faithfully into their language/);
+  assert.doesNotMatch(fr.how_to_show, /translated/);
   assert.equal((await c.llamar('finish_connection', { provider: 'openai', remove_provider_key_from_env: 'NONIMO_GATEWAY_KEY' })).error, 'bad_variable', 'never its own lines');
   c.p.kill(); nadaSecreto(c);
 });

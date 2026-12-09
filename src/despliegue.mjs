@@ -88,11 +88,35 @@ const LEEME = {
     otros: 'Intune oder Google Workspace: dieselben Werte in deren Konsole. Erweiterungs-ID (Chrome) {chrome} · (Edge) {edge} · Installation erzwingen. Richtlinie der Erweiterung: Gateway = {gateway}, GatewayCodigo = der Büro-Code aus dieser Datei{modo}.',
     codigo: 'Die Datei enthält Ihren Büro-Code: Geben Sie ihn nur der Person, die Ihre Rechner verwaltet. Ein neuer Büro-Code (team deploy_file erneut) ersetzt diesen; bereits verbundene Rechner funktionieren weiter.',
   },
+  'fr': {
+    mac: ['Nonimo sur tous les Mac du bureau', 'Chargez nonimo-extension.mobileconfig dans votre MDM (Jamf, Kandji, Intune pour Mac…) comme profil personnalisé pour les ordinateurs, ou double-cliquez dessus sur un Mac et approuvez-le dans Réglages Système › Gestion des appareils.', 'Chrome et Edge installent l\'extension Nonimo depuis leur boutique et la connectent d\'eux-mêmes à votre Gateway. Personne n\'a rien à saisir.', 'Vérification : chrome://policy affiche ExtensionInstallForcelist, et l\'extension indique « Installée par votre organisation ».'],
+    windows: ['Nonimo sur tous les PC Windows du bureau', 'Importez nonimo-extension.reg avec une stratégie de groupe (Ordinateur › Préférences › Registre), ou double-cliquez dessus en tant qu\'administrateur sur un ordinateur.', 'Chrome et Edge installent l\'extension Nonimo depuis leur boutique et la connectent d\'eux-mêmes à votre Gateway. Personne n\'a rien à saisir.', 'Vérification : chrome://policy et edge://policy affichent ExtensionInstallForcelist.'],
+    otros: 'Intune ou Google Workspace : reprenez les mêmes valeurs dans leur console. ID de l\'extension (Chrome) {chrome} · (Edge) {edge} · installation forcée. Stratégie de l\'extension : Gateway = {gateway}, GatewayCodigo = le code de bureau de ce fichier{modo}.',
+    codigo: 'Ce fichier contient votre code de bureau : ne le transmettez qu\'à la personne qui gère vos ordinateurs. Un nouveau code de bureau (en relançant team deploy_file) remplace celui-ci ; les ordinateurs déjà connectés continuent de fonctionner.',
+  },
+  'it': {
+    mac: ['Nonimo su tutti i Mac dell\'ufficio', 'Carica nonimo-extension.mobileconfig nel tuo MDM (Jamf, Kandji, Intune per Mac…) come profilo personalizzato per i computer, oppure aprilo con un doppio clic su un Mac e approvalo in Impostazioni di Sistema › Gestione dispositivi.', 'Chrome ed Edge installano da soli l\'estensione Nonimo dal loro store e la collegano al tuo Gateway. Nessuno deve scrivere nulla.', 'Verifica: chrome://policy mostra ExtensionInstallForcelist, e l\'estensione indica «Installata dalla tua organizzazione».'],
+    windows: ['Nonimo su tutti i computer Windows dell\'ufficio', 'Importa nonimo-extension.reg con un Criterio di gruppo (Computer › Preferenze › Registro di sistema) oppure aprilo con un doppio clic come amministratore su un computer.', 'Chrome ed Edge installano da soli l\'estensione Nonimo dal loro store e la collegano al tuo Gateway. Nessuno deve scrivere nulla.', 'Verifica: chrome://policy e edge://policy mostrano ExtensionInstallForcelist.'],
+    otros: 'Intune o Google Workspace: usa gli stessi valori nella loro console. ID dell\'estensione (Chrome) {chrome} · (Edge) {edge} · installazione forzata. Criterio dell\'estensione: Gateway = {gateway}, GatewayCodigo = il codice ufficio di questo file{modo}.',
+    codigo: 'Il file contiene il tuo codice ufficio: condividilo solo con chi gestisce i tuoi computer. Un nuovo codice ufficio (eseguendo di nuovo team deploy_file) sostituisce questo; i computer già collegati continuano a funzionare.',
+  },
+  'pt': {
+    mac: ['Nonimo em todos os Mac do escritório', 'Carregue o nonimo-extension.mobileconfig no seu MDM (Jamf, Kandji, Intune para Mac…) como perfil personalizado para os computadores, ou abra-o com duplo clique num Mac e aprove-o em Definições do Sistema › Gestão de dispositivos.', 'O Chrome e o Edge instalam sozinhos a extensão Nonimo a partir da loja e ligam-na ao seu Gateway. Ninguém tem de escrever nada.', 'Verificar: chrome://policy mostra ExtensionInstallForcelist e a extensão aparece como «Instalada pela sua organização».'],
+    windows: ['Nonimo em todos os computadores Windows do escritório', 'Importe o nonimo-extension.reg com uma Política de Grupo (Computador › Preferências › Registo) ou abra-o com duplo clique como administrador num computador.', 'O Chrome e o Edge instalam sozinhos a extensão Nonimo a partir da loja e ligam-na ao seu Gateway. Ninguém tem de escrever nada.', 'Verificar: chrome://policy e edge://policy mostram ExtensionInstallForcelist.'],
+    otros: 'Intune ou Google Workspace: use os mesmos valores na respetiva consola. ID da extensão (Chrome) {chrome} · (Edge) {edge} · instalação forçada. Política da extensão: Gateway = {gateway}, GatewayCodigo = o código de escritório deste ficheiro{modo}.',
+    codigo: 'Este ficheiro tem o seu código de escritório: partilhe-o só com quem gere os seus computadores. Um código de escritório novo (team deploy_file outra vez) substitui este; os computadores já ligados continuam a funcionar.',
+  },
+  'pt-br': {
+    mac: ['Nonimo em todos os Macs do escritório', 'Carregue nonimo-extension.mobileconfig no seu MDM (Jamf, Kandji, Intune para Mac…) como perfil personalizado dos computadores, ou dê dois cliques nele em um Mac e aprove em Ajustes do Sistema › Gerenciamento de Dispositivos.', 'O Chrome e o Edge instalam a extensão do Nonimo pela loja deles e conectam ao seu Gateway sozinhos. Ninguém precisa digitar nada.', 'Para conferir: chrome://policy mostra ExtensionInstallForcelist, e a extensão aparece como “Instalada pela sua organização”.'],
+    windows: ['Nonimo em todos os computadores Windows do escritório', 'Importe nonimo-extension.reg com uma Política de Grupo (Computador › Preferências › Registro) ou dê dois cliques nele como administrador em um computador.', 'O Chrome e o Edge instalam a extensão do Nonimo pela loja deles e conectam ao seu Gateway sozinhos. Ninguém precisa digitar nada.', 'Para conferir: chrome://policy e edge://policy mostram ExtensionInstallForcelist.'],
+    otros: 'Intune ou Google Workspace: use os mesmos valores no console deles. ID da extensão (Chrome) {chrome} · (Edge) {edge} · instalação forçada. Política da extensão: Gateway = {gateway}, GatewayCodigo = o código de escritório deste arquivo{modo}.',
+    codigo: 'Este arquivo traz o código do seu escritório: compartilhe só com quem cuida dos seus computadores. Um código de escritório novo (team deploy_file outra vez) substitui este; os computadores que já estão conectados continuam funcionando.',
+  },
 };
 
-/** The README next to the file, in the person's language (es-vos → es; anything else → en). */
+/** The README next to the file, in the person's language (es-vos → es; a language without a README → en). */
 export function leeme(sistema, lengua, { gateway, taparSiempre = true }) {
-  const L = LEEME[String(lengua).startsWith('es') ? 'es' : lengua === 'de' ? 'de' : 'en'];
+  const L = LEEME[String(lengua).startsWith('es') ? 'es' : LEEME[lengua] ? lengua : 'en'];
   const [titulo, ...pasos] = L[sistema];
   const otros = L.otros.replace('{chrome}', ID_CHROME).replace('{edge}', ID_EDGE).replace('{gateway}', new URL(gateway).origin).replace('{modo}', taparSiempre ? ', Modo = tapar_siempre' : '');
   return `${titulo}\n${'='.repeat(titulo.length)}\n\n${pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\n${otros}\n\n${L.codigo}\n`;

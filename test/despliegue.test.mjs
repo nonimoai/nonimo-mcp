@@ -46,7 +46,8 @@ test('the README: in the person\'s language, with the ids and the Gateway for In
   assert.match(leeme('windows', 'es', O), /^Nonimo en todos los Windows de la oficina/);
   assert.match(leeme('mac', 'es-vos', O), /^Nonimo en todos los Mac/);
   assert.match(leeme('mac', 'de', O), /^Nonimo auf allen Macs/);
-  assert.match(leeme('mac', 'fr', O), /^Nonimo for every Mac/);
+  assert.match(leeme('mac', 'fr', O), /^Nonimo sur tous les Mac/);
+  assert.match(leeme('mac', 'pt-br', O), /^Nonimo/); assert.match(leeme('mac', 'nl', O), /^Nonimo for every Mac/);
   const t = leeme('windows', 'en', O);
   assert.ok(t.includes(ID_CHROME) && t.includes(ID_EDGE) && t.includes('Gateway = https://k7m2qd9x.gw.nonimo.ai'));
   assert.ok(!t.includes('NGO-'), 'the README never holds the code');

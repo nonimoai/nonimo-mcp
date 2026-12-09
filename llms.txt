@@ -74,7 +74,7 @@ Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2 too
 
 ## The end (always)
 The last thing the person reads is the message `finish_connection` (or `conectar --terminar`) gives, shown exactly as it comes, in
-their language (pass `language`; English, Spanish and German come ready, any other you translate faithfully). In English:
+their language (pass `language`; English, Spanish, German, French, Italian and Portuguese (Portugal and Brazil) come ready; any other you translate faithfully). In English:
 
     Done: your app now goes through your Gateway. In the test, 3 personal details were covered and came back correctly.
 

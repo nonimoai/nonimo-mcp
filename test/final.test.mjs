@@ -25,7 +25,7 @@ export function llevaLaLista(t) {
   return JSON.stringify(vista) === JSON.stringify(opcionesDe('en').map((o, n) => `${n + 1}. ${o}`));
 }
 /** The phrases a person must never be told (Joaquín, 9-dic). */
-export const PROHIBIDO = /\b(restart|reload|relaunch|paste (it |this |that )?again|reinici\w*|recarg\w*|vuelve a pegar|volvé a pegar|neu (starten|laden)|erneut einfügen)\b|@l[a]test\b/i;
+export const PROHIBIDO = /\b(restart|reload|relaunch|paste (it |this |that )?again|reinici\w*|recarg\w*|recarreg\w*|vuelve a pegar|volvé a pegar|neu (starten|laden)|erneut einfügen|redémarr\w*|relanc\w* (l'|votre )?(assistant|application|éditeur)|recharg\w*|riavvi\w*|ricaric\w*|ripristin\w*|riincoll\w*|recoll\w*|cole (de )?novo|cole outra vez)\b|@l[a]test\b/i;
 
 test('the final message: 7 options, each one a real tool, the same order in every language', () => {
   const nombres = new Set(herramientas().map((t) => t.name));
@@ -44,8 +44,42 @@ test('the final message: 7 options, each one a real tool, the same order in ever
   assert.match(mensajeFinal('es', 1), /se tapó 1 dato personal y volvió bien/);
   assert.match(mensajeFinal('de', 2), /wurden 2 personenbezogene Angaben/);
   assert.deepEqual(idiomaFinal('es_AR', {}), { l: 'es-vos', traducir: false });
-  assert.deepEqual(idiomaFinal('it', {}), { l: 'en', traducir: true });
+  assert.deepEqual(idiomaFinal('ja', {}), { l: 'en', traducir: true });
   assert.equal(idiomaFinal('', { NONIMO_LANG: 'de' }).l, 'de');
+});
+
+/** What each option must say, per language (order AND meaning): one anchor per option. Brand names are anchors everywhere. */
+const SENTIDO = {
+  en: [/names/, /extension.*browser/, /team/, /another AI/, /usage/, /panel/, /Undo everything.*disconnect Nonimo/],
+  es: [/nombres/, /extensión.*navegador/, /equipo/, /otra IA/, /usado/, /panel/, /Deshacerlo todo.*desconecta Nonimo/],
+  'es-vos': [/nombres/, /extensión.*navegador/, /equipo/, /otra IA/, /usó/, /panel/, /Deshacer todo.*desconectá Nonimo/],
+  de: [/Namen/, /Erweiterung.*Browser/, /Team/, /weitere KI/, /genutzt/, /Dashboard/, /rückgängig.*Nonimo trennen/],
+  fr: [/noms/, /extension.*navigateur/, /équipe/, /autre IA/, /utilisation/, /tableau de bord/, /annuler.*déconnecter Nonimo/],
+  it: [/nomi/, /estensione.*browser/, /team/, /altra IA/, /utilizzo/, /pannello/, /Annullare tutto.*disconnettere Nonimo/],
+  pt: [/nomes/, /extensão.*navegador/, /equipa/, /outra IA/, /utilização/, /painel/, /Desfazer tudo.*desligue o Nonimo/],
+  'pt-br': [/nomes/, /extensão.*navegador/, /equipe/, /outra IA/, /uso/, /painel/, /Desfazer tudo.*desconecte o Nonimo/],
+};
+/** Do these 7 options say, in this order, what the 7 tools do? */
+export function mismoSentido(l, ops) {
+  const s = SENTIDO[l];
+  return Array.isArray(ops) && ops.length === 7 && ops.every((o, i) => s[i].test(o))
+    && /ChatGPT, Claude/.test(ops[1]) && /Gemini, Mistral, Azure OpenAI/.test(ops[3]);
+}
+
+test('fr, it, pt and pt-br: the 7 options in the same order and meaning as every other language (planted reds)', () => {
+  assert.deepEqual([...IDIOMAS_FINALES].sort(), ['de', 'en', 'es', 'es-vos', 'fr', 'it', 'pt', 'pt-br']);
+  for (const l of IDIOMAS_FINALES) assert.ok(mismoSentido(l, opcionesDe(l)), `${l}: ${opcionesDe(l).join(' | ')}`);
+  for (const [p, l] of [['fr-FR', 'fr'], ['fr_CA', 'fr'], ['it', 'it'], ['pt-PT', 'pt'], ['pt', 'pt'], ['pt-BR', 'pt-br'], ['pt_br', 'pt-br']]) assert.deepEqual(idiomaFinal(p, {}), { l, traducir: false }, p);
+  assert.deepEqual(idiomaFinal('nl', {}), { l: 'en', traducir: true }, 'only languages outside the list are translated by the assistant');
+  assert.match(mensajeFinal('fr', 1), /^C'est fait/); assert.match(mensajeFinal('pt-br', 2), / 2 /);
+  for (const l of ['fr', 'it', 'pt', 'pt-br']) { assert.ok(!mensajeFinal(l, 2).includes('{n}'), l); assert.ok(!mensajeFinal(l, 1).includes('{n}'), l); }
+  // Planted reds: two options swapped, one dropped, one changed in meaning.
+  for (const l of IDIOMAS_FINALES) {
+    const o = [...opcionesDe(l)];
+    assert.ok(!mismoSentido(l, [o[1], o[0], ...o.slice(2)]), `${l}: swapped`);
+    assert.ok(!mismoSentido(l, o.slice(0, 6)), `${l}: dropped`);
+    assert.ok(!mismoSentido(l, [...o.slice(0, 6), o[5]]), `${l}: undo replaced`);
+  }
 });
 
 test('the same list everywhere: llms.txt carries it word for word; the instructions and the connect command end with finish_connection', () => {
