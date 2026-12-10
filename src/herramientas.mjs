@@ -23,7 +23,7 @@ import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
 import { avance } from './confirmar.mjs';
-import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
+import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -381,7 +381,11 @@ async function ponerClave(ctx, args, op) {
     if (!panelKey) return mal(ctx, 'panel_key_missing', { next: 'Call save_keys with the keys file.' });
     const k = leerClaveDeProveedor(ctx, args);
     // (revisión de 782abfa) No key in the project: the guided wait in the panel, here. Nothing else changes (no new access key, no .env).
-    if (k.sinClave) return res(ctx, { ok: true, ...(await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre)) });
+    if (k.sinClave) {
+      const w = await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre, op);
+      if (w.fallo) { const { fallo, ...mas } = w; return mal(ctx, fallo, { provider: k.prov, ...mas }); }
+      return res(ctx, { ok: true, ...w });
+    }
     if (k.r) return k.r;
     const p = panel(gw, panelKey);
     // Does this Gateway serve that provider? (Gemini, Azure OpenAI, Mistral: when its OpenAI-compatible door points there.)
@@ -675,22 +679,40 @@ Object.assign(H, H2, H3);
  * Otherwise: the panel opened, «your turn» on the Nonimo page, a mark for `status` (step 1 when the key appears, «I stopped waiting» after
  * MINUTOS_ESPERANDO_LA_CLAVE) and the guided message for the person. → the fields to add to the answer.
  */
-async function esperarLaClave(ctx, gw, pk, prov, variable) {
+async function esperarLaClave(ctx, gw, pk, prov, variable, op = 'poner_clave') {
+  // (0.2.6, Antigravity 6) The panel first: a refused panel key, a Gateway that does not answer or a provider it does not serve are SAID,
+  // never waited for (and nothing is opened). `{fallo}` → the caller turns it into its error.
   const aj = await panel(gw, pk).get('/api/ajustes');
-  const A = aj.codigo === 200 ? (aj.json ?? {}) : {};
+  if (aj.codigo === 401) return { fallo: 'panel_key_rejected' };
+  if (aj.codigo !== 200) return { fallo: 'gateway_unreachable' };
+  const A = aj.json ?? {};
   const provs = proveedoresDe(A);
+  if (!servidos(A).includes(prov)) return { fallo: 'provider_not_served_by_this_gateway', served: servidos(A),
+    tell_the_person: paraLaPersona(ctx, 'c_prov_no_servido', { prov: nombreDe(prov) }),
+    hint: `${nombreDe(prov)} is not in this Gateway yet, so its key cannot go in (on any panel version). If the person asks you to add it: gateway_action add_provider ${prov} (no code: the account holder confirms it from the one-time email link; then the Gateway takes a few minutes; status shows it in providers_served). Then call this tool again.` };
+  const salidas = provs.filter((x) => x.puerta === 'openai').length;
+  // (0.2.6, Antigravity 6) Replacing: the OLD key in the panel is not the new one. Open the panel and say where to replace it; no wait
+  // (the panel cannot tell old from new) and no «step 1» (it was already done).
+  if (op === 'cambiar_clave' && provs.some((x) => x.id === prov && x.clave)) {
+    const abierto = await abrirElPanel(ctx);
+    const guia = guiaCambiarClave(ctx, { prov, panel: abierto, salidas });
+    return { provider_key: { provider: prov, variable, in_project: false, old_key_in_gateway: true }, waiting_for_the_new_key: true,
+      panel_opened: abierto.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
+      tell_the_person: guia.lineas.join('\n'),
+      next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Do not call status in a loop: the panel cannot tell the old key from the new one. When the person says they have replaced it, test with provider ${prov}.` };
+  }
   if (provs.some((x) => x.id === prov && x.clave)) {
     await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
     return { provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` };
   }
-  const op = await abrirElPanel(ctx);
+  const pa = await abrirElPanel(ctx);
   await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // «your turn» on the Nonimo page
   marcarEspera(ctx.env, gw.id, prov);
-  const guia = guiaSinClave(ctx, { prov, panel: op, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
-    principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas: provs.filter((x) => x.puerta === 'openai').length });
+  const guia = guiaSinClave(ctx, { prov, panel: pa, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
+    principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas });
   return { provider_key: { provider: prov, variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true,
-    panel_opened: op.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
-    tell_the_person: guia.lineas.join('\n'),
+    panel_opened: pa.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
+    tell_the_person: guia.lineas.join('\n'),   // the same message as conectar
     next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Then call status every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until provider_key_in_gateway.${prov} is true; do not ask the person anything meanwhile. Then test with provider ${prov}; only when it passes, change the app's code (connect_project says how), then finish_connection.${guia.pasoUnoNoSirve ? ' This Gateway is older than 0.1.13: if the person asks you to update it, gateway_action update (no code; the keys stay).' : ''} If status answers provider_key_wait_timed_out, show its tell_the_person and stop calling status until the person says the key is saved.` };
 }
 const abrirElPanel = async (ctx) => { const r = await H_R1.open_panel(ctx, {}, AYUDA); try { return JSON.parse(r.content[0].text); } catch { return {}; } };

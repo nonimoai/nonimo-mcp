@@ -57,7 +57,7 @@ export function frasesFijas(src) {
   }
   // 3 · (0.2.5, Antigravity 2) `guia` is ONLY the guided message of src/guia.mjs (built from the catalogue), never a variable of its own.
   for (const m of sinComentarios.matchAll(/\b(?:const|let|var)\s+guia\s*=\s*/g)) {
-    if (!/^guiaSinClave\(/.test(sinComentarios.slice(m.index + m[0].length))) malas.push(`${linea(src, m.index)}: guia = ${expresion(sinComentarios, m.index + m[0].length).trim().slice(0, 100)}`);
+    if (!/^guia(SinClave|CambiarClave)\(/.test(sinComentarios.slice(m.index + m[0].length))) malas.push(`${linea(src, m.index)}: guia = ${expresion(sinComentarios, m.index + m[0].length).trim().slice(0, 100)}`);
   }
   for (const m of sinComentarios.matchAll(/\bguia\s*=(?!=)/g)) if (!/(const|let|var)\s+$/.test(sinComentarios.slice(Math.max(0, m.index - 8), m.index))) malas.push(`${linea(src, m.index)}: guia reassigned`);
   return malas;
@@ -98,7 +98,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/conectar.mjs', "decir(P('c_enlazado', { gw: l.gateway }));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
     // (0.2.5, Antigravity 2) The guided message is ONLY src/guia.mjs's: a `guia` of one's own, or one changed afterwards, is caught.
     ['src/conectar.mjs', "const guia = guiaSinClave(", "const guia = { lineas: ['Paste your key in the panel please.'] } || guiaSinClave("],
-    ['src/herramientas.mjs', "tell_the_person: guia.lineas.join('\\n'),", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',"],
+    ['src/herramientas.mjs', "tell_the_person: guia.lineas.join('\\n'),   // the same message", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',   // the same message"],
     ['src/conectar.mjs', "decir(guia.lineas.join('\\n'));", "guia = { lineas: ['Paste it in the panel please.'] }; decir(guia.lineas.join('\\n'));"],
     ['src/mas.mjs', "say: paraLaPersona(ctx, 'gasto_aprox',", "say: `about ${importe(usd)} ${L.currency}`, x: ('gasto_aprox',"],
     ['src/mas.mjs', "total_for_the_person: gastoVisible(ctx, Number(total.usd), L)", "total_for_the_person: `About ${total.usd} USD this month`"],

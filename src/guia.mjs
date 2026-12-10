@@ -46,6 +46,20 @@ export function guiaSinClave(ctx, { prov = null, panel = {}, version = null, pri
   return { lineas, pasoUnoNoSirve, orden };
 }
 
+/**
+ * (0.2.6, Antigravity 6) change_provider_key when the OLD key is in the panel and the new one is not in the project: where to replace
+ * it (Settings → AI providers → Replace key, the same in panels 0.1.12 and 0.1.13). Nothing to wait for: the panel cannot tell an old
+ * key from a new one, so the person says when it is done. → { lineas, orden }.
+ */
+export function guiaCambiarClave(ctx, { prov, panel = {}, salidas = 0 } = {}) {
+  const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
+  const orden = [prov, ...Object.keys(PAGINAS_DE_CLAVES).filter((x) => x !== prov)];
+  const lineas = [P(panel.opened ? 'sk_abierto' : 'sk_no_abierto'), ...(!panel.opened && panel.tell_the_person ? [panel.tell_the_person] : []), '',
+    P('sk_crear_nueva'), ...orden.map(lineaDeProveedor), '',
+    P('sk_cambiar', { prov: nombreDe(prov), ajustes: P('pn_ajustes'), seccion: P(Number(salidas) > 1 ? 'pn_varios' : 'pn_proveedores'), boton: P('pn_cambiar') })];
+  return { lineas, orden };
+}
+
 // (MCP way) install_keys started a wait for this Gateway's provider key: `status` tells the Nonimo page «step 1 done» (clave_puesta) the
 // first time it sees the key, as `conectar` does. Kept 0600 in the user's private config; a day later it is forgotten.
 const fMarcas = (env) => path.join(carpetaDeConfig(env), 'provider-key-wait-mcp.json');

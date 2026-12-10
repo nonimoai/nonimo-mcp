@@ -79,8 +79,8 @@ test('ARR-3: porLaPagina manda lengua y no dice "type the code" en Tu Gateway (p
   }
 });
 
-test('ARR-3: versión 0.2.5 y cabecera User-Agent actualizada', async () => {
-  assert.equal(VERSION, '0.2.5');
+test('ARR-3: versión 0.2.6 y cabecera User-Agent actualizada', async () => {
+  assert.equal(VERSION, '0.2.6');
   let ua = '';
   const srv = http.createServer((req, res) => {
     ua = req.headers['user-agent'] ?? '';
@@ -90,7 +90,7 @@ test('ARR-3: versión 0.2.5 y cabecera User-Agent actualizada', async () => {
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   try {
     await api(`http://127.0.0.1:${srv.address().port}`).post('/v1/test', {});
-    assert.equal(ua, 'nonimo-mcp/0.2.5');
+    assert.equal(ua, 'nonimo-mcp/0.2.6');
   } finally {
     srv.close();
   }

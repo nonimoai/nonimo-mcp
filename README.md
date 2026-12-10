@@ -12,8 +12,8 @@ only to the customer's own `https://<id>.gw.nonimo.ai`. No key goes back to the 
 three are chosen at `signup` with `provider`, Azure with `azure_resource` and an email link the person opens; the
 connector checks what the Gateway serves and sends nothing otherwise).
 
-**The account holder confirms ONCE, on the Nonimo page** (0.2.3): linking, the keys, a provider key, provider changes, new access
-keys and team access. The tool returns a 6-letter code that the assistant shows in the chat; Nonimo emails the account holder a button
+**The account holder confirms ONCE, on the Nonimo page** (0.2.3): linking, the keys, a provider key, new access
+keys and team access (0.2.5: provider changes have no code; the account holder confirms them from the one-time link Nonimo emails). The tool returns a 6-letter code that the assistant shows in the chat; Nonimo emails the account holder a button
 (or their open "Your Gateway" page shows the request: which assistant, which folder, what changes), they type the code and confirm.
 One confirmation covers the whole setup for 45 minutes. **The connector never opens a window of its own.** Sign-up, payment and
 cancellation are confirmed on their own pages (the email button, Paddle, the email links). Reading tools never ask.
@@ -30,6 +30,9 @@ opened in the store with the person's line), `open_panel` (the Gateway panel, al
 **Install.** `npx -y @nonimo/mcp@0.2` (one line per assistant in `llms.txt`; the 0.2.x line, never `latest`). Published only from GitHub Actions, with npm provenance.
 It is a plain MCP server over stdio, so any assistant that runs local MCP servers can use it; nothing in it depends on one assistant.
 - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2`
+- Claude Desktop: download the extension https://github.com/nonimoai/nonimo-mcp/releases/latest/download/nonimo.mcpb and
+  double-click it (Claude Desktop installs it; the same connector, built by GitHub Actions from the release tag, with its sha256 and
+  signed build provenance on the release page https://github.com/nonimoai/nonimo-mcp/releases/latest).
 - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2`
 - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2`
 - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2`, or for one project `.agents/mcp_config.json` →

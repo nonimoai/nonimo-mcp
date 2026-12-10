@@ -1320,6 +1320,77 @@ const NUEVOS_025F = {
 
 for (const [l, t] of Object.entries(NUEVOS_025F)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+/** (0.2.6, Antigravity 6) Replacing a provider key that is already in the panel: «Settings» → «AI providers» → «Replace key», EXACTLY as panels
+ *  0.1.12 and 0.1.13 name them (nav.settings, ajustes.proveedores / ajustes.varios_t with several outputs, clave.cambiar; es-AR and pt-BR
+ *  variants included). Same in both versions, for every provider the Gateway serves. */
+const NUEVOS_026 = {
+  "en": {
+    "pn_ajustes": "Settings",
+    "pn_proveedores": "AI providers",
+    "pn_varios": "Several AI providers on this Gateway",
+    "pn_cambiar": "Replace key",
+    "sk_crear_nueva": "First create the new key on your AI provider’s page and copy it:",
+    "sk_cambiar": "Your {prov} key is already saved in your Gateway. To replace it, go to “{ajustes}” → “{seccion}”, paste the new key in the {prov} section and click “{boton}”. Tell me when it is done and I will run the test."
+  },
+  "es": {
+    "pn_ajustes": "Ajustes",
+    "pn_proveedores": "Proveedores de IA",
+    "pn_varios": "Varios proveedores de IA en este Gateway",
+    "pn_cambiar": "Cambiar clave",
+    "sk_crear_nueva": "Primero crea la clave nueva en la página de tu proveedor de IA y cópiala:",
+    "sk_cambiar": "Tu clave de {prov} ya está guardada en tu Gateway. Para cambiarla, ve a «{ajustes}» → «{seccion}», pega la clave nueva en el apartado de {prov} y haz clic en «{boton}». Avísame cuando lo hayas hecho y hago la prueba."
+  },
+  "es-vos": {
+    "pn_ajustes": "Configuración",
+    "pn_proveedores": "Proveedores de IA",
+    "pn_varios": "Varios proveedores de IA en este Gateway",
+    "pn_cambiar": "Cambiar clave",
+    "sk_crear_nueva": "Primero creá la clave nueva en la página de tu proveedor de IA y copiala:",
+    "sk_cambiar": "Tu clave de {prov} ya está guardada en tu Gateway. Para cambiarla, andá a «{ajustes}» → «{seccion}», pegá la clave nueva en la sección de {prov} y hacé clic en «{boton}». Avisame cuando lo hayas hecho y hago la prueba."
+  },
+  "de": {
+    "pn_ajustes": "Einstellungen",
+    "pn_proveedores": "KI-Anbieter",
+    "pn_varios": "Mehrere KI-Anbieter in diesem Gateway",
+    "pn_cambiar": "Schlüssel ersetzen",
+    "sk_crear_nueva": "Erstellen Sie zuerst auf der Seite Ihres KI-Anbieters den neuen Schlüssel und kopieren Sie ihn:",
+    "sk_cambiar": "Ihr Schlüssel für {prov} ist bereits in Ihrem Gateway gespeichert. Um ihn zu ersetzen, gehen Sie zu „{ajustes}“ → „{seccion}“, fügen Sie den neuen Schlüssel im Abschnitt {prov} ein und klicken Sie auf „{boton}“. Sagen Sie mir Bescheid, wenn das erledigt ist, dann starte ich den Test."
+  },
+  "fr": {
+    "pn_ajustes": "Réglages",
+    "pn_proveedores": "Fournisseurs d’IA",
+    "pn_varios": "Plusieurs fournisseurs d’IA sur ce Gateway",
+    "pn_cambiar": "Remplacer la clé",
+    "sk_crear_nueva": "Créez d’abord la nouvelle clé sur la page de votre fournisseur d’IA et copiez-la :",
+    "sk_cambiar": "Votre clé {prov} est déjà enregistrée dans votre Gateway. Pour la remplacer, allez dans « {ajustes} » → « {seccion} », collez la nouvelle clé dans la section {prov} et cliquez sur « {boton} ». Dites-moi quand c’est fait et je lance le test."
+  },
+  "it": {
+    "pn_ajustes": "Impostazioni",
+    "pn_proveedores": "Fornitori di IA",
+    "pn_varios": "Più fornitori di IA su questo Gateway",
+    "pn_cambiar": "Sostituisci la chiave",
+    "sk_crear_nueva": "Prima crea la nuova chiave nella pagina del tuo fornitore di IA e copiala:",
+    "sk_cambiar": "La tua chiave di {prov} è già salvata nel tuo Gateway. Per sostituirla, vai in «{ajustes}» → «{seccion}», incolla la nuova chiave nella sezione {prov} e fai clic su «{boton}». Dimmi quando hai finito e avvio il test."
+  },
+  "pt": {
+    "pn_ajustes": "Definições",
+    "pn_proveedores": "Fornecedores de IA",
+    "pn_varios": "Vários fornecedores de IA neste Gateway",
+    "pn_cambiar": "Substituir chave",
+    "sk_crear_nueva": "Primeiro crie a nova chave na página do seu fornecedor de IA e copie-a:",
+    "sk_cambiar": "A sua chave de {prov} já está guardada no seu Gateway. Para a substituir, vá a «{ajustes}» → «{seccion}», cole a nova chave na secção {prov} e clique em «{boton}». Diga-me quando tiver terminado e eu faço o teste."
+  },
+  "pt-br": {
+    "pn_ajustes": "Configurações",
+    "pn_proveedores": "Provedores de IA",
+    "pn_varios": "Vários fornecedores de IA neste Gateway",
+    "pn_cambiar": "Substituir chave",
+    "sk_crear_nueva": "Primeiro crie a nova chave na página do seu provedor de IA e copie a chave:",
+    "sk_cambiar": "Sua chave de {prov} já está salva no seu Gateway. Para substituí-la, vá em “{ajustes}” → “{seccion}”, cole a nova chave na seção {prov} e clique em “{boton}”. Me avise quando terminar e eu faço o teste."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_026)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({

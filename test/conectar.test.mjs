@@ -24,7 +24,7 @@ const G = {};
 // (0.2.5) appKeys: the app keys the fake Gateway made (POST /api/aplicaciones crear); appsViejo: a Gateway older than 0.1.11 (404);
 // avanceViejo: a Worker that refuses `motivo`/`proveedor` in `avance` (the 0.2.5 connector must not care); version: the Gateway's.
 const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [], acceso: ACCESO, panel: PANEL,
-  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false, proveedores: null });
+  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false, proveedores: null, ajustesCodigo: 0 });
 reiniciar();
 
 before(async () => {
@@ -49,6 +49,7 @@ before(async () => {
       if (q.url.startsWith('/api/')) {
         if (q.headers.authorization !== `Bearer ${G.panel}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
+        if (q.url === '/api/ajustes' && G.ajustesCodigo) return j(G.ajustesCodigo, { error: 'x' });
         if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, ...(G.proveedores ? { proveedores: G.proveedores } : {}), proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true } });
         if (q.url === '/api/aplicaciones' && c?.accion === 'crear') {
           if (G.appsViejo) return j(404, { error: 'not_found' });
@@ -715,9 +716,9 @@ test('0.2.5 Antigravity 2 planted reds: the dead end of 3800973, no «your turn�
     ['callejón sin salida (como 3800973)', 'src/mas.mjs', 'if (k.sinClave) {', 'if (false) {'],
     ['sin avisar a la página', 'src/herramientas.mjs', "  await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
     ['sin marca para status', 'src/herramientas.mjs', '  marcarEspera(ctx.env, gw.id, prov);', ''],
-    ['sin abrir el panel', 'src/herramientas.mjs', '  const op = await abrirElPanel(ctx);', '  const op = {};'],
+    ['sin abrir el panel', 'src/herramientas.mjs', '  const pa = await abrirElPanel(ctx);', '  const pa = {};'],
     ['clave ya en el panel ignorada', 'src/herramientas.mjs', 'if (provs.some((x) => x.id === prov && x.clave)) {', 'if (false) {'],
-    ['set_provider_key otra vez callejón', 'src/herramientas.mjs', '    if (k.sinClave) return res(ctx, { ok: true, ...(await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre)) });', ''],
+    ['set_provider_key otra vez callejón', 'src/herramientas.mjs', '    if (k.sinClave) {', '    if (false) {'],
     ['sin «he dejado de esperar»', 'src/herramientas.mjs', '    else if (esperaAgotada(marca)) {', '    else if (false) {'],
     ['«he dejado de esperar» cada vez', 'src/herramientas.mjs', '      agotarEspera(ctx.env, gw.id);', ''],
     ['vn_no_esta vuelve a pedir el .env', 'src/textos.mjs', '"vn_no_esta": "{variable} is not in this project.', '"vn_no_esta": "{variable} is not in this project .env.'],
@@ -820,6 +821,91 @@ test('0.2.5 Antigravity 2 planted reds: the code without its action, one action 
       fs.writeFileSync(path.join(t, f), s.replace(de, a));
       const mal = await comprobarCodigoYNombre(path.join(t, 'src'));
       assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
+    } finally { fs.rmSync(t, { recursive: true, force: true }); }
+  }
+});
+
+// ── 0.2.6 (Antigravity 6, IMPORTANTE-1 y 2) change_provider_key with a key already in the panel; the panel's errors; a provider not served ──
+async function comprobarRevision6(bin) {
+  const mal = [];
+  const ok = (c, que) => { if (!c) mal.push(que); };
+  reiniciar(); G.version = '0.1.13';
+  const { h, d } = proyectoClaude();
+  const o = { h, cwd: d, bin };
+  const enlace = { gateway: `http://${host}`, provider: 'anthropic', variable: 'ANTHROPIC_API_KEY', files: 'app.py' };
+  await herramienta('link_account', enlace, o); G.aprobado = true; await herramienta('link_account', enlace, o);
+  await herramienta('install_keys', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  const desde = () => { const n = G.recibido.length; return () => G.recibido.slice(n); };
+  // IMPORTANTE-1: the old key is in the panel, the new one is not in the project → the panel opens and says WHERE to replace it.
+  G.claveAnthropic = true;
+  let nuevo = desde();
+  const c1 = await herramienta('change_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(c1.provider_key?.from !== 'the_panel' && !/^test with provider/.test(String(c1.next)), `change_provider_key does not take the OLD key for the new one (${String(c1._crudo).slice(0, 160)})`);
+  ok(nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel') && c1.panel_opened === true, 'change_provider_key opens the panel');
+  ok(/go to “Settings” → “AI providers”, paste the new key in the Claude \(Anthropic\) section and click “Replace key”/.test(String(c1.tell_the_person)), `change_provider_key says where to replace it (${String(c1.tell_the_person).slice(0, 300)})`);
+  ok(!nuevo().some((x) => x.cuerpo?.accion === 'avance' && (x.cuerpo.hechos === 1 || x.cuerpo.espera === true)), 'no false «step 1 done», no wait for a key that is already there');
+  ok(c1.waiting_for_the_new_key === true && /when the person says .*replaced/i.test(String(c1.next)), 'next: test when the person says it is replaced');
+  // IMPORTANTE-2 a: the panel key is refused (rotated) → panel_key_rejected, nothing opened, no wait.
+  G.claveAnthropic = false;
+  const panelBueno = G.panel; G.panel = 'z'.repeat(64); nuevo = desde();
+  const r1 = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(r1.error === 'panel_key_rejected', `401 → panel_key_rejected (${String(r1._crudo).slice(0, 160)})`);
+  ok(!nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel' || x.cuerpo?.espera === true), '401 → no panel, no wait');
+  G.panel = panelBueno;
+  // b: the Gateway does not answer → gateway_unreachable.
+  G.ajustesCodigo = 503; nuevo = desde();
+  const r2 = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(r2.error === 'gateway_unreachable', `503 → gateway_unreachable (${String(r2._crudo).slice(0, 160)})`);
+  ok(!nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel' || x.cuerpo?.espera === true), '503 → no panel, no wait');
+  // install_keys too: the Gateway keys are saved, and the provider key says why it could not be waited for.
+  const r2b = await herramienta('install_keys', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(r2b.provider_key?.error === 'gateway_unreachable' && r2b.waiting_for_the_provider_key === undefined, `install_keys: 503 → said, not waited for (${String(r2b._crudo).slice(0, 160)})`);
+  G.ajustesCodigo = 0;
+  // c: a provider this Gateway does not serve (0.1.12 and 0.1.13): first add it (one email to the account holder), never «paste it there».
+  for (const v of ['0.1.12', '0.1.13']) {
+    G.version = v; nuevo = desde();
+    const r3 = await herramienta('set_provider_key', { provider: 'gemini', variable: 'GEMINI_API_KEY' }, o);
+    ok(r3.error === 'provider_not_served_by_this_gateway' && /gateway_action add_provider/.test(String(r3.hint)), `${v} gemini not served → add it first (${String(r3._crudo).slice(0, 160)})`);
+    ok(/Your Gateway does not have Google Gemini yet, so that key cannot go in\. .*you confirm it once from the email Nonimo sends you/.test(String(r3.tell_the_person)), `${v}: the person reads why and how (${r3.tell_the_person})`);
+    ok(!nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel' || x.cuerpo?.espera === true), `${v} not served → no panel, no wait`);
+  }
+  return mal;
+}
+test('0.2.6 Antigravity 6 (IMPORTANTE-1, 2): change_provider_key never takes the old key; 401, a dead Gateway and a provider not served are said, not waited for', { timeout: 60000 }, async () => {
+  assert.deepEqual(await comprobarRevision6(), []);
+});
+test('0.2.6 Antigravity 6 planted reds: the published 0.2.5 (e0c6e15) fails these checks; and each part of the fix', { timeout: 300000 }, async () => {
+  const RAIZ = fileURLToPath(new URL('../', import.meta.url));
+  // The finding itself, against the code published as version 0.2.5 of the package (gitHead e0c6e15).
+  const t0 = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-e0c6e15-'));
+  try {
+    const tar = spawnSync('git', ['archive', 'e0c6e15', 'src', 'bin'], { cwd: RAIZ, maxBuffer: 64 * 1024 * 1024 });
+    if (tar.status === 0) {
+      spawnSync('tar', ['-x', '-C', t0], { input: tar.stdout });
+      fs.mkdirSync(path.join(t0, 'test'));
+      const m = await comprobarRevision6(path.join(t0, 'bin', 'nonimo-mcp.mjs'));
+      for (const x of [/does not take the OLD key/, /401 → panel_key_rejected/, /503 → gateway_unreachable/, /0\.1\.12 gemini not served/, /0\.1\.13 gemini not served/]) assert.ok(m.some((y) => x.test(y)), `🌱 0.2.5 → ${x} NOT reproduced: ${m.join(' | ')}`);
+    }
+  } finally { fs.rmSync(t0, { recursive: true, force: true }); }
+  const muta = [
+    ['cambiar toma la clave vieja', 'src/herramientas.mjs', "if (op === 'cambiar_clave' && provs.some((x) => x.id === prov && x.clave)) {", 'if (false) {'],
+    ['cambiar_clave no llega a la espera', 'src/herramientas.mjs', 'await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre, op);', 'await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre);'],
+    ['401 tragado', 'src/herramientas.mjs', "  if (aj.codigo === 401) return { fallo: 'panel_key_rejected' };", ''],
+    ['caído tragado', 'src/herramientas.mjs', "  if (aj.codigo !== 200) return { fallo: 'gateway_unreachable' };", ''],
+    ['no servido tragado', 'src/herramientas.mjs', '  if (!servidos(A).includes(prov)) return {', '  if (false) return {'],
+    ['install_keys se traga el fallo', 'src/mas.mjs', '      if (w.fallo) return h.res(', '      if (false) return h.res('],
+    ['cambiar sin decir dónde', 'src/guia.mjs', "P('sk_cambiar', ", "P('sk_crear', "],
+  ];
+  for (const [que, f, de, a] of muta) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-r6-'));
+    try {
+      fs.cpSync(path.join(RAIZ, 'src'), path.join(t, 'src'), { recursive: true });
+      fs.cpSync(path.join(RAIZ, 'bin'), path.join(t, 'bin'), { recursive: true });
+      fs.mkdirSync(path.join(t, 'test'));
+      const s = fs.readFileSync(path.join(t, f), 'utf8');
+      assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
+      fs.writeFileSync(path.join(t, f), s.replace(de, a));
+      assert.ok((await comprobarRevision6(path.join(t, 'bin', 'nonimo-mcp.mjs'))).length > 0, `🌱 ${que} → NOT caught`);
     } finally { fs.rmSync(t, { recursive: true, force: true }); }
   }
 });

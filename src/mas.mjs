@@ -498,7 +498,14 @@ export const H_MAS = {
       // (0.2.5, segunda revisión) After a rotation, when the previous key of this project stops working (local time), for a server or a deployment.
       ...(rotada ? { tell_the_person: paraLaPersona(ctx, anteriorHasta ? 'rot_reconexion' : 'rot_reconexion_ya', { hora: horaLocal(anteriorHasta) }) } : {}) };
     // (0.2.5, Antigravity 2) No provider key in the project: the SAME guided wait as conectar (herramientas.mjs `esperarLaClave`).
-    if (sinClave) return h.res(ctx, { ...hecho, ...(await h.esperarLaClave(ctx, c.gw, pk, sinClave.prov, sinClave.variable)) });
+    if (sinClave) {
+      const w = await h.esperarLaClave(ctx, c.gw, pk, sinClave.prov, sinClave.variable);
+      // (0.2.6, Antigravity 6) The Gateway keys ARE saved; the provider key could not be waited for: say why, as for a key in the project.
+      if (w.fallo) return h.res(ctx, { ...hecho, provider_key: { provider: sinClave.prov, sent: false, error: w.fallo, ...(w.served ? { served: w.served } : {}) },
+        ...(w.tell_the_person ? { tell_the_person: w.tell_the_person } : {}),
+        next: w.hint ?? (w.fallo === 'panel_key_rejected' ? 'The panel key was refused (rotated?): save_keys with the new keys file, then set_provider_key.' : 'The Gateway did not answer: try status in a minute, then set_provider_key.') });
+      return h.res(ctx, { ...hecho, ...w });
+    }
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
