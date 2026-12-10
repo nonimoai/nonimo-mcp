@@ -132,9 +132,10 @@ async function comprobaciones(dir) {
   for (const a of ['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au']) ok(C.apiDe({ NONIMO_API: a }) === a, `apiDe ${a}`);
   ok(C.apiDe({ NONIMO_API: 'https://api.nonimo.evil' }) === null && C.apiDe({ NONIMO_API: 'http://api.nonimo.eu' }) === null, 'apiDe: nothing else');
   ok(C.apiDe({ NONIMO_REGION: 'au' }) === 'https://api.nonimo.com.au' && C.apiDe({}, 'https://api.nonimo.com.au') === 'https://api.nonimo.com.au', 'apiDe: AU by region or by the account');
-  for (const [n, a, op] of [['install_keys', {}, 'conectar'], ['save_keys', {}, 'conectar'], ['link_account', {}, 'conectar'], ['set_provider_key', {}, 'poner_clave'], ['rotate_access_key', {}, 'rotar_claves'], ['remove_provider_key', {}, 'quitar_proveedor'], ['team', { action: 'remove' }, 'dar_acceso'], ['gateway_action', { action: 'add_provider' }, 'anadir_proveedor'], ['apps', { action: 'create' }, 'otro_proyecto']]) ok(K.operacionDe(n, a) === op, `${n} is confirmed on the page as ${op}`);
+  for (const [n, a, op] of [['install_keys', {}, 'conectar'], ['save_keys', {}, 'conectar'], ['link_account', {}, 'conectar'], ['set_provider_key', {}, 'poner_clave'], ['rotate_access_key', {}, 'rotar_claves'], ['remove_provider_key', {}, 'quitar_proveedor'], ['team', { action: 'remove' }, 'dar_acceso'], ['apps', { action: 'create' }, 'otro_proyecto']]) ok(K.operacionDe(n, a) === op, `${n} is confirmed on the page as ${op}`);
   for (const n of ['signup', 'billing', 'cancel_subscription', 'status', 'usage']) ok(K.operacionDe(n, {}) === null, `${n}: no question here`);
   ok(K.operacionDe('gateway_action', { action: 'activate' }) === null, 'activate: its own page');
+  for (const x of ['add_provider', 'remove_provider', 'set_providers']) ok(K.operacionDe('gateway_action', { action: x }) === null, `(Antigravity 2) ${x}: no code, the Worker's one email link is the confirmation`);
   const t = R.terminosDeLista(`A\n${TERMINOS[0]}\n${TERMINOS[0].toUpperCase()}\n12345\nana@x.example\n${'x'.repeat(121)}\n  ${TERMINOS[1]}  \n`, 'txt');
   ok(JSON.stringify(t.terminos) === JSON.stringify([TERMINOS[0], TERMINOS[1]]) && t.repetidos === 1 && t.descartados === 4, 'terminosDeLista: clean, deduplicated, no numbers/emails/too long');
   ok(JSON.stringify(R.terminosDeLista(`Cliente;Ciudad\n${TERMINOS[2]};Bilbao\n`, 'csv').terminos) === JSON.stringify([TERMINOS[2]]), 'csv with ; : first column, no header');
@@ -448,7 +449,8 @@ test('N1: a provider key that is not in the project is not a dead end; F16: dpo_
   const { c } = await conectado();
   const v = await c.llamar('set_provider_key', { provider: 'openai', variable: 'OPENAI_KEY_THAT_IS_NOT_THERE' });
   assert.equal(v.error, 'variable_not_found');
-  assert.match(v.hint, /install_keys WITHOUT provider and variable/); assert.match(v.hint, /set_provider_key/); assert.match(v.hint, /Never ask for the key in the chat/);
+  assert.match(v.hint, /call install_keys with provider openai/); assert.match(v.hint, /never edit \.env/); assert.match(v.hint, /Never ask for the key in the chat/);
+  assert.doesNotMatch(v.tell_the_person, /\.env/, '(Antigravity 2) vn_no_esta never asks to edit .env');
   S.recibido = [];
   const x = await c.llamar('dpo_report', { month: '2026-11', country: 'XX' });
   assert.equal(x.error, 'country_not_in_the_report_list'); assert.ok(x.allowed.includes('GB') && !x.allowed.includes('UK'));

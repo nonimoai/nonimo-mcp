@@ -8,8 +8,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ACCESO = 'a'.repeat(30) + 'ACCESO' + '1'.repeat(28);
 const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
@@ -422,8 +422,8 @@ test('0.2.5 planted reds: «.env» again, no provider when linking, a false step
     ['B-01 vincula sin proveedor', 'src/conectar.mjs', "const enlazar = { gateway: o.gateway, provider: prov ?? undefined, ", "const enlazar = { gateway: o.gateway, "],
     ['B-02 paso 1 falso al guardar las claves de Nonimo', 'src/mas.mjs', "    if (deNonimo) await c.w('claves_guardadas');", "    if (deNonimo) await c.w('claves_guardadas');\n    await avance(ctx, c.gw, { hechos: 1 });"],
     ['B-05 la clave principal en vez de la de la aplicación', 'src/mas.mjs', 'const clave = claveApp ?? acceso;', 'const clave = acceso ?? claveApp;'],
-    ['B-03 el código en inglés fijo', 'src/confirmar.mjs', 'tell_the_person: T(tl, `${esperando', "tell_the_person: T({ NONIMO_LANG: 'en' }, `${esperando"],
-    ['tope de 30 minutos quitado', 'src/conectar.mjs', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 30;', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 3000;'],
+    ['B-03 el código en inglés fijo', 'src/confirmar.mjs', 'T(tl, `${esperando', "T({ NONIMO_LANG: 'en' }, `${esperando"],
+    ['tope de 30 minutos quitado', 'src/guia.mjs', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 30;', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 3000;'],
     ['B-10 pide cambiar la app en una carpeta vacía', 'src/conectar.mjs', 'if (!ficheros.length && carpetaSinCodigo(dir)) {', 'if (false) {'],
   ];
   for (const [que, f, de, a] of muta) {
@@ -504,11 +504,11 @@ test('segunda revisión 4: `espera:true` goes ONLY with conectar\'s «no key» n
   const av = G.recibido.filter((x) => x.cuerpo?.accion === 'avance').map((x) => x.cuerpo);
   assert.deepEqual(av.map((x) => [x.hechos, x.motivo, 'espera' in x]), [[0, 'sin_clave', true], [0, 'sin_clave', false]], 'refused with espera → the same notice again without it');
   G.sinEspera = false;
-  // Never from anywhere else: the only `espera: true` in the package is conectar's wait.
+  // Never from anywhere else: the only `espera: true` in the package are the two ways into the SAME wait (conectar, and install_keys over MCP).
   for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) {
     const s = fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
     const n = (s.match(/espera: true/g) ?? []).length;
-    if (f === 'conectar.mjs') assert.equal(n, 1, f); else if (f === 'confirmar.mjs') assert.equal(n, 1, `${f}: only the sender itself`); else assert.equal(n, 0, f);
+    if (f === 'conectar.mjs' || f === 'mas.mjs') assert.equal(n, 1, f); else if (f === 'confirmar.mjs') assert.equal(n, 1, `${f}: only the sender itself`); else assert.equal(n, 0, f);
   }
   assert.match(fs.readFileSync(new URL('../src/conectar.mjs', import.meta.url), 'utf8'), /motivo: 'sin_clave', proveedor: prov, espera: true/);
 });
@@ -615,11 +615,11 @@ test('0.2.5 Antigravity: before 0.1.13, a key that is not the main provider\'s n
 test('0.2.5 Antigravity planted reds: always step 1, the wrong version, the main provider ignored, several outputs ignored', { timeout: 240000 }, async () => {
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
-    ['siempre el paso 1', 'src/conectar.mjs', "const pasoUnoNoSirve = Boolean(prov) &&", 'const pasoUnoNoSirve = false &&'],
-    ['versión equivocada', 'src/conectar.mjs', "!versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider", "!versionAlMenos(s1.gateway_version, '0.1.12') && (s1.main_provider"],
-    ['sin mirar el principal', 'src/conectar.mjs', '(s1.main_provider !== prov ||', '(true ||'],
-    ['0.1.13 sin decir qué elegir', 'src/conectar.mjs', "else if (prov && s1.main_provider !== prov) decir(", "else if (false) decir("],
-    ['sin mirar varias salidas', 'src/conectar.mjs', "|| Number(s1.openai_style_outputs) > 1)", '|| false)'],
+    ['siempre el paso 1', 'src/guia.mjs', "const pasoUnoNoSirve = Boolean(prov) &&", 'const pasoUnoNoSirve = false &&'],
+    ['versión equivocada', 'src/guia.mjs', "!versionAlMenos(version, '0.1.13') && (principal", "!versionAlMenos(version, '0.1.12') && (principal"],
+    ['sin mirar el principal', 'src/guia.mjs', '(principal !== prov ||', '(true ||'],
+    ['0.1.13 sin decir qué elegir', 'src/guia.mjs', "(prov && principal !== prov ? P('sk_pegar_elige'", "(false ? P('sk_pegar_elige'"],
+    ['sin mirar varias salidas', 'src/guia.mjs', "|| Number(salidas) > 1)", '|| false)'],
   ];
   for (const [que, f, de, a] of muta) {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-paso1-'));
@@ -633,5 +633,156 @@ test('0.2.5 Antigravity planted reds: always step 1, the wrong version, the main
       const mal = await comprobarPasoUno(path.join(t, 'bin', 'nonimo-mcp.mjs'));
       assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
     } finally { fs.rmSync(t, { recursive: true, force: true }); delete G.proveedores; }
+  }
+});
+
+// ── 0.2.5 (Antigravity 2, BLOQUEA-3) The MCP way (the tools, as the webs teach it) with NO provider key in the project ──────────────────
+/** Run `nonimo-mcp tool <name> '<json>'` (the same tools an MCP client calls). → the tool's JSON. */
+function herramienta(nombre, args, { h, cwd, bin = fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url)) }) {
+  const env = { ...process.env, NONIMO_LANG: 'en', NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_LINK_WAIT_MS: '150',
+    NODE_TEST_CONTEXT: '1', NONIMO_TEST_DIALOG: '', NONIMO_TEST_CONFIRM: '', NONIMO_TEST_OPEN: 'yes', NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_PROJECT_DIR: '', NONIMO_REGION: '', OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', CLAUDECODE: '',
+    LANG: 'en_US.UTF-8', LC_ALL: '', LC_MESSAGES: '' };
+  return new Promise((ok) => {
+    const p = spawn(process.execPath, [bin, 'tool', nombre, JSON.stringify(args)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let salida = ''; p.stdout.on('data', (x) => (salida += x)); p.stderr.on('data', (x) => (salida += x));
+    p.on('close', () => { try { ok({ ...JSON.parse(salida), _crudo: salida }); } catch { ok({ ok: false, _crudo: salida }); } });
+  });
+}
+async function comprobarMcpSinClave(bin) {
+  const mal = [];
+  const ok = (c, que) => { if (!c) mal.push(que); };
+  reiniciar(); G.version = '0.1.13';
+  const { h, d } = proyectoClaude();
+  const o = { h, cwd: d, bin };
+  const enlace = { gateway: `http://${host}`, provider: 'anthropic', variable: 'ANTHROPIC_API_KEY', files: 'app.py' };
+  const l1 = await herramienta('link_account', enlace, o);
+  ok(l1.status === 'confirm_on_the_nonimo_page', `link_account → the code (${l1._crudo?.slice(0, 200)})`);
+  G.aprobado = true;
+  const l2 = await herramienta('link_account', enlace, o);
+  ok(l2.linked === true, `linked (${l2._crudo?.slice(0, 200)})`);
+  const k = await herramienta('install_keys', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(k.ok === true && !k._error, `install_keys is not a dead end without the key: ${k.error ?? ''} ${k._crudo?.slice(0, 300)}`);
+  const env = (() => { try { return fs.readFileSync(path.join(d, '.env'), 'utf8'); } catch { return ''; } })();
+  ok(/NONIMO_GATEWAY_URL=/.test(env) && /NONIMO_GATEWAY_KEY=/.test(env), 'the Gateway keys are saved in .env');
+  ok(k.waiting_for_the_provider_key === true, 'it says it is waiting for the provider key');
+  ok(G.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel') && k.panel_opened === true, 'the panel is opened, signed in');
+  const t = String(k.tell_the_person ?? '');
+  ok(/I have opened your Gateway dashboard/.test(t), 'tell_the_person: the panel is open');
+  ok(/Claude \(Anthropic\): https:\/\/platform\.claude\.com\/settings\/keys/.test(t) && /OpenAI: https:\/\/platform\.openai\.com\/api-keys/.test(t), 'tell_the_person: the provider links');
+  ok(/choose “Claude \(Anthropic\)” under “AI provider”/.test(t), 'tell_the_person: choose Claude in «AI provider» (0.1.13, main OpenAI)');
+  ok(!/\.env/.test(t) && !/paste .* (in|into) (this|the) chat/i.test(t.replace('Never paste keys into this chat.', '')), 'tell_the_person never asks to edit .env or to paste in the chat');
+  ok(/status .*provider_key_in_gateway\.anthropic is true/.test(String(k.next)) && /test with provider anthropic/.test(String(k.next)), 'next: status until the key is there, then test');
+  const av = avances();
+  ok(av.some((x) => x.hechos === 0 && x.motivo === 'sin_clave' && x.proveedor === 'anthropic' && x.espera === true), `the Nonimo page hears «your turn» (${JSON.stringify(av)})`);
+  ok(!av.some((x) => x.hechos === 1), 'no false step 1 yet');
+  // The person saves the key in the panel: the next status tells the Nonimo page «step 1 done», once.
+  G.claveAnthropic = true;
+  const s1 = await herramienta('status', {}, o);
+  ok(s1.provider_key_in_gateway?.anthropic === true, 'status sees the key');
+  ok(avances().filter((x) => x.hechos === 1 && x.clave_puesta === true).length === 1, 'step 1 on the Nonimo page once the key is there');
+  await herramienta('status', {}, o);
+  ok(avances().filter((x) => x.hechos === 1).length === 1, 'only once');
+  // set_provider_key without the key in the project: no «.env» for the person either.
+  const v = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(v.error === 'variable_not_found' && !/\.env/.test(String(v.tell_the_person)), `set_provider_key never asks to edit .env: ${v.tell_the_person}`);
+  return mal;
+}
+test('0.2.5 Antigravity 2 (BLOQUEA-3): over the MCP tools, no provider key in the project → Gateway keys saved, panel opened, «your turn», the same guided message, status → step 1', { timeout: 60000 }, async () => {
+  assert.deepEqual(await comprobarMcpSinClave(), []);
+});
+test('0.2.5 Antigravity 2 planted reds: the dead end of 3800973, no «your turn», no step 1 from status, «.env» in vn_no_esta', { timeout: 240000 }, async () => {
+  const RAIZ = fileURLToPath(new URL('../', import.meta.url));
+  const muta = [
+    ['callejón sin salida (como 3800973)', 'src/mas.mjs', 'if (k.sinClave) {', 'if (false) {'],
+    ['sin avisar a la página', 'src/mas.mjs', "      await avance(ctx, c.gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
+    ['sin marca para status', 'src/mas.mjs', '      marcarEspera(ctx.env, c.gw.id, prov);', ''],
+    ['sin abrir el panel', 'src/mas.mjs', '      const op = await h.abrirElPanel(ctx);', '      const op = {};'],
+    ['vn_no_esta vuelve a pedir el .env', 'src/textos.mjs', '"vn_no_esta": "{variable} is not in this project.', '"vn_no_esta": "{variable} is not in this project .env.'],
+  ];
+  for (const [que, f, de, a] of muta) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-mcp-'));
+    try {
+      fs.cpSync(path.join(RAIZ, 'src'), path.join(t, 'src'), { recursive: true });
+      fs.cpSync(path.join(RAIZ, 'bin'), path.join(t, 'bin'), { recursive: true });
+      fs.mkdirSync(path.join(t, 'test'));
+      const s = fs.readFileSync(path.join(t, f), 'utf8');
+      assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
+      fs.writeFileSync(path.join(t, f), s.replace(de, a));
+      const mal = await comprobarMcpSinClave(path.join(t, 'bin', 'nonimo-mcp.mjs'));
+      assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
+    } finally { fs.rmSync(t, { recursive: true, force: true }); }
+  }
+  // The finding itself: the code of 3800973 (before this fix), whole, fails these checks (variable_not_found, nothing saved).
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-3800973-'));
+  try {
+    const tar = spawnSync('git', ['archive', '3800973', 'src', 'bin'], { cwd: RAIZ, maxBuffer: 64 * 1024 * 1024 });
+    if (tar.status === 0) {
+      spawnSync('tar', ['-x', '-C', t], { input: tar.stdout });
+      fs.mkdirSync(path.join(t, 'test'));
+      const mal = await comprobarMcpSinClave(path.join(t, 'bin', 'nonimo-mcp.mjs'));
+      assert.ok(mal.some((x) => /not a dead end/.test(x)), `🌱 3800973 → NOT caught: ${mal.join(' | ')}`);
+    }
+  } finally { fs.rmSync(t, { recursive: true, force: true }); }
+});
+
+// ── 0.2.5 (Antigravity 2, IMPORTANTE-3a + MENOR-1) What the code authorises; the assistant's name as the Worker knows it ─────────────────
+async function comprobarCodigoYNombre(dir) {
+  const mal = [];
+  const ok = (c, que) => { if (!c) mal.push(que); };
+  const K = await import(pathToFileURL(path.join(dir, 'confirmar.mjs')).href + `?v=${Math.random()}`);
+  const X = await import(pathToFileURL(path.join(dir, 'textos.mjs')).href + `?v=${Math.random()}`);
+  const ops = ['poner_clave', 'cambiar_clave', 'quitar_proveedor', 'rotar_claves', 'otro_proyecto', 'dar_acceso', 'anadir_proveedor'];
+  for (const l of ['en', 'es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br']) {
+    for (const op of ops) {
+      reiniciar();
+      const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
+      const ctx = { env: { NONIMO_LANG: l, NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf, nombreDelCliente: 'Vibe' };
+      const p = await K.porLaPagina(ctx, { clave: `k-${l}-${op}`, gw: { id: 'gwprueba01', base: `http://${host}/v1` }, correo: null, op, proveedor: null }, (o) => o);
+      const t = String(p.r?.tell_the_person ?? '');
+      const frase = X.texto({ NONIMO_LANG: l }, `cod_op_${op}`);
+      ok(frase && !frase.startsWith('cod_op_') && t.startsWith(frase), `${l} ${op}: the code says first what it authorises (${t.slice(0, 80)})`);
+      ok(l === 'en' || frase !== X.texto({ NONIMO_LANG: 'en' }, `cod_op_${op}`), `${l} ${op}: in the person's language, not English`);
+      ok(t.includes(p.r?.code_to_show_the_person ?? '¬'), `${l} ${op}: and the code`);
+      fs.rmSync(conf, { recursive: true, force: true });
+    }
+    reiniciar();
+    const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
+    const p = await K.porLaPagina({ env: { NONIMO_LANG: l, NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf }, { clave: `k-${l}-c`, gw: { id: 'gwprueba01', base: `http://${host}/v1` }, op: 'conectar' }, (o) => o);
+    ok(!ops.some((op) => String(p.r?.tell_the_person).startsWith(X.texto({ NONIMO_LANG: l }, `cod_op_${op}`))), `${l} conectar: no other sentence before`);
+    fs.rmSync(conf, { recursive: true, force: true });
+  }
+  // MENOR-1: the names Mistral Vibe and Antigravity go by reach the Worker as its own names; the rest as they came.
+  for (const [n, w] of [['vibe', 'mistral-vibe'], ['Vibe', 'mistral-vibe'], ['mistral-vibe', 'mistral-vibe'], ['mistralvibe', 'mistral-vibe'], ['Mistral Vibe', 'mistral-vibe'],
+    ['google-antigravity', 'antigravity'], ['Antigravity', 'antigravity'], ['claude-code', 'claude-code'], ['cursor', 'cursor']]) ok(K.asistenteCanonico?.(n) === w, `asistenteCanonico(${n}) → ${w}`);
+  for (const [n, w] of [['Vibe', 'mistral-vibe'], ['google-antigravity', 'antigravity']]) {
+    reiniciar();
+    const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
+    await K.porLaPagina({ env: { NONIMO_LANG: 'en', NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf, nombreDelCliente: n }, { clave: `k-${n}`, gw: { id: 'gwprueba01', base: `http://${host}/v1` }, op: 'conectar' }, (o) => o);
+    ok(G.recibido.some((x) => x.cuerpo?.accion === 'iniciar' && x.cuerpo.cliente === w), `the page hears ${w}, not «${n}»`);
+    fs.rmSync(conf, { recursive: true, force: true });
+  }
+  return mal;
+}
+test('0.2.5 Antigravity 2 (IMPORTANTE-3a, MENOR-1): a code that is not for connecting says first what it authorises, in 8 languages; Vibe and Antigravity by their names', async () => {
+  assert.deepEqual(await comprobarCodigoYNombre(fileURLToPath(new URL('../src/', import.meta.url))), []);
+});
+test('0.2.5 Antigravity 2 planted reds: the code without its action, one action missing, the names as they came', { timeout: 120000 }, async () => {
+  const RAIZ = fileURLToPath(new URL('../', import.meta.url));
+  const muta = [
+    ['código sin decir qué autoriza', 'src/confirmar.mjs', "p.op && p.op !== 'conectar' && OPERACIONES.includes(p.op) ? T(tl, `cod_op_${p.op}`) : null", 'null'],
+    ['falta una acción', 'src/textos.mjs', '"cod_op_dar_acceso": "Questo codice', '"cod_op_dar_acceso_x": "Questo codice'],
+    ['Vibe tal cual', 'src/confirmar.mjs', "{ cliente: asistenteCanonico(ctx.nombreDelCliente) }", '{ cliente: String(ctx.nombreDelCliente).slice(0, 60) }'],
+    ['google-antigravity tal cual', 'src/confirmar.mjs', "'google-antigravity': 'antigravity', ", ''],
+  ];
+  for (const [que, f, de, a] of muta) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-op-'));
+    try {
+      fs.cpSync(path.join(RAIZ, 'src'), path.join(t, 'src'), { recursive: true });
+      const s = fs.readFileSync(path.join(t, f), 'utf8');
+      assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
+      fs.writeFileSync(path.join(t, f), s.replace(de, a));
+      const mal = await comprobarCodigoYNombre(path.join(t, 'src'));
+      assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
+    } finally { fs.rmSync(t, { recursive: true, force: true }); }
   }
 });

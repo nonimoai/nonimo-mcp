@@ -35,8 +35,8 @@ function expresion(src, desde) {
 const linea = (src, i) => src.slice(0, i).split('\n').length;
 /** Inside a string literal of its own line (a text for the assistant that names the field)? */
 const enUnTexto = (src, i) => { const antes = src.slice(src.lastIndexOf('\n', i) + 1, i).replace(/\\./g, ''); return (antes.match(/'/g) ?? []).length % 2 === 1 || (antes.match(/`/g) ?? []).length % 2 === 1; };
-const PERMITIDO = /^\s*(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|mensajeFinal\(|leeme\(|gastoVisible\(|\[|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\b)/;
-const PARA_DECIR = /^\s*(P\(|Pk\(|T\(|paraLaPersona\(|lineaDeProveedor\(|''\s*$|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\s*$)/;
+const PERMITIDO = /^\s*(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|mensajeFinal\(|leeme\(|gastoVisible\(|guia\.lineas\.join\(|\[|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\b)/;
+const PARA_DECIR = /^\s*(P\(|Pk\(|T\(|paraLaPersona\(|lineaDeProveedor\(|guia\.lineas\.join\(|''\s*$|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\s*$)/;
 
 export function frasesFijas(src) {
   const malas = [];
@@ -55,7 +55,17 @@ export function frasesFijas(src) {
     const v = expresion(sinComentarios, m.index + m[0].length);
     if (!PARA_DECIR.test(v) || FRASE.test(v)) malas.push(`${linea(src, m.index)}: decir(${v.trim().slice(0, 140)})`);
   }
+  // 3 · (0.2.5, Antigravity 2) `guia` is ONLY the guided message of src/guia.mjs (built from the catalogue), never a variable of its own.
+  for (const m of sinComentarios.matchAll(/\b(?:const|let|var)\s+guia\s*=\s*/g)) {
+    if (!/^guiaSinClave\(/.test(sinComentarios.slice(m.index + m[0].length))) malas.push(`${linea(src, m.index)}: guia = ${expresion(sinComentarios, m.index + m[0].length).trim().slice(0, 100)}`);
+  }
+  for (const m of sinComentarios.matchAll(/\bguia\s*=(?!=)/g)) if (!/(const|let|var)\s+$/.test(sinComentarios.slice(Math.max(0, m.index - 8), m.index))) malas.push(`${linea(src, m.index)}: guia reassigned`);
   return malas;
+}
+/** src/guia.mjs builds the guided message: it may hold names and links, never a sentence of its own (all from the catalogue). */
+export function frasesEnLaGuia(src) {
+  const sinComentarios = src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, (x) => ' '.repeat(x.length)).replace(/\/\/.*$/gm, '');
+  return [...sinComentarios.matchAll(new RegExp(FRASE.source, 'gu'))].map((m) => m[0]).filter((x) => !/^['"`](provider-key-wait-mcp\.json|utf8)['"`]$/.test(x));
 }
 
 test('decisión 5: no fixed sentence for the person in ANY file of the package (all through the catalogue)', () => {
@@ -85,7 +95,11 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });", "tell_the_person: enviados.length ? paraLaPersona(ctx, 'eq_invitados') : 'Nobody was invited at all.' });"],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: 'the key of your provider' })"],
     // decir() with a variable that holds a fixed sentence.
-    ['src/conectar.mjs', "decir(P('sk_sigo'));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
+    ['src/conectar.mjs', "decir(P('c_enlazado', { gw: l.gateway }));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
+    // (0.2.5, Antigravity 2) The guided message is ONLY src/guia.mjs's: a `guia` of one's own, or one changed afterwards, is caught.
+    ['src/conectar.mjs', "const guia = guiaSinClave(", "const guia = { lineas: ['Paste your key in the panel please.'] } || guiaSinClave("],
+    ['src/mas.mjs', "tell_the_person: guia.lineas.join('\\n'),", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',"],
+    ['src/conectar.mjs', "decir(guia.lineas.join('\\n'));", "guia = { lineas: ['Paste it in the panel please.'] }; decir(guia.lineas.join('\\n'));"],
     ['src/mas.mjs', "say: paraLaPersona(ctx, 'gasto_aprox',", "say: `about ${importe(usd)} ${L.currency}`, x: ('gasto_aprox',"],
     ['src/mas.mjs', "total_for_the_person: gastoVisible(ctx, Number(total.usd), L)", "total_for_the_person: `About ${total.usd} USD this month`"],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: `I can't find ${nombre} in this project.`"],
@@ -142,4 +156,16 @@ test('decisión 5 at run time: an error passed on to the person and the disconne
     assert.ok(t && !t.includes('{'), `${l}.${e}`);
     if (l !== 'en') assert.notEqual(t, PARA_LA_PERSONA[e], `${l}.${e} is English`);
   }
+});
+
+test('0.2.5 Antigravity 2: src/guia.mjs (the guided message for both ways in) holds no sentence of its own; a planted one is caught', () => {
+  const g = leer('src/guia.mjs');
+  assert.deepEqual(frasesEnLaGuia(g), []);
+  const de = "P('sk_crear'), ...orden.map(lineaDeProveedor),";
+  assert.equal(g.split(de).length, 2);
+  assert.ok(frasesEnLaGuia(g.replace(de, "'Create a key on the provider page first.', ...orden.map(lineaDeProveedor),")).length > 0, '🌱 a sentence in guia.mjs → NOT caught');
+  const m = leer('src/mas.mjs');
+  const dm = 'guia.lineas.join';
+  assert.ok(m.includes(dm));
+  assert.ok(frasesFijas(m.replace("      const guia = guiaSinClave(", "      const guia = { lineas: ['Paste it in your panel now please.'] } ?? guiaSinClave(")).length > 0, '🌱 a guia of its own in mas.mjs → NOT caught');
 });

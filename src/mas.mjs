@@ -21,6 +21,7 @@ import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
 import { texto as T, idiomaDe, paraLaPersona } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
+import { guiaSinClave, marcarEspera, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
@@ -404,14 +405,18 @@ export const H_MAS = {
     // (PASOS-1 B, Joaquín 2-dic) Keys + provider key in ONE window: what is saved and where, and which provider is connected.
     const conProveedor = args.provider !== undefined || args.variable !== undefined;
     let k = null;
+    // (0.2.5, Antigravity 2) The provider key is not in the project: never a dead end and never «edit .env». The Gateway keys go in, then
+    // the panel opens and the person reads the same guided message as with `conectar` (src/guia.mjs); the assistant waits with status.
+    let sinClave = null;
     if (conProveedor) {
       if (args.provider === undefined || args.variable === undefined) return h.mal(ctx, 'provider_and_variable_go_together', { hint: 'Pass both, or neither (then set_provider_key afterwards).' });
       k = h.leerClaveDeProveedor(ctx, args);
-      if (k.r) return k.r;
+      if (k.sinClave) { sinClave = { prov: k.prov, variable: k.nombre }; k = null; } else if (k.r) return k.r;
       // Known not to be in this Gateway (the account says which providers it has): say so before asking anything.
       const e = await c.w('estado');
       const sirve = e.codigo === 200 ? proveedoresDelEstado(e.json) : null;
-      if (sirve && !sirve.includes(k.prov)) return h.mal(ctx, 'provider_not_served_by_this_gateway', { provider: k.prov, served: sirve, hint: `${k.P.nombre} is not in this Gateway yet: gateway_action add_provider adds it, or call install_keys without provider. Nothing was asked or written.` });
+      const provPedido = k?.prov ?? sinClave.prov;
+      if (sirve && !sirve.includes(provPedido)) return h.mal(ctx, 'provider_not_served_by_this_gateway', { provider: provPedido, served: sirve, hint: `${h.PROVEEDORES[provPedido].nombre} is not in this Gateway yet: gateway_action add_provider adds it, or call install_keys without provider. Nothing was asked or written.` });
     }
     const base = { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar2'), gw: c.gw.base, cuenta: c.correo ?? T(ctx.env, 'cuenta_aqui'), carpeta: carpetaVisible(ctx.cwd) };
     // (0.2.5, segunda revisión) This folder already has its app: reconnecting ROTATES its key. Never in silence: the question says so.
@@ -493,6 +498,25 @@ export const H_MAS = {
       app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true, previous_key_works_until: anteriorHasta ? new Date(anteriorHasta).toISOString() : null } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' },
       // (0.2.5, segunda revisión) After a rotation, when the previous key of this project stops working (local time), for a server or a deployment.
       ...(rotada ? { tell_the_person: paraLaPersona(ctx, anteriorHasta ? 'rot_reconexion' : 'rot_reconexion_ya', { hora: horaLocal(anteriorHasta) }) } : {}) };
+    if (sinClave) {
+      const prov = sinClave.prov;
+      const aj = await panel(c.gw, pk).get('/api/ajustes');
+      const A = aj.codigo === 200 ? (aj.json ?? {}) : {};
+      const provs = h.proveedoresDe(A);
+      if (provs.some((x) => x.id === prov && x.clave)) {
+        await avance(ctx, c.gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
+        return h.res(ctx, { ...hecho, provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` });
+      }
+      const op = await h.abrirElPanel(ctx);
+      await avance(ctx, c.gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // «your turn» on the Nonimo page
+      marcarEspera(ctx.env, c.gw.id, prov);
+      const guia = guiaSinClave(ctx, { prov, panel: op, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
+        principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas: provs.filter((x) => x.puerta === 'openai').length });
+      return h.res(ctx, { ...hecho, provider_key: { provider: prov, variable: sinClave.variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true,
+        panel_opened: op.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
+        tell_the_person: guia.lineas.join('\n'),
+        next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Then call status every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until provider_key_in_gateway.${prov} is true; do not ask the person anything meanwhile. Then test with provider ${prov}; only when it passes, change the app's code (connect_project says how), then finish_connection.${guia.pasoUnoNoSirve ? ' This Gateway is older than 0.1.13: if the person asks you to update it, gateway_action update (they confirm it once; the keys stay).' : ''}` });
+    }
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
@@ -607,6 +631,10 @@ export const H_MAS = {
     if (urlPago) { const a = await abrirOMandar(ctx, h, c, urlPago, 'pay', { que: 'pagar', plan: 'a' }); return h.res(ctx, { ok: !a.error, confirmed_by: conf.via, step: 'payment', ...a, next: 'After paying, the Gateway is created by itself; account shows progress.' }, Boolean(a.error)); }
     if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r);
     if (r.json?.al_dia === true) return h.res(ctx, { ok: true, confirmed_by: conf.via, action: accion, nothing_changed: true, ...vistaDelAlojado(r.json) });
+    // (0.2.5, Antigravity 2) A provider change waits for the holder's one-time link: say so, and when it takes effect.
+    if (destino && r.json?.destino_pendiente === true) return h.res(ctx, { ok: true, action: accion, confirmed_by: 'the_email_link', ...vistaDelAlojado(r.json),
+      tell_the_person: [texto, paraLaPersona(ctx, 'c_prov_correo')].join(' '),   // the FINAL list, then the one email
+      next: 'Nothing changes until the account holder opens the link (60 minutes). Then the Gateway takes a few minutes: call status until providers_served includes the provider, and only then go on (for conectar: run it again).' });
     return h.res(ctx, { ok: true, confirmed_by: conf.via, action: accion, ...vistaDelAlojado(r.json) });
   },
 

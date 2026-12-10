@@ -23,6 +23,7 @@ import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
 import { avance } from './confirmar.mjs';
+import { esperaDe, quitarEspera } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -231,6 +232,9 @@ const H = {
     if (l.codigo === 402) return res(ctx, { ...out, trial_ended: true, next: 'The trial has ended. Call activate.' });
     const L = l.json ?? {}; const A = a.json ?? {};
     const sirve = servidos(A);
+    // (0.2.5, Antigravity 2) install_keys left a wait for this provider's key (MCP way): the first time it is there, step 1 on the Nonimo page.
+    const marca = esperaDe(ctx.env, gw.id);
+    if (marca && proveedoresDe(A).some((x) => x.id === marca.prov && x.clave)) { quitarEspera(ctx.env, gw.id); await avance(ctx, gw, { hechos: 1, clavePuesta: true }); }
     return res(ctx, { ...out,
       ...planVisible(L.plan_id, L.plan), licence: codigo(L.estado, CODIGOS), days_left: n(L.dias_restantes), trial_until: fecha(L.prueba_hasta),
       words_this_month: n(L.palabras_mes), words_limit: n(L.tope_mes), gateway_version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
@@ -603,7 +607,9 @@ export function leerClaveDeProveedor(ctx, args) {
     origen = path.relative(ctx.cwd, fe);
   }
   // (N1) Not a dead end: the Gateway keys can go in without it, and the provider key follows when the person has put it in the project.
-  if (!valor) return { r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project's .env nor in the environment. Never ask for the key in the chat. Call install_keys WITHOUT provider and variable (the Gateway keys go in); then the person puts the provider key in this project's .env as ${nombre} themselves, and you call set_provider_key with provider and variable ${nombre}.`,
+  // (0.2.5, Antigravity 2) Never «edit .env»: install_keys goes on without it (the Gateway keys, the panel, the guided wait); set_provider_key
+  // says the key goes in the person's panel.
+  if (!valor) return { sinClave: true, prov, nombre, r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project. Never ask for the key in the chat and never edit .env for it: call install_keys with provider ${prov} (it saves the Gateway keys, opens the person's panel and says where to paste the key), then status until provider_key_in_gateway.${prov} is true, then test.`,
     tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre }) }) };
   ctx.secretos.apuntar(valor);
   if (!P.clave.test(valor)) return { r: mal(ctx, 'does_not_look_like_a_key', { provider: prov, variable: nombre }) };
@@ -652,7 +658,9 @@ export function totalesPorDiaLocal(resumen, n, tz, ahora = Date.now()) {
 
 Object.assign(H, H2, H3);
 
-const AYUDA = { probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
+/** open_panel's answer as an object, for install_keys (the panel opened signed in, or where to go). */
+const abrirElPanel = async (ctx) => { const r = await H_R1.open_panel(ctx, {}, AYUDA); try { return JSON.parse(r.content[0].text); } catch { return {}; } };
+const AYUDA = { abrirElPanel, probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
 
 export async function ejecutar(nombre, args, ctx) {
   const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : null));

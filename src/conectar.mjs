@@ -12,7 +12,7 @@
 // for the person to save their provider key in the panel it opened (run it again right away) · 3 (0.2.5) it waited 30 minutes for that
 // key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again) · 4 (0.2.5)
 // the project's provider is not in this Gateway yet: the person adds it (their page, or the assistant with gateway_action add_provider,
-// confirmed once by email), then run it again · 1 error.
+// confirmed only from the holder's one-time email link, then status until it is served), then run it again · 1 error.
 // (0.2.5, revisión) ONE deadline per run, from the start (--esperar, 50 s by default): the wait for the confirmation and the wait for the
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
@@ -24,6 +24,9 @@ import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
 import { avance } from './confirmar.mjs';
 import { texto as T, lenguaDe, paraLaPersona } from './textos.mjs';
+import { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE, nombreDe, lineaDeProveedor, versionAlMenos, guiaSinClave } from './guia.mjs';
+
+export { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE };
 
 /** What the Gateway answers when the ACCESS key (not the provider's) is not valid any more. */
 export const CLAVE_DE_ACCESO_RECHAZADA = Object.freeze(['nonimo_unauthorized', 'nonimo_no_autorizado', 'wrong_key']);
@@ -62,21 +65,6 @@ export function leerOpciones(argv) {
   return o;
 }
 
-/** (0.2.5, B-01/B-04) Where each AI provider makes its API keys: given as clickable links when the key is missing (checked 10-dic-2026;
- *  console.anthropic.com now redirects to platform.claude.com). The connector never asks for the key itself: the person pastes it in
- *  step 1 of their panel. */
-export const PAGINAS_DE_CLAVES = Object.freeze({
-  openai: ['OpenAI', 'https://platform.openai.com/api-keys'],
-  anthropic: ['Claude (Anthropic)', 'https://platform.claude.com/settings/keys'],
-  gemini: ['Google Gemini', 'https://aistudio.google.com/apikey'],
-  mistral: ['Mistral', 'https://console.mistral.ai/api-keys'],
-  'azure-openai': ['Azure OpenAI', 'https://ai.azure.com/'],
-});
-/** (0.2.5, ensayo con 0.1.13) The options of the «AI provider» selector of step 1, EXACTLY as panel 0.1.13 names them (gateway
- *  `PROVEEDORES_P1`, ceremonia-0.1.13 7569ec82). The selector comes with the MAIN provider chosen: any other one must be chosen first. */
-export const OPCION_DEL_PANEL = Object.freeze({ openai: 'OpenAI', anthropic: 'Claude (Anthropic)', gemini: 'Gemini', mistral: 'Mistral', 'azure-openai': 'Azure OpenAI' });
-/** (0.2.5, contract ORQ-53) In all, how long `conectar` waits for the provider key to be saved in the panel (over several runs). */
-export const MINUTOS_ESPERANDO_LA_CLAVE = 30;
 /** After the 30 minutes, how long the «stopped waiting» mark is kept (no panel opened again, no notice sent again) before a new wait. */
 const HORAS_DE_LA_MARCA_DEL_TOPE = 24;
 /** How long ONE run waits before handing back (under the time many assistants give a shell command), unless --esperar says otherwise. */
@@ -84,15 +72,10 @@ const SEGUNDOS_POR_VUELTA = 50;
 /** Seconds between two looks at the Gateway while waiting for the key. */
 const SEGUNDOS_ENTRE_MIRADAS = 4;
 
-const nombreDe = (p) => PAGINAS_DE_CLAVES[p]?.[0] ?? p;
-/** One line of the list of provider pages (a name and a link: nothing to translate). */
-const lineaDeProveedor = (p) => `  • ${PAGINAS_DE_CLAVES[p][0]}: ${PAGINAS_DE_CLAVES[p][1]}`;
 /** A folder with no app code at all (only dotfiles, .env, the Nonimo deploy folder…): nothing to change in it (B-10). */
 function carpetaSinCodigo(dir) {
   try { return fs.readdirSync(dir).filter((x) => !x.startsWith('.') && !['node_modules', 'nonimo-deploy'].includes(x)).length === 0; } catch { return false; }
 }
-/** '0.1.13' ≥ '0.1.13' */
-const versionAlMenos = (v, min) => { const a = String(v ?? '').split('.').map(Number); const b = min.split('.').map(Number); for (let i = 0; i < 3; i += 1) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; } return true; };
 
 // The wait for the provider key, kept between runs (0600, the user's private config): when it started and whether the panel was opened.
 const fEspera = (env) => path.join(carpetaDeConfig(env), 'provider-key-wait.json');
@@ -270,7 +253,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   function noServido() {
     alAsistente('Show the person the message below exactly as it is.');
     decir(paraLaPersona(ctx, 'c_prov_no_servido', { prov: nombreDe(prov) }));
-    if (prov !== 'anthropic') alAsistente(`If the person asks you to add it: ${NPX} tool gateway_action '{"action":"add_provider","provider":"${prov}"}' (the person sees the final list and confirms it once from the email Nonimo sends the account holder; the other providers stay). Once it is added, run this same command again.`);
+    if (prov !== 'anthropic') alAsistente(`If the person asks you to add it: ${NPX} tool gateway_action '{"action":"add_provider","provider":"${prov}"}' (no code: Nonimo emails the account holder a one-time link, valid 60 minutes; nothing changes until it is opened, then the Gateway takes a few minutes; the other providers stay). Show its tell_the_person. Run this same command again only when the person says they opened the link and ${NPX} tool status shows ${prov} in providers_served.`);
     else alAsistente('Claude is added on the person\'s Gateway page (AI providers). Once it is added, run this same command again.');
     return fin(4, { ok: false, status: 'provider_not_in_this_gateway', provider: prov, add_with: prov !== 'anthropic' ? { tool: 'gateway_action', action: 'add_provider', provider: prov } : null, next: 'run this same command again once the provider is added' });
   }
@@ -321,21 +304,10 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       const op = await llamar('open_panel', {});
       if (gw1) await avance(ctx, gw1, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // the ONLY notice that says «I am waiting»
       alAsistente('Show the person the message below exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.');
-      decir(P(op.opened ? 'sk_abierto' : 'sk_no_abierto'));
-      if (!op.opened && op.tell_the_person) decir(op.tell_the_person);
-      decir('');
-      decir(P('sk_crear'));
-      enlaces();
-      decir('');
-      // (0.2.5, Antigravity) A Gateway older than 0.1.13 (or of unknown version) only saves its MAIN provider's key in step 1, and with
-      // several outputs it shows no box at all: for any other provider, step 1 would put the key in the wrong slot. Update or «Use another provider».
-      const pasoUnoNoSirve = Boolean(prov) && !versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider !== prov || Number(s1.openai_style_outputs) > 1);
-      if (pasoUnoNoSirve) decir(paraLaPersona(ctx, 'sk_pegar_viejo', { prov: nombreDe(prov) }));
-      else if (prov && s1.main_provider !== prov) decir(P('sk_pegar_elige', { opcion: OPCION_DEL_PANEL[prov] ?? nombreDe(prov) }));
-      else decir(P('sk_pegar'));
-      if (versionAlMenos(s1.gateway_version, '0.1.13')) decir(P('sk_varios'));
-      decir(P('sk_sigo'));
-      if (pasoUnoNoSirve) alAsistente(`This Gateway (${s1.gateway_version ?? 'version unknown'}) cannot take a ${prov} key in step 1. If the person asks you to update it: ${NPX} tool gateway_action '{"action":"update"}' (they confirm it once; the keys stay). Never tell them to paste the key in step 1.`);
+      // (0.2.5, Antigravity 2) The SAME guided message as install_keys over MCP (src/guia.mjs): one place, never two versions.
+      const guia = guiaSinClave(ctx, { prov, panel: op, version: s1.gateway_version, principal: s1.main_provider, salidas: s1.openai_style_outputs });
+      decir(guia.lineas.join('\n'));
+      if (guia.pasoUnoNoSirve) alAsistente(`This Gateway (${s1.gateway_version ?? 'version unknown'}) cannot take a ${prov} key in step 1. If the person asks you to update it: ${NPX} tool gateway_action '{"action":"update"}' (they confirm it once; the keys stay). Never tell them to paste the key in step 1.`);
       esperas[clave] = { desde: ahora, abierto: op.opened === true, prov }; guardarEsperas(env, esperas);
       alAsistente(`Then run this same command again right away: it waits for the key (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything.`);
       return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: true, provider: prov, panel_opened: op.opened === true, key_pages: paginas, minutes_left: MINUTOS_ESPERANDO_LA_CLAVE });

@@ -16,7 +16,9 @@ Gateway. If the provider key is not in the project it opens the person's Nonimo 
 (exit code 2: show its message, then run the same command again right away; each run waits about a minute). Never ask for the key in
 the chat, never ask them to edit .env. Exit code 3 = it waited 30 minutes and stopped: show its message and run it again ONLY when the
 person says the key is saved. Exit code 4 = the project's provider is not in this Gateway yet: show its message; if the person
-asks you to add it, run the gateway_action add_provider line it prints (they confirm it once by email), then run conectar again. If it says the folder has no app
+asks you to add it, run the gateway_action add_provider line it prints (no code: Nonimo emails the account holder a one-time link, valid
+60 minutes; nothing changes until it is opened, then the Gateway takes a few minutes), show its message, and run conectar again only when
+`status` shows the provider in providers_served. If it says the folder has no app
 code, do not create or change files: run `--terminar` as it prints. Only after "✓ Test" change the app as it prints (only base URL and key; already confirmed: do not ask again, show what you
 changed), then, LAST, run `npx -y @nonimo/mcp@0.2 conectar --terminar --idioma <the person's language>` and show the person the
 message it prints exactly as it is (see "The end" below).
@@ -50,7 +52,10 @@ Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2 too
    pasted; do NOT ask for an email) plus `provider`, `variable` and `files`: it returns a 6-letter code; show its tell_the_person IN
    THE CHAT, then call `link_account` again right away with the same arguments: it waits while the account holder types the code and
    confirms ONCE on the Nonimo page, which lists what will change → `install_keys` with the same `provider` and `variable` (no second
-   question) → `test` with that provider → only when it passes, edit the code exactly as connect_project says (only base URL and key;
+   question; if that key is NOT in the project, it still saves the Gateway keys, opens the person's Nonimo panel and returns where to
+   create and paste the key: show its tell_the_person exactly as it is, then call `status` every 15 seconds or so, up to 30 minutes,
+   until `provider_key_in_gateway` shows that provider true; never ask for the key in the chat, never ask them to edit .env) →
+   `test` with that provider → only when it passes, edit the code exactly as connect_project says (only base URL and key;
    already confirmed: do not ask again, show what you changed) → LAST, `finish_connection` with `language` (if the person agrees, the
    old provider key leaves the .env): show its `message_for_the_person` exactly as it comes (see "The end" below).
 3. Other commands: "status", "test", "report" (the DPO report), "rotate_key" (new access key), "add_provider".

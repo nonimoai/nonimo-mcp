@@ -263,7 +263,14 @@ test('gateway_action: confirmed, capped; a provider change goes as the Worker\'s
   // ADDS: OpenAI (what the Gateway had) stays first; Azure joins; Claude through Bedrock.
   assert.deepEqual(recibido.find((x) => x.cuerpo?.accion === 'actualizar').cuerpo.destino, [{ proveedor: 'openai', url: 'https://api.openai.com/v1' }, { proveedor: 'azure', url: 'https://mi-recurso.openai.azure.com/openai/v1' }, { proveedor: 'bedrock', region: 'eu-central-1' }]);
   assert.ok(r.provider_change_pending);
-  assert.match(fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8'), /will send requests to: OpenAI \(main\), Azure OpenAI \(mi-recurso\.openai\.azure\.com\)\. Claude: AWS Bedrock \(eu-central-1\)\. Added: Azure OpenAI/, 'the person sees the FINAL list');
+  // (0.2.5, Antigravity 2) No 6-letter code: the Worker's one-time email link is the only confirmation. The person reads the FINAL list
+  // and that one email, with the wait after it.
+  assert.equal(r.confirmed_by, 'the_email_link'); assert.equal(r.status, undefined);
+  assert.ok(!recibido.some((x) => x.cuerpo?.accion === 'iniciar' && x.cuerpo?.operacion === 'anadir_proveedor'), 'no page code for a provider change');
+  assert.match(r.tell_the_person, /will send requests to: OpenAI \(main\), Azure OpenAI \(mi-recurso\.openai\.azure\.com\)\. Claude: AWS Bedrock \(eu-central-1\)\. Added: Azure OpenAI/, 'the person sees the FINAL list');
+  assert.match(r.tell_the_person, /emailed the account holder a link .*60 minutes.*a few minutes/);
+  assert.match(r.next, /status until providers_served includes the provider/);
+  void d;
   assert.equal((await c.llamar('gateway_action', { action: 'update', provider: 'gemini' })).error, 'argument_only_for_provider_actions');
   assert.equal((await c.llamar('gateway_action', { action: 'add_provider', provider: 'gemini', azure_resource: 'x' })).error, 'azure_resource_only_for_azure_openai');
   assert.equal((await c.llamar('gateway_action', { action: 'remove_provider', provider: 'openai' })).error, 'a_gateway_needs_one_openai_style_provider');
@@ -517,7 +524,7 @@ test('the windows speak the person\'s language (NONIMO_LANG / LANG): es, es-AR, 
     assert.equal((await c.llamar('link_account')).linked, true);
     const r = await c.llamar('gateway_action', { action: 'add_provider', provider: 'azure-openai', azure_resource: 'mi-recurso' });
     assert.equal(r.ok, true, JSON.stringify(r));
-    const preguntado = fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8');
+    const preguntado = r.tell_the_person;   // (0.2.5) no code for a provider change: the person reads it in the answer
     assert.match(preguntado, aviso, lang); assert.match(preguntado, cambio, lang);
     assert.ok(!/will send requests|Added:/.test(preguntado), `${lang}: no English left in the window`);
     c.p.kill(); limpio(c);

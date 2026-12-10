@@ -815,7 +815,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Disconnect Nonimo from this app? I will restore how it was before{ficheros}{claves}, and then remove the Nonimo lines. Your Gateway and your subscription stay as they are.",
     "des_pregunta_claves": ", return your {variables} to the .env",
     "des_hecho": "Done: your app is back to how it was before Nonimo and talks to your AI provider directly again. Your Gateway and your subscription are untouched; to connect again, just ask me.",
-    "vn_no_esta": "I can’t find {variable} in this project. Add your AI provider key to the project’s .env file as {variable}=… (never in the chat), and tell me when it’s there."
+    "vn_no_esta": "{variable} is not in this project. Your AI provider key goes in your Gateway dashboard, never in this chat: I will open it for you and tell you where to paste it."
   },
   "es": {
     "err_gateway_unreachable": "Tu Gateway no responde ahora mismo. Mientras está caído, tu aplicación no envía nada a la IA, así que ningún dato sale sin tapar. Suele volver en unos minutos: prueba otra vez dentro de un rato. Si sigue así, escribe a support@nonimo.ai.",
@@ -843,7 +843,7 @@ const NUEVOS_025B = {
     "des_pregunta": "¿Desconecto Nonimo de esta aplicación? Dejaré todo como estaba antes{ficheros}{claves} y después quitaré las líneas de Nonimo. Tu Gateway y tu suscripción se quedan como están.",
     "des_pregunta_claves": ", devolveré tu {variables} al .env",
     "des_hecho": "Hecho: tu aplicación vuelve a estar como antes de Nonimo y habla otra vez directamente con tu proveedor de IA. Tu Gateway y tu suscripción no se han tocado; para conectarla de nuevo, solo pídemelo.",
-    "vn_no_esta": "No encuentro {variable} en este proyecto. Pon tu clave del proveedor de IA en el archivo .env del proyecto como {variable}=… (nunca en el chat) y avísame cuando esté."
+    "vn_no_esta": "{variable} no está en este proyecto. La clave de tu proveedor de IA va en tu panel de Nonimo, nunca en este chat: te lo abro y te digo dónde pegarla."
   },
   "es-vos": {
     "err_gateway_unreachable": "Tu Gateway no responde en este momento. Mientras está caído, tu aplicación no le manda nada a la IA, así que ningún dato sale sin tapar. Suele volver en unos minutos: probá otra vez en un rato. Si sigue así, escribí a support@nonimo.ai.",
@@ -871,7 +871,7 @@ const NUEVOS_025B = {
     "des_pregunta": "¿Desconecto Nonimo de esta aplicación? Voy a dejar todo como estaba antes{ficheros}{claves} y después voy a sacar las líneas de Nonimo. Tu Gateway y tu suscripción quedan como están.",
     "des_pregunta_claves": ", voy a devolver tu {variables} al .env",
     "des_hecho": "Listo: tu aplicación vuelve a estar como antes de Nonimo y habla otra vez directamente con tu proveedor de IA. Tu Gateway y tu suscripción no se tocaron; para conectarla de nuevo, solo pedímelo.",
-    "vn_no_esta": "No encuentro {variable} en este proyecto. Poné tu clave del proveedor de IA en el archivo .env del proyecto como {variable}=… (nunca en el chat) y avisame cuando esté."
+    "vn_no_esta": "{variable} no está en este proyecto. La clave de tu proveedor de IA va en tu panel de Nonimo, nunca en este chat: te lo abro y te digo dónde pegarla."
   },
   "de": {
     "err_gateway_unreachable": "Ihr Gateway antwortet gerade nicht. Solange es nicht erreichbar ist, sendet Ihre App nichts an die KI, es gehen also keine ungeschwärzten Daten hinaus. Meist ist es in wenigen Minuten wieder da: Versuchen Sie es gleich noch einmal. Wenn es länger dauert, schreiben Sie an support@nonimo.ai.",
@@ -899,7 +899,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Nonimo von dieser App trennen? Ich stelle den Zustand von vorher wieder her{ficheros}{claves} und entferne dann die Nonimo-Zeilen. Ihr Gateway und Ihr Abo bleiben, wie sie sind.",
     "des_pregunta_claves": ", trage {variables} wieder in die .env ein",
     "des_hecho": "Erledigt: Ihre App ist wieder wie vor Nonimo und spricht wieder direkt mit Ihrem KI-Anbieter. Ihr Gateway und Ihr Abo bleiben unverändert; um wieder zu verbinden, sagen Sie es mir einfach.",
-    "vn_no_esta": "Ich finde {variable} in diesem Projekt nicht. Tragen Sie den Schlüssel Ihres KI-Anbieters als {variable}=… in die Datei .env des Projekts ein (nie in den Chat) und sagen Sie mir Bescheid, wenn er drin ist."
+    "vn_no_esta": "{variable} ist in diesem Projekt nicht vorhanden. Der Schlüssel Ihres KI-Anbieters gehört in Ihr Gateway-Dashboard, niemals in diesen Chat: Ich öffne es Ihnen und sage Ihnen, wo Sie ihn einfügen."
   },
   "fr": {
     "err_gateway_unreachable": "Votre Gateway ne répond pas pour le moment. Tant qu’il est indisponible, votre application n’envoie rien à l’IA, donc aucune donnée ne sort sans être masquée. Il revient en général en quelques minutes : réessayez d’ici peu. Si cela dure, écrivez à support@nonimo.ai.",
@@ -927,7 +927,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Déconnecter Nonimo de cette application ? Je vais tout remettre comme avant{ficheros}{claves}, puis retirer les lignes de Nonimo. Votre Gateway et votre abonnement restent tels quels.",
     "des_pregunta_claves": ", replacer votre {variables} dans le .env",
     "des_hecho": "C’est fait : votre application est revenue à son état d’avant Nonimo et parle de nouveau directement à votre fournisseur d’IA. Votre Gateway et votre abonnement ne sont pas touchés ; pour la reconnecter, demandez-le-moi simplement.",
-    "vn_no_esta": "Je ne trouve pas {variable} dans ce projet. Mettez la clé de votre fournisseur d’IA dans le fichier .env du projet sous la forme {variable}=… (jamais dans le chat), et dites-moi quand c’est fait."
+    "vn_no_esta": "{variable} n’est pas dans ce projet. La clé de votre fournisseur d’IA va dans votre tableau de bord, jamais dans ce chat : je vous l’ouvre et je vous dis où la coller."
   },
   "it": {
     "err_gateway_unreachable": "Il tuo Gateway non risponde in questo momento. Finché è fermo, la tua app non invia nulla all’IA, quindi nessun dato esce senza essere mascherato. Di solito torna in pochi minuti: riprova tra poco. Se continua, scrivi a support@nonimo.ai.",
@@ -955,7 +955,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Scollego Nonimo da questa app? Rimetterò tutto com’era prima{ficheros}{claves} e poi toglierò le righe di Nonimo. Il tuo Gateway e il tuo abbonamento restano come sono.",
     "des_pregunta_claves": ", riporterò la tua {variables} nel .env",
     "des_hecho": "Fatto: la tua app è tornata com’era prima di Nonimo e parla di nuovo direttamente con il tuo fornitore di IA. Il tuo Gateway e il tuo abbonamento non sono stati toccati; per ricollegarla, basta chiedermelo.",
-    "vn_no_esta": "Non trovo {variable} in questo progetto. Metti la tua chiave del fornitore di IA nel file .env del progetto come {variable}=… (mai nella chat) e dimmi quando c’è."
+    "vn_no_esta": "{variable} non è in questo progetto. La chiave del tuo fornitore di IA va nel tuo pannello, mai in questa chat: te lo apro e ti dico dove incollarla."
   },
   "pt": {
     "err_gateway_unreachable": "O seu Gateway não está a responder neste momento. Enquanto está em baixo, a sua aplicação não envia nada à IA, por isso nenhum dado sai sem ser ocultado. Costuma voltar em poucos minutos: tente de novo daqui a pouco. Se continuar, escreva para support@nonimo.ai.",
@@ -983,7 +983,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Desligar o Nonimo desta aplicação? Vou repor tudo como estava antes{ficheros}{claves} e depois retirar as linhas do Nonimo. O seu Gateway e a sua subscrição ficam como estão.",
     "des_pregunta_claves": ", devolver a sua {variables} ao .env",
     "des_hecho": "Feito: a sua aplicação voltou a estar como antes do Nonimo e fala de novo diretamente com o seu fornecedor de IA. O seu Gateway e a sua subscrição não foram tocados; para ligar de novo, basta pedir-me.",
-    "vn_no_esta": "Não encontro {variable} neste projeto. Coloque a sua chave do fornecedor de IA no ficheiro .env do projeto como {variable}=… (nunca no chat) e diga-me quando estiver lá."
+    "vn_no_esta": "{variable} não está neste projeto. A chave do seu fornecedor de IA vai para o seu painel, nunca para este chat: eu abro-lho e digo-lhe onde a colar."
   },
   "pt-br": {
     "err_gateway_unreachable": "Seu Gateway não está respondendo agora. Enquanto ele estiver fora do ar, seu aplicativo não envia nada para a IA, então nenhum dado sai sem ser ocultado. Costuma voltar em poucos minutos: tente de novo daqui a pouco. Se continuar, escreva para support@nonimo.ai.",
@@ -1011,7 +1011,7 @@ const NUEVOS_025B = {
     "des_pregunta": "Desconectar o Nonimo deste aplicativo? Vou deixar tudo como era antes{ficheros}{claves} e depois tirar as linhas do Nonimo. Seu Gateway e sua assinatura continuam como estão.",
     "des_pregunta_claves": ", devolver sua {variables} para o .env",
     "des_hecho": "Pronto: seu aplicativo voltou a ser como antes do Nonimo e fala de novo direto com seu provedor de IA. Seu Gateway e sua assinatura não foram mexidos; para conectar de novo, é só me pedir.",
-    "vn_no_esta": "Não encontro {variable} neste projeto. Coloque sua chave do provedor de IA no arquivo .env do projeto como {variable}=… (nunca no chat) e me avise quando estiver lá."
+    "vn_no_esta": "{variable} não está neste projeto. A chave do seu provedor de IA vai no seu painel, nunca neste chat: eu abro o painel para você e digo onde colar."
   }
 };
 for (const [l, t] of Object.entries(NUEVOS_025B)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
@@ -1217,6 +1217,91 @@ const NUEVOS_025E = {
   }
 };
 for (const [l, t] of Object.entries(NUEVOS_025E)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
+/** (0.2.5, Antigravity 2) What the 6-letter code authorises when it is not «connect», and the provider change confirmed only by the email link. */
+const NUEVOS_025F = {
+  "en": {
+    "cod_op_poner_clave": "This code confirms sending your AI provider key to your Gateway.",
+    "cod_op_cambiar_clave": "This code confirms replacing your AI provider key in your Gateway.",
+    "cod_op_quitar_proveedor": "This code confirms removing an AI provider from your Gateway.",
+    "cod_op_rotar_claves": "This code confirms a new access key for your Gateway.",
+    "cod_op_otro_proyecto": "This code confirms a new access key for another app.",
+    "cod_op_dar_acceso": "This code confirms giving other people access to your Gateway.",
+    "cod_op_anadir_proveedor": "This code confirms adding an AI provider to your Gateway.",
+    "c_prov_correo": "Nonimo has emailed the account holder a link to confirm this change (valid for 60 minutes). Nothing changes until it is opened; after that, your Gateway takes a few minutes to switch over."
+  },
+  "es": {
+    "cod_op_poner_clave": "Este código confirma que se envíe la clave de tu proveedor de IA a tu Gateway.",
+    "cod_op_cambiar_clave": "Este código confirma que se sustituya la clave de tu proveedor de IA en tu Gateway.",
+    "cod_op_quitar_proveedor": "Este código confirma que se quite un proveedor de IA de tu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma una clave de acceso nueva para tu Gateway.",
+    "cod_op_otro_proyecto": "Este código confirma una clave de acceso nueva para otra aplicación.",
+    "cod_op_dar_acceso": "Este código confirma que otras personas tengan acceso a tu Gateway.",
+    "cod_op_anadir_proveedor": "Este código confirma que se añada un proveedor de IA a tu Gateway.",
+    "c_prov_correo": "Nonimo ha enviado al titular de la cuenta un correo con un enlace para confirmar este cambio (vale 60 minutos). No cambia nada hasta que se abra; después, tu Gateway tarda unos minutos en aplicarlo."
+  },
+  "es-vos": {
+    "cod_op_poner_clave": "Este código confirma que se envíe la clave de tu proveedor de IA a tu Gateway.",
+    "cod_op_cambiar_clave": "Este código confirma que se reemplace la clave de tu proveedor de IA en tu Gateway.",
+    "cod_op_quitar_proveedor": "Este código confirma que se saque un proveedor de IA de tu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma una clave de acceso nueva para tu Gateway.",
+    "cod_op_otro_proyecto": "Este código confirma una clave de acceso nueva para otra aplicación.",
+    "cod_op_dar_acceso": "Este código confirma que otras personas tengan acceso a tu Gateway.",
+    "cod_op_anadir_proveedor": "Este código confirma que se agregue un proveedor de IA a tu Gateway.",
+    "c_prov_correo": "Nonimo le mandó al titular de la cuenta un correo con un enlace para confirmar este cambio (vale 60 minutos). No cambia nada hasta que se abra; después, tu Gateway tarda unos minutos en aplicarlo."
+  },
+  "de": {
+    "cod_op_poner_clave": "Dieser Code bestätigt, dass der Schlüssel Ihres KI-Anbieters an Ihr Gateway gesendet wird.",
+    "cod_op_cambiar_clave": "Dieser Code bestätigt, dass der Schlüssel Ihres KI-Anbieters in Ihrem Gateway ersetzt wird.",
+    "cod_op_quitar_proveedor": "Dieser Code bestätigt, dass ein KI-Anbieter aus Ihrem Gateway entfernt wird.",
+    "cod_op_rotar_claves": "Dieser Code bestätigt einen neuen Zugangsschlüssel für Ihr Gateway.",
+    "cod_op_otro_proyecto": "Dieser Code bestätigt einen neuen Zugangsschlüssel für eine weitere App.",
+    "cod_op_dar_acceso": "Dieser Code bestätigt, dass weitere Personen Zugang zu Ihrem Gateway erhalten.",
+    "cod_op_anadir_proveedor": "Dieser Code bestätigt, dass Ihrem Gateway ein KI-Anbieter hinzugefügt wird.",
+    "c_prov_correo": "Nonimo hat dem Kontoinhaber eine E-Mail mit einem Link zur Bestätigung dieser Änderung geschickt (60 Minuten gültig). Bis er geöffnet wird, ändert sich nichts; danach braucht Ihr Gateway einige Minuten für die Umstellung."
+  },
+  "fr": {
+    "cod_op_poner_clave": "Ce code confirme l’envoi de la clé de votre fournisseur d’IA à votre Gateway.",
+    "cod_op_cambiar_clave": "Ce code confirme le remplacement de la clé de votre fournisseur d’IA dans votre Gateway.",
+    "cod_op_quitar_proveedor": "Ce code confirme le retrait d’un fournisseur d’IA de votre Gateway.",
+    "cod_op_rotar_claves": "Ce code confirme une nouvelle clé d’accès pour votre Gateway.",
+    "cod_op_otro_proyecto": "Ce code confirme une nouvelle clé d’accès pour une autre application.",
+    "cod_op_dar_acceso": "Ce code confirme l’accès d’autres personnes à votre Gateway.",
+    "cod_op_anadir_proveedor": "Ce code confirme l’ajout d’un fournisseur d’IA à votre Gateway.",
+    "c_prov_correo": "Nonimo a envoyé au titulaire du compte un e-mail avec un lien pour confirmer ce changement (valable 60 minutes). Rien ne change tant qu’il n’est pas ouvert ; ensuite, votre Gateway met quelques minutes à l’appliquer."
+  },
+  "it": {
+    "cod_op_poner_clave": "Questo codice conferma l’invio della chiave del tuo fornitore di IA al tuo Gateway.",
+    "cod_op_cambiar_clave": "Questo codice conferma la sostituzione della chiave del tuo fornitore di IA nel tuo Gateway.",
+    "cod_op_quitar_proveedor": "Questo codice conferma la rimozione di un fornitore di IA dal tuo Gateway.",
+    "cod_op_rotar_claves": "Questo codice conferma una nuova chiave di accesso per il tuo Gateway.",
+    "cod_op_otro_proyecto": "Questo codice conferma una nuova chiave di accesso per un’altra app.",
+    "cod_op_dar_acceso": "Questo codice conferma l’accesso di altre persone al tuo Gateway.",
+    "cod_op_anadir_proveedor": "Questo codice conferma l’aggiunta di un fornitore di IA al tuo Gateway.",
+    "c_prov_correo": "Nonimo ha inviato al titolare dell’account un’email con un link per confermare questa modifica (valido 60 minuti). Non cambia nulla finché non viene aperto; poi il tuo Gateway impiega qualche minuto ad applicarla."
+  },
+  "pt": {
+    "cod_op_poner_clave": "Este código confirma o envio da chave do seu fornecedor de IA para o seu Gateway.",
+    "cod_op_cambiar_clave": "Este código confirma a substituição da chave do seu fornecedor de IA no seu Gateway.",
+    "cod_op_quitar_proveedor": "Este código confirma a remoção de um fornecedor de IA do seu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma uma nova chave de acesso para o seu Gateway.",
+    "cod_op_otro_proyecto": "Este código confirma uma nova chave de acesso para outra aplicação.",
+    "cod_op_dar_acceso": "Este código confirma o acesso de outras pessoas ao seu Gateway.",
+    "cod_op_anadir_proveedor": "Este código confirma a adição de um fornecedor de IA ao seu Gateway.",
+    "c_prov_correo": "O Nonimo enviou ao titular da conta um e-mail com uma ligação para confirmar esta alteração (válida durante 60 minutos). Nada muda até ser aberta; depois, o seu Gateway demora alguns minutos a aplicá-la."
+  },
+  "pt-br": {
+    "cod_op_poner_clave": "Este código confirma o envio da chave do seu provedor de IA para o seu Gateway.",
+    "cod_op_cambiar_clave": "Este código confirma a troca da chave do seu provedor de IA no seu Gateway.",
+    "cod_op_quitar_proveedor": "Este código confirma a remoção de um provedor de IA do seu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma uma nova chave de acesso para o seu Gateway.",
+    "cod_op_otro_proyecto": "Este código confirma uma nova chave de acesso para outro aplicativo.",
+    "cod_op_dar_acceso": "Este código confirma o acesso de outras pessoas ao seu Gateway.",
+    "cod_op_anadir_proveedor": "Este código confirma a inclusão de um provedor de IA no seu Gateway.",
+    "c_prov_correo": "O Nonimo enviou ao titular da conta um e-mail com um link para confirmar esta mudança (vale por 60 minutos). Nada muda até ele ser aberto; depois, seu Gateway leva alguns minutos para aplicar."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_025F)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */

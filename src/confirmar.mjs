@@ -41,6 +41,14 @@ export const MS_DE_ESPERA = 45000;
  * Which page operation a tool call is, or `null` = no confirmation here (its own confirmation is elsewhere, or it only reads).
  * `datos.op` from the caller wins (it knows e.g. that a provider key REPLACES one).
  */
+/** (0.2.5, Antigravity 2 MENOR-1) The assistant's name as the Worker knows it (`ASISTENTES_CONOCIDOS`): Mistral Vibe and Antigravity under
+ *  any of the names their CLIs or the person use. Anything else goes as it came (cut to 60). */
+const ALIAS_DEL_ASISTENTE = Object.freeze({ vibe: 'mistral-vibe', 'mistral-vibe': 'mistral-vibe', mistralvibe: 'mistral-vibe', 'mistral vibe': 'mistral-vibe', 'mistral_vibe': 'mistral-vibe',
+  'google-antigravity': 'antigravity', 'google antigravity': 'antigravity', antigravity: 'antigravity', agy: 'antigravity' });
+export function asistenteCanonico(n) {
+  const x = String(n ?? '').trim().slice(0, 60);
+  return Object.hasOwn(ALIAS_DEL_ASISTENTE, x.toLowerCase()) ? ALIAS_DEL_ASISTENTE[x.toLowerCase()] : x;
+}
 export function operacionDe(nombre, args = {}, datos = {}) {
   if (OPERACIONES.includes(datos?.op)) return datos.op;
   switch (nombre) {
@@ -51,7 +59,9 @@ export function operacionDe(nombre, args = {}, datos = {}) {
     case 'rotate_access_key': return 'rotar_claves';
     case 'apps': return args.action === 'create' ? 'otro_proyecto' : 'rotar_claves';
     case 'team': return 'dar_acceso';
-    case 'gateway_action': return ({ add_provider: 'anadir_proveedor', remove_provider: 'quitar_proveedor', set_providers: 'anadir_proveedor' })[args.action] ?? null;
+    // (0.2.5, Antigravity 2) Provider changes: NO 6-letter code. The Worker never applies them from the call: it emails the account holder a
+    // one-time link (60 min) and changes nothing before it is opened (alojado.js `pedirLaConfirmacionDelDestino`). One email, not two.
+    case 'gateway_action': return null;
     default: return null;   // signup, billing, cancel_subscription, activate/update/keep, reading tools
   }
 }
@@ -151,7 +161,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     summary: resumen ? limpio(resumen) : undefined,
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
-    tell_the_person: T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) }),
+    // (0.2.5, Antigravity 2) When the code is not for connecting, the person reads first what it authorises.
+    tell_the_person: [p.op && p.op !== 'conectar' && OPERACIONES.includes(p.op) ? T(tl, `cod_op_${p.op}`) : null, T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
       : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
@@ -201,7 +212,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
   const lengua = lenguaDelServidor(env, ctx.idioma);
   const cuerpo = { accion: 'iniciar', ...(gw?.id && /^[a-z0-9]{6,32}$/.test(gw.id) ? { gateway: gw.id } : {}), ...(correo ? { correo } : {}),
-    ...(ctx.nombreDelCliente ? { cliente: String(ctx.nombreDelCliente).slice(0, 60) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
+    ...(ctx.nombreDelCliente ? { cliente: asistenteCanonico(ctx.nombreDelCliente) } : {}), ...(ctx.cwd ? { carpeta: carpetaParaLaPagina(ctx.cwd) } : {}),
     lengua,
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
