@@ -37,6 +37,9 @@ test('manifests (registry, .mcpb, plugin, marketplace): same version as package.
   assert.equal(leer('.claude-plugin/marketplace.json').plugins[0].version, V);
   assert.deepEqual(leer('plugin/.mcp.json').mcpServers.nonimo.args, ['-y', PAQUETE]);
   assert.equal(leer('package.json').mcpName, leer('server.json').name);
+  // The official MCP Registry takes at most 100 characters of description: a longer one was cut by hand to "... Run" (0.2.0-0.2.4).
+  const d = leer('server.json').description;
+  assert.ok(d.length <= 100 && /\.$/.test(d), `server.json description: at most 100 characters and a whole sentence (${d.length})`);
   const todo = JSON.stringify([leer('server.json'), leer('mcpb/manifest.json'), leer('plugin/.mcp.json')]) + fs.readFileSync(new URL('../smithery.yaml', import.meta.url), 'utf8');
   assert.ok(!/"isSecret":\s*true|sensitive|api_?key|password|token|NONIMO_(GATEWAY_KEY|PANEL_KEY|ALLOW_UNCONFIRMED|ALLOW_HOST|API)/i.test(todo), 'no key, no unsafe switch in any manifest');
 });

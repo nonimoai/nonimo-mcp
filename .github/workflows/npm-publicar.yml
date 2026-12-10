@@ -105,5 +105,18 @@ jobs:
           curl -fsSL -o mp.tgz "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER}/mcp-publisher_linux_amd64.tar.gz"
           echo "${MCP_PUBLISHER_SHA256}  mp.tgz" | sha256sum -c -
           tar xzf mp.tgz mcp-publisher
+      # 0.2.3 and 0.2.4: this job started ~8 s after npm publish and mcp-publisher failed in under a second (the registry checks
+      # the npm version and its mcpName, and npm had not served it yet). 0.2.1 and 0.2.2 ran minutes later and went through.
+      # So wait here until npm serves THIS version with the right mcpName (up to 10 min), then publish.
+      - name: Wait until npm serves this version with its mcpName
+        run: |
+          V="${TAG#v}"; N="$(node -p "require('./server.json').name")"
+          for i in $(seq 1 60); do
+            M="$(curl -fsS "https://registry.npmjs.org/@nonimo/mcp/$V" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).mcpName||'')}catch{console.log('')}})" || true)"
+            [ "$M" = "$N" ] && { echo "npm serves @nonimo/mcp@$V with mcpName $M"; exit 0; }
+            echo "not yet ($i/60)"; sleep 10
+          done
+          echo "npm does not serve @nonimo/mcp@$V with mcpName $N after 10 min"; exit 1
       - run: ./mcp-publisher login github-oidc
-      - run: ./mcp-publisher publish
+      - name: Publish to the MCP Registry (one retry after 60 s)
+        run: ./mcp-publisher publish || { sleep 60; ./mcp-publisher publish; }
