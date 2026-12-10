@@ -1180,6 +1180,36 @@ const NUEVOS_025D = {
 };
 for (const [l, t] of Object.entries(NUEVOS_025D)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+/** (0.2.5, Antigravity) A Gateway older than 0.1.13 only saves its MAIN provider's key in step 1 (panel 0.1.12 `formularioDeClave(pr.id)`, several
+ *  outputs → no box at all): for any other provider, update first or use «Use another provider» (`inicio.otro_proveedor`, it opens the providers). */
+const NUEVOS_025E = {
+  "en": {
+    "sk_pegar_viejo": "Your Gateway is not up to date yet: step 1 of “Get started” only saves the key of its main provider. First click “{actualizar}” on the “{pagina}” page (the link is in your Nonimo email), then ask me to carry on. If you cannot update it now, click “Use another provider” in “Get started” in your dashboard: it takes you to your providers. Paste the key in the {prov} box there and click “Save key”."
+  },
+  "es": {
+    "sk_pegar_viejo": "Tu Gateway aún no está actualizado: el paso 1 de «Primeros pasos» solo guarda la clave de su proveedor principal. Primero haz clic en «{actualizar}» en la página «{pagina}» (el enlace está en tu correo de Nonimo) y después pídeme que siga. Si ahora no puedes actualizarlo, haz clic en «Usar otro proveedor» en «Primeros pasos» de tu panel: te lleva a tus proveedores. Pega allí la clave en el apartado de {prov} y haz clic en «Guardar clave»."
+  },
+  "es-vos": {
+    "sk_pegar_viejo": "Tu Gateway todavía no está actualizado: el paso 1 de «Primeros pasos» solo guarda la clave de su proveedor principal. Primero hacé clic en «{actualizar}» en la página «{pagina}» (el enlace está en tu correo de Nonimo) y después pedime que siga. Si ahora no podés actualizarlo, hacé clic en «Usar otro proveedor» en «Primeros pasos» de tu panel: te lleva a tus proveedores. Pegá ahí la clave en el apartado de {prov} y hacé clic en «Guardar clave»."
+  },
+  "de": {
+    "sk_pegar_viejo": "Ihr Gateway ist noch nicht auf dem neuesten Stand: Schritt 1 unter „Erste Schritte“ speichert nur den Schlüssel seines Hauptanbieters. Klicken Sie zuerst auf der Seite „{pagina}“ auf „{actualizar}“ (der Link steht in Ihrer Nonimo-E-Mail) und bitten Sie mich dann weiterzumachen. Wenn Sie es jetzt nicht aktualisieren können, klicken Sie in Ihrem Dashboard unter „Erste Schritte“ auf „Anderen Anbieter nutzen“: Dort sehen Sie Ihre Anbieter. Fügen Sie den Schlüssel im Feld für {prov} ein und klicken Sie auf „Schlüssel speichern“."
+  },
+  "fr": {
+    "sk_pegar_viejo": "Votre Gateway n’est pas encore à jour : l’étape 1 de « Démarrer » n’enregistre que la clé de son fournisseur principal. Cliquez d’abord sur « {actualizar} » sur la page « {pagina} » (le lien est dans votre e-mail Nonimo), puis demandez-moi de continuer. Si vous ne pouvez pas le mettre à jour maintenant, cliquez sur « Utiliser un autre fournisseur » dans « Démarrer » de votre tableau de bord : vous arrivez à vos fournisseurs. Collez-y la clé dans le champ de {prov} et cliquez sur « Enregistrer la clé »."
+  },
+  "it": {
+    "sk_pegar_viejo": "Il tuo Gateway non è ancora aggiornato: il passo 1 di «Per iniziare» salva solo la chiave del suo fornitore principale. Prima premi «{actualizar}» nella pagina «{pagina}» (il link è nella tua email di Nonimo), poi chiedimi di andare avanti. Se ora non puoi aggiornarlo, premi «Usa un altro fornitore» in «Per iniziare» nel tuo pannello: ti porta ai tuoi fornitori. Lì incolla la chiave nel campo di {prov} e premi «Salva la chiave»."
+  },
+  "pt": {
+    "sk_pegar_viejo": "O seu Gateway ainda não está atualizado: o passo 1 de «Primeiros passos» só guarda a chave do seu fornecedor principal. Primeiro clique em «{actualizar}» na página «{pagina}» (a ligação está no seu e-mail do Nonimo) e depois peça-me para continuar. Se não o puder atualizar agora, clique em «Usar outro fornecedor» em «Primeiros passos» do seu painel: leva-o aos seus fornecedores. Cole aí a chave no campo de {prov} e clique em «Guardar chave»."
+  },
+  "pt-br": {
+    "sk_pegar_viejo": "Seu Gateway ainda não está atualizado: o passo 1 de “Primeiros passos” só salva a chave do provedor principal dele. Primeiro clique em “{actualizar}” na página “{pagina}” (o link está no seu e-mail do Nonimo) e depois me peça para continuar. Se não der para atualizar agora, clique em “Usar outro provedor” em “Primeiros passos” do seu painel: ele leva você aos seus provedores. Cole ali a chave no campo de {prov} e clique em “Salvar chave”."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_025E)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({
@@ -1310,10 +1340,13 @@ export const catalogo = (l) => TODOS[l];
 /** (0.2.5) The language object for `texto`: `conectar --idioma` (ctx.idioma) wins over the system's, as it already does for the Worker. */
 export const lenguaDe = (ctx) => (ctx?.idioma ? { NONIMO_LANG: String(ctx.idioma) } : (ctx?.env ?? process.env));
 /** (0.2.5) {pagina, boton, asunto} as the person sees them in their market (falls back to the base language, then English). */
+/** The «update» button of «Tu Gateway» (nonimo-web alojado-textos-gestionar.js `actualizar`, fc037a170): the same in every market of a
+ *  language except en-gb. */
+export const BOTON_ACTUALIZAR = Object.freeze({ en: 'Update', 'en-gb': 'Update now', es: 'Actualizar', de: 'Aktualisieren', fr: 'Mettre à jour', it: 'Aggiorna', pt: 'Atualizar' });
 export function nombresDelMercado(env = process.env, explicita = null) {
   const m = lenguaDelServidor(env, explicita);
   const [pagina, boton, asunto] = NOMBRES_DEL_MERCADO[m] ?? NOMBRES_DEL_MERCADO[m.slice(0, 2)] ?? NOMBRES_DEL_MERCADO.en;
-  return { pagina, boton, asunto };
+  return { pagina, boton, asunto, actualizar: BOTON_ACTUALIZAR[m] ?? BOTON_ACTUALIZAR[m.slice(0, 2)] ?? BOTON_ACTUALIZAR.en };
 }
 
 /** (0.2.5) What the PERSON reads, from any tool: the catalogue, in their language (`--idioma` or the environment), with the real name of

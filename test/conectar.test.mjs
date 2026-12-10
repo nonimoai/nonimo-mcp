@@ -24,7 +24,7 @@ const G = {};
 // (0.2.5) appKeys: the app keys the fake Gateway made (POST /api/aplicaciones crear); appsViejo: a Gateway older than 0.1.11 (404);
 // avanceViejo: a Worker that refuses `motivo`/`proveedor` in `avance` (the 0.2.5 connector must not care); version: the Gateway's.
 const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [], acceso: ACCESO, panel: PANEL,
-  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false });
+  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false, proveedores: null });
 reiniciar();
 
 before(async () => {
@@ -49,7 +49,7 @@ before(async () => {
       if (q.url.startsWith('/api/')) {
         if (q.headers.authorization !== `Bearer ${G.panel}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
-        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true } });
+        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, ...(G.proveedores ? { proveedores: G.proveedores } : {}), proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true } });
         if (q.url === '/api/aplicaciones' && c?.accion === 'crear') {
           if (G.appsViejo) return j(404, { error: 'not_found' });
           G.nApps += 1; const clave = `nmo_${String(G.nApps).padStart(40, '0')}`; G.appKeys.add(clave);
@@ -567,4 +567,66 @@ test('contrato Worker fc037a1: `clave_puesta:true` only once the key is checked 
   const uno = avances().filter((x) => x.hechos === 1);
   assert.deepEqual(uno.map((x) => x.clave_puesta ?? null), [true, null], 'refused with clave_puesta → resent without it');
   G.sinEspera = false;
+});
+
+// ── 0.2.5 (Antigravity, bloqueante) A Gateway older than 0.1.13 only saves its MAIN provider's key in step 1 ─────────────────────────────
+function proyectoClaude() {
+  const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-claude-')));
+  const d = path.join(h, 'mi-app'); fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'app.py'), 'import anthropic\nclient = anthropic.Anthropic()\n');
+  return { h, d };
+}
+const PASO1 = /Paste it into step 1 of “Get started” in your dashboard and click “Save key”\./;
+const VIEJO = /Your Gateway is not up to date yet: step 1 of “Get started” only saves the key of its main provider\. First click “Update” on the “Your Gateway” page \(the link is in your Nonimo email\), then ask me to carry on\. If you cannot update it now, click “Use another provider” in “Get started” in your dashboard: it takes you to your providers\. Paste the key in the Claude \(Anthropic\) box there and click “Save key”\./;
+/** The checks a planted red must break. → the list of what went wrong. */
+async function comprobarPasoUno(bin) {
+  const mal = [];
+  const caso = async (que, version, hacer, ver) => {
+    reiniciar(); G.version = version;
+    const p = hacer();
+    if (p.preparar) p.preparar();
+    const { b } = await hastaLaEspera(p, 'en', ABRE, bin);
+    if (b.codigo !== 2) mal.push(`${que}: exit ${b.codigo}`);
+    for (const [re, debe] of ver) if (re.test(b.salida) !== debe) mal.push(`${que}: ${debe ? 'missing' : 'unexpected'} ${re}`);
+  };
+  // 0.1.12 + Claude (not the main provider): never step 1; update, or «Use another provider».
+  await caso('0.1.12 + anthropic', '0.1.12', proyectoClaude, [[VIEJO, true], [PASO1, false], [/gateway_action '\{"action":"update"\}'/, true]]);
+  // 0.1.12 + OpenAI (the main provider): step 1 works there, the usual sentence.
+  await caso('0.1.12 + openai', '0.1.12', proyectoSinClave, [[PASO1, true], [VIEJO, false]]);
+  // 0.1.13 + Claude: step 1 has the provider choice.
+  await caso('0.1.13 + anthropic', '0.1.13', proyectoClaude, [[PASO1, true], [VIEJO, false], [/If you want more than one provider ready/, true]]);
+  // Unknown version + Claude: taken as old (safe); unknown + OpenAI: step 1 is right.
+  await caso('unknown + anthropic', undefined, proyectoClaude, [[VIEJO, true], [PASO1, false]]);
+  await caso('unknown + openai', undefined, proyectoSinClave, [[PASO1, true], [VIEJO, false]]);
+  // 0.1.12 with SEVERAL OpenAI-style outputs: step 1 shows no box at all, even for the main one.
+  await caso('0.1.12 + openai, several outputs', '0.1.12', () => ({ ...proyectoSinClave(), preparar: () => { G.proveedores = [
+    { id: 'openai', puerta: 'openai', clave: false, principal: true }, { id: 'mistral', puerta: 'openai', clave: false }] } }),
+  [[/Your Gateway is not up to date yet/, true], [PASO1, false]]);
+  return mal;
+}
+test('0.2.5 Antigravity: before 0.1.13, a key that is not the main provider\'s never goes to step 1 (0.1.12/0.1.13 × Claude/OpenAI, unknown, several outputs)', { timeout: 120000 }, async () => {
+  assert.deepEqual(await comprobarPasoUno(), []);
+  delete G.proveedores;
+});
+test('0.2.5 Antigravity planted reds: always step 1, the wrong version, the main provider ignored, several outputs ignored', { timeout: 240000 }, async () => {
+  const RAIZ = fileURLToPath(new URL('../', import.meta.url));
+  const muta = [
+    ['siempre el paso 1', 'src/conectar.mjs', "const pasoUnoNoSirve = Boolean(prov) &&", 'const pasoUnoNoSirve = false &&'],
+    ['versión equivocada', 'src/conectar.mjs', "!versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider", "!versionAlMenos(s1.gateway_version, '0.1.12') && (s1.main_provider"],
+    ['sin mirar el principal', 'src/conectar.mjs', '(s1.main_provider !== prov ||', '(true ||'],
+    ['sin mirar varias salidas', 'src/conectar.mjs', "|| Number(s1.openai_style_outputs) > 1)", '|| false)'],
+  ];
+  for (const [que, f, de, a] of muta) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-paso1-'));
+    try {
+      fs.cpSync(path.join(RAIZ, 'src'), path.join(t, 'src'), { recursive: true });
+      fs.cpSync(path.join(RAIZ, 'bin'), path.join(t, 'bin'), { recursive: true });
+      fs.mkdirSync(path.join(t, 'test'));
+      const s = fs.readFileSync(path.join(t, f), 'utf8');
+      assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
+      fs.writeFileSync(path.join(t, f), s.replace(de, a));
+      const mal = await comprobarPasoUno(path.join(t, 'bin', 'nonimo-mcp.mjs'));
+      assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
+    } finally { fs.rmSync(t, { recursive: true, force: true }); delete G.proveedores; }
+  }
 });

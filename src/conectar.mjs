@@ -324,9 +324,14 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       decir(P('sk_crear'));
       enlaces();
       decir('');
-      decir(P('sk_pegar'));
+      // (0.2.5, Antigravity) A Gateway older than 0.1.13 (or of unknown version) only saves its MAIN provider's key in step 1, and with
+      // several outputs it shows no box at all: for any other provider, step 1 would put the key in the wrong slot. Update or «Use another provider».
+      const pasoUnoNoSirve = Boolean(prov) && !versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider !== prov || Number(s1.openai_style_outputs) > 1);
+      if (pasoUnoNoSirve) decir(paraLaPersona(ctx, 'sk_pegar_viejo', { prov: nombreDe(prov) }));
+      else decir(P('sk_pegar'));
       if (versionAlMenos(s1.gateway_version, '0.1.13')) decir(P('sk_varios'));
       decir(P('sk_sigo'));
+      if (pasoUnoNoSirve) alAsistente(`This Gateway (${s1.gateway_version ?? 'version unknown'}) cannot take a ${prov} key in step 1. If the person asks you to update it: ${NPX} tool gateway_action '{"action":"update"}' (they confirm it once; the keys stay). Never tell them to paste the key in step 1.`);
       esperas[clave] = { desde: ahora, abierto: op.opened === true, prov }; guardarEsperas(env, esperas);
       alAsistente(`Then run this same command again right away: it waits for the key (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything.`);
       return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: true, provider: prov, panel_opened: op.opened === true, key_pages: paginas, minutes_left: MINUTOS_ESPERANDO_LA_CLAVE });

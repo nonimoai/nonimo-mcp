@@ -238,6 +238,9 @@ const H = {
       ...(alta && alta.gateway_id === gw.id && !sirve.includes(alta.provider) ? { provider_pending: alta.provider,
         pending_reason: alta.azure_confirmation_pending ? 'The person confirms the Azure resource from the one-time link Nonimo emailed; then the Gateway switches to it.' : 'The Gateway is being set to this provider.' } : {}),
       provider_key_in_gateway: Object.fromEntries(proveedoresDe(A).map((x) => [x.id, x.clave])),
+      // (0.2.5, Antigravity) Before 0.1.13, step 1 of the panel only saves the MAIN provider's key, and shows no box with several outputs.
+      main_provider: (proveedoresDe(A).find((x) => x.principal) ?? proveedoresDe(A)[0])?.id ?? null,
+      openai_style_outputs: proveedoresDe(A).filter((x) => x.puerta === 'openai').length,
       account_linked: Boolean(leerCuentaDe(ctx, gw)),
       other_providers: 'A Gateway can have several AI providers: gateway_action add_provider adds one, remove_provider removes one (the account holder confirms by email).' });
   },

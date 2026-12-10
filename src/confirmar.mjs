@@ -160,16 +160,30 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
     // (0.2.5, revisión) `conectar` gives ONE deadline per run (ctx.plazo): this wait never goes past it.
     const hasta = Math.min(Date.now() + espera, Number.isFinite(ctx.plazo) ? ctx.plazo : Infinity);
+    // (0.2.5, prueba de extremo a extremo) The Worker allows one pick-up every `intervalo` seconds (gwagente.js: 5 s, else 429 `despacio`),
+    // and the last pick-up of the previous run may be < 1 s ago: wait for the gap BEFORE the first pick-up of each run, and remember when.
+    const hueco = () => (env.NODE_TEST_CONTEXT && Number(env.NONIMO_PICKUP_MS) > 0 ? Number(env.NONIMO_PICKUP_MS)
+      : (env.NODE_TEST_CONTEXT ? 50 : Math.min(60, Math.max(5, Number(ya.intervalo) || 5)) * 1000 + 500));
+    const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
+    if (falta > 0) {
+      if (Date.now() + falta > hasta) return { si: false, r: mostrar(ya, true) };   // no room in this run: still waiting, nothing asked
+      await dormir(falta);
+    }
     let r;
     for (;;) {
       r = await api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo });   // eslint-disable-line no-await-in-loop
       const e = String(r.json?.error ?? r.json?.motivo ?? '');
-      const paso = env.NODE_TEST_CONTEXT ? 50 : 5500;
-      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e) || Date.now() + paso > hasta) break;
-      await new Promise((ok) => setTimeout(ok, paso));   // eslint-disable-line no-await-in-loop
+      ya.ultima = Date.now();
+      if (Number(r.json?.intervalo) > 0) ya.intervalo = Number(r.json.intervalo);
+      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e)) break;
+      pend[clave] = ya; escribirJ(fPendientes(env), pend);
+      if (Date.now() + hueco() > hasta) break;
+      await dormir(hueco());   // eslint-disable-line no-await-in-loop
     }
     const e = String(r.json?.error ?? r.json?.motivo ?? '');
-    if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
+    // 409 `pendiente` and 429 `despacio` (asked too soon) both mean «not confirmed yet»: keep waiting (exit 2), never an error.
+    if ((r.codigo === 409 || r.codigo === 429) && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
     delete pend[clave]; escribirJ(fPendientes(env), pend);
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: T(tl, 'cod_rechazado') }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
@@ -206,7 +220,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // a European or Australian customer to api.nonimo.ai.
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
   const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
-  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
+  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, intervalo: Number(r.json.intervalo) || undefined, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }
