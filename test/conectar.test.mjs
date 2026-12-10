@@ -577,6 +577,7 @@ function proyectoClaude() {
   return { h, d };
 }
 const PASO1 = /Paste it into step 1 of “Get started” in your dashboard and click “Save key”\./;
+const ELIGE = /In step 1 of “Get started” in your dashboard, choose “Claude \(Anthropic\)” under “AI provider”, paste the key there and click “Save key”\./;
 const VIEJO = /Your Gateway is not up to date yet: step 1 of “Get started” only saves the key of its main provider\. First click “Update” on the “Your Gateway” page \(the link is in your Nonimo email\), then ask me to carry on\. If you cannot update it now, click “Use another provider” in “Get started” in your dashboard: it takes you to your providers\. Paste the key in the Claude \(Anthropic\) box there and click “Save key”\./;
 /** The checks a planted red must break. → the list of what went wrong. */
 async function comprobarPasoUno(bin) {
@@ -594,7 +595,10 @@ async function comprobarPasoUno(bin) {
   // 0.1.12 + OpenAI (the main provider): step 1 works there, the usual sentence.
   await caso('0.1.12 + openai', '0.1.12', proyectoSinClave, [[PASO1, true], [VIEJO, false]]);
   // 0.1.13 + Claude: step 1 has the provider choice.
-  await caso('0.1.13 + anthropic', '0.1.13', proyectoClaude, [[PASO1, true], [VIEJO, false], [/If you want more than one provider ready/, true]]);
+  // 0.1.13 + Claude, main OpenAI: the selector comes with OpenAI chosen → choose «Claude (Anthropic)» in «AI provider» first.
+  await caso('0.1.13 + anthropic', '0.1.13', proyectoClaude, [[ELIGE, true], [PASO1, false], [VIEJO, false], [/If you want more than one provider ready/, true]]);
+  // 0.1.13 + OpenAI (the main one, already chosen): the usual sentence, no selector named.
+  await caso('0.1.13 + openai', '0.1.13', proyectoSinClave, [[PASO1, true], [/under “AI provider”/, false], [VIEJO, false]]);
   // Unknown version + Claude: taken as old (safe); unknown + OpenAI: step 1 is right.
   await caso('unknown + anthropic', undefined, proyectoClaude, [[VIEJO, true], [PASO1, false]]);
   await caso('unknown + openai', undefined, proyectoSinClave, [[PASO1, true], [VIEJO, false]]);
@@ -604,7 +608,7 @@ async function comprobarPasoUno(bin) {
   [[/Your Gateway is not up to date yet/, true], [PASO1, false]]);
   return mal;
 }
-test('0.2.5 Antigravity: before 0.1.13, a key that is not the main provider\'s never goes to step 1 (0.1.12/0.1.13 × Claude/OpenAI, unknown, several outputs)', { timeout: 120000 }, async () => {
+test('0.2.5 Antigravity: before 0.1.13, a key that is not the main provider\'s never goes to step 1; with 0.1.13 the person chooses it in «AI provider» first (0.1.12/0.1.13 × Claude/OpenAI, unknown, several outputs)', { timeout: 120000 }, async () => {
   assert.deepEqual(await comprobarPasoUno(), []);
   delete G.proveedores;
 });
@@ -614,6 +618,7 @@ test('0.2.5 Antigravity planted reds: always step 1, the wrong version, the main
     ['siempre el paso 1', 'src/conectar.mjs', "const pasoUnoNoSirve = Boolean(prov) &&", 'const pasoUnoNoSirve = false &&'],
     ['versión equivocada', 'src/conectar.mjs', "!versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider", "!versionAlMenos(s1.gateway_version, '0.1.12') && (s1.main_provider"],
     ['sin mirar el principal', 'src/conectar.mjs', '(s1.main_provider !== prov ||', '(true ||'],
+    ['0.1.13 sin decir qué elegir', 'src/conectar.mjs', "else if (prov && s1.main_provider !== prov) decir(", "else if (false) decir("],
     ['sin mirar varias salidas', 'src/conectar.mjs', "|| Number(s1.openai_style_outputs) > 1)", '|| false)'],
   ];
   for (const [que, f, de, a] of muta) {

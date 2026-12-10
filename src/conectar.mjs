@@ -72,6 +72,9 @@ export const PAGINAS_DE_CLAVES = Object.freeze({
   mistral: ['Mistral', 'https://console.mistral.ai/api-keys'],
   'azure-openai': ['Azure OpenAI', 'https://ai.azure.com/'],
 });
+/** (0.2.5, ensayo con 0.1.13) The options of the «AI provider» selector of step 1, EXACTLY as panel 0.1.13 names them (gateway
+ *  `PROVEEDORES_P1`, ceremonia-0.1.13 7569ec82). The selector comes with the MAIN provider chosen: any other one must be chosen first. */
+export const OPCION_DEL_PANEL = Object.freeze({ openai: 'OpenAI', anthropic: 'Claude (Anthropic)', gemini: 'Gemini', mistral: 'Mistral', 'azure-openai': 'Azure OpenAI' });
 /** (0.2.5, contract ORQ-53) In all, how long `conectar` waits for the provider key to be saved in the panel (over several runs). */
 export const MINUTOS_ESPERANDO_LA_CLAVE = 30;
 /** After the 30 minutes, how long the «stopped waiting» mark is kept (no panel opened again, no notice sent again) before a new wait. */
@@ -328,6 +331,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       // several outputs it shows no box at all: for any other provider, step 1 would put the key in the wrong slot. Update or «Use another provider».
       const pasoUnoNoSirve = Boolean(prov) && !versionAlMenos(s1.gateway_version, '0.1.13') && (s1.main_provider !== prov || Number(s1.openai_style_outputs) > 1);
       if (pasoUnoNoSirve) decir(paraLaPersona(ctx, 'sk_pegar_viejo', { prov: nombreDe(prov) }));
+      else if (prov && s1.main_provider !== prov) decir(P('sk_pegar_elige', { opcion: OPCION_DEL_PANEL[prov] ?? nombreDe(prov) }));
       else decir(P('sk_pegar'));
       if (versionAlMenos(s1.gateway_version, '0.1.13')) decir(P('sk_varios'));
       decir(P('sk_sigo'));
