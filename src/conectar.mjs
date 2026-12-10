@@ -9,7 +9,10 @@
 // It never changes the app's code: it prints what to change, and only after a passing test. `--terminar` = finish_connection once the
 // app is changed. Keys are never printed (every result goes through Secretos.tapar, and only chosen fields are printed).
 // Exit codes: 0 done · 2 waiting for the account holder to confirm on the Nonimo page (run the SAME command again: same code), or (0.2.5)
-// for the person to save their provider key in the panel it opened (run it again; 30 minutes in all, then a clear message) · 1 error.
+// for the person to save their provider key in the panel it opened (run it again right away) · 3 (0.2.5) it waited 30 minutes for that
+// key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again) · 1 error.
+// (0.2.5, revisión) ONE deadline per run, from the start (--esperar, 50 s by default): the wait for the confirmation and the wait for the
+// key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
 import path from 'node:path';
 import { ejecutar, herramientas } from './herramientas.mjs';
@@ -69,6 +72,8 @@ export const PAGINAS_DE_CLAVES = Object.freeze({
 });
 /** (0.2.5, contract ORQ-53) In all, how long `conectar` waits for the provider key to be saved in the panel (over several runs). */
 export const MINUTOS_ESPERANDO_LA_CLAVE = 30;
+/** After the 30 minutes, how long the «stopped waiting» mark is kept (no panel opened again, no notice sent again) before a new wait. */
+const HORAS_DE_LA_MARCA_DEL_TOPE = 24;
 /** How long ONE run waits before handing back (under the time many assistants give a shell command), unless --esperar says otherwise. */
 const SEGUNDOS_POR_VUELTA = 50;
 /** Seconds between two looks at the Gateway while waiting for the key. */
@@ -104,7 +109,9 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   const dir = path.resolve(cwd, o.proyecto ?? env.NONIMO_PROJECT_DIR ?? '.');
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { alAsistente(`Project folder not found: ${path.basename(dir)}`); return fin(1, { ok: false, error: 'project_folder_not_found' }); }
   const asistente = o.asistente ?? (env.CLAUDECODE === '1' ? 'claude-code' : null);
-  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, idioma: o.idioma ?? null };
+  // (0.2.5, revisión) ONE deadline for this whole run, from now: the confirmation wait (link_account) and the key wait share it.
+  const plazo = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA);
+  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, idioma: o.idioma ?? null, plazo };
   const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
   const llamar = async (nombre, args) => {
     const r = await ejecutar(nombre, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null)), ctx);
@@ -124,12 +131,16 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   if (!prov) for (const p of [...hallados, ...Object.keys(VARIABLES)]) { const v = (VARIABLES[p] ?? []).find(tiene); if (v) { prov = p; variable ??= v; break; } }
   if (prov && !variable) variable = (VARIABLES[prov] ?? []).find(tiene) ?? null;
   const provElegido = Boolean(o.proveedor) || hallados.length > 0 || Boolean(variable);
-  prov ??= hallados[0] ?? 'openai';
+  // (0.2.5, revisión) An empty folder names no provider: never `openai` blindly. The Gateway says which one it already has (below);
+  // with none, the guided wait is for whichever key the person saves.
+  prov ??= hallados[0] ?? null;
+  const delGateway = (s) => { const en = s?.provider_key_in_gateway ?? {}; return Object.keys(en).find((x) => en[x] === true && PAGINAS_DE_CLAVES[x]) ?? null; };
   const ficheros = [...new Set((escaneo.hits ?? []).map((x) => x.file).filter((f) => typeof f === 'string' && !/(^|\/)\.env[^/]*$/.test(f)))];
   const claveEnElProyecto = () => Boolean(variable && tiene(variable));
 
   if (o.terminar) {
-    const r = await llamar('finish_connection', { provider: prov, remove_provider_key_from_env: o.quitar, language: o.idioma });
+    if (!prov) prov = delGateway(await llamar('status', {}));
+    const r = await llamar('finish_connection', { provider: prov ?? undefined, remove_provider_key_from_env: o.quitar, language: o.idioma });
     if (!r.ok) return fallo('finish_connection', r);
     // (ORQ-52) THE closing message, exactly as finish_connection gives it: the assistant shows it to the person as it is.
     alAsistente('Show the person this message exactly as it is, then wait for their answer:');
@@ -144,8 +155,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   let enEsteFlujo = false;   // this run linked or waited: it may tell the Nonimo page how it goes (never step back a finished page)
   const enlazarYClaves = async (conProv) => {
     enEsteFlujo = true;
-    const enlazar = { gateway: o.gateway, provider: prov, ...(conProv.variable ? { variable: conProv.variable } : {}), files: ficheros.slice(0, 4).map((f) => path.basename(f)).join(',') || undefined, region: o.region };
-    const hasta = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA);
+    const enlazar = { gateway: o.gateway, provider: prov ?? undefined, ...(conProv.variable ? { variable: conProv.variable } : {}), files: ficheros.slice(0, 4).map((f) => path.basename(f)).join(',') || undefined, region: o.region };
     let l;
     for (;;) {
       l = await llamar('link_account', enlazar);   // eslint-disable-line no-await-in-loop
@@ -157,7 +167,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
         alAsistente('Then run this same command again right away: it waits for the confirmation. Do not ask the person to tell you when they have confirmed.');
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, page_opened: l.page_opened === true, expires_in_minutes: l.expires_in_minutes });
       }
-      if (Date.now() >= hasta) {
+      if (Date.now() >= plazo) {
         alAsistente(`Still waiting for the person to confirm code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, expires_in_minutes: l.expires_in_minutes });
       }
@@ -167,7 +177,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const k = await llamar('install_keys', conProv);
     if (!k.ok) return fallo('install_keys', k);
     decir(P('c_claves'));
-    if (k.app_key?.created) decir(P('c_app', { nombre: k.app_key.name }));
+    if (k.app_key?.name) decir(P('c_app', { nombre: k.app_key.name }));
     if (k.provider_key?.sent) decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
     else if (conProv.provider) decir(P('c_prov_no_movida', { prov: nombreDe(prov), error: k.provider_key?.error ?? 'not sent' }));
     return null;
@@ -179,10 +189,11 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const fin1 = await enlazarYClaves(claveEnElProyecto() ? { provider: prov, variable } : {});
     if (fin1 !== null) return fin1;
   } else {
+    if (!prov) prov = delGateway(s0);
     decir(P('c_ya_usa', { gw: s0.gateway }));
     // Keys rotated since? A test now tells: the Gateway rejecting THIS access key → fetch the current ones (one confirmation).
     // (0.2.5) Not while the person still has to save the provider key (the test would only tell the page «key missing» again).
-    const esperandoLaClave = s0.provider_key_in_gateway?.[prov] === false && !claveEnElProyecto();
+    const esperandoLaClave = !prov || (s0.provider_key_in_gateway?.[prov] === false && !claveEnElProyecto());
     if (!esperandoLaClave) {
       const t0 = await llamar('test', { provider: prov });
       if (!t0.ok && CLAVE_DE_ACCESO_RECHAZADA.includes(t0.reason)) {
@@ -195,17 +206,18 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
 
   // 2 · The provider key in the Gateway (when it was not part of the step above).
   const s1 = await llamar('status', {});
+  if (!prov) prov = delGateway(s1);
   const gw1 = s1.gateway ? gatewayDe(String(s1.gateway), env) : null;
   const claveEspera = `${gw1?.id ?? 'gw'}|${dir}`;
   // The person saved the key between two runs of the wait: the same as finding it while waiting (the Nonimo page goes on with us).
-  if (s1.provider_key_in_gateway?.[prov] === true && leerEsperas(env)[claveEspera]) {
+  if (prov && s1.provider_key_in_gateway?.[prov] === true && leerEsperas(env)[claveEspera]) {
     const e = leerEsperas(env); delete e[claveEspera]; guardarEsperas(env, e);
     enEsteFlujo = true;
     decir(P('c_prov_lista', { prov: nombreDe(prov) }));
     if (gw1) await avance(ctx, gw1, { hechos: 1 });
   }
-  if (s1.provider_key_in_gateway && s1.provider_key_in_gateway[prov] === false) {
-    if (claveEnElProyecto()) {
+  if (s1.provider_key_in_gateway && (prov ? s1.provider_key_in_gateway[prov] === false : true)) {
+    if (prov && claveEnElProyecto()) {
       const p = await llamar('set_provider_key', { provider: prov, variable });
       if (p.status === 'confirm_on_the_nonimo_page') { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
       if (!p.ok) return fallo('set_provider_key', p);
@@ -243,57 +255,84 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   alAsistente('Never delete Nonimo\'s configuration.');
   return fin(0, { ok: true, step: 'tested', provider: prov, variable, files_to_change: ficheros, change: cambio });
 
-  /** → null when the provider key is in the Gateway (go on), or the exit code (still waiting, or the 30 minutes are over). */
+  /**
+   * → null when the provider key is in the Gateway (go on), or the exit code. (0.2.5, revisión) The FIRST time: the panel, the notice to the
+   * Nonimo page and the guided message with the 5 links, then back at once (exit 2, like the code). Then each run looks for the key until
+   * this run's deadline and hands back (exit 2) with a short reminder and the links again. After 30 minutes: exit 3 and a mark, so nothing
+   * is opened or sent again; the next run (when the person says the key is saved) only looks once.
+   */
   async function esperarLaClave() {
     const clave = claveEspera;
     const esperas = leerEsperas(env);
     const ahora = Date.now();
-    let w = esperas[clave];
-    if (w && !(Number.isFinite(w.desde) && ahora - w.desde < 2 * MINUTOS_ESPERANDO_LA_CLAVE * 60000)) w = null;   // an old one: start again
     const tope = (desde) => desde + MINUTOS_ESPERANDO_LA_CLAVE * 60000;
+    let w = esperas[clave];
+    if (w && !Number.isFinite(w.desde)) w = null;
+    else if (w?.agotada && !(ahora - (Number(w.hasta) || 0) < HORAS_DE_LA_MARCA_DEL_TOPE * 3600000)) w = null;   // a day later: a new wait
+    else if (w && !w.agotada && ahora - w.desde >= 2 * MINUTOS_ESPERANDO_LA_CLAVE * 60000) w = null;   // an old one left behind
+    // With no provider named or found, the sentences speak of «your AI provider key» (the `_gen` texts) and any key saved counts.
+    const Pk = (k) => P(prov ? k : `${k}_gen`, { prov: prov ? nombreDe(prov) : '' });
+    const orden = prov ? [prov, ...Object.keys(PAGINAS_DE_CLAVES).filter((x) => x !== prov)] : Object.keys(PAGINAS_DE_CLAVES);
+    const enlaces = () => { for (const p of orden) decir(lineaDeProveedor(p)); };
+    const paginas = Object.fromEntries(orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]]));
+    const mirar = async () => {
+      const s = await llamar('status', {});
+      const en = s.provider_key_in_gateway ?? {};
+      if (prov && en[prov] === true) return prov;
+      return provElegido ? null : delGateway(s);   // an empty folder: whichever provider the person chose in the panel is the one
+    };
+    const encontrada = async (p) => {
+      prov = p;
+      delete esperas[clave]; guardarEsperas(env, esperas);
+      decir(P('c_prov_lista', { prov: nombreDe(p) }));
+      if (gw1) await avance(ctx, gw1, { hechos: 1 });   // step 1 is now true
+      return null;
+    };
+    const agotada = () => {
+      esperas[clave] = { ...w, agotada: true, hasta: Date.now() }; guardarEsperas(env, esperas);
+      alAsistente('Show the person the message below exactly as it is. Do NOT run this command again on your own: run it again only when the person says the key is saved (it then checks once).');
+      decir(Pk(w.agotada ? 'sk_tope_sigue' : 'sk_tope'));
+      enlaces();
+      return fin(3, { ok: false, status: 'provider_key_wait_timed_out', provider: prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE, key_pages: paginas,
+        next: 'run this same command again only when the person says the key is saved' });
+    };
     if (!w) {
-      // First run without the key: the panel, the Nonimo page and the message for the person, ONCE.
+      // First run without the key: the panel, the Nonimo page and the message for the person, ONCE; then back at once.
       const op = await llamar('open_panel', {});
       if (gw1) await avance(ctx, gw1, { hechos: 0, motivo: 'sin_clave', proveedor: prov });
+      alAsistente('Show the person the message below exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.');
       decir(P(op.opened ? 'sk_abierto' : 'sk_no_abierto'));
       if (!op.opened && op.tell_the_person) decir(op.tell_the_person);
       decir('');
       decir(P('sk_crear'));
-      for (const p of [prov, ...Object.keys(PAGINAS_DE_CLAVES).filter((x) => x !== prov)]) decir(lineaDeProveedor(p));
+      enlaces();
       decir('');
       decir(P('sk_pegar'));
       if (versionAlMenos(s1.gateway_version, '0.1.13')) decir(P('sk_varios'));
       decir(P('sk_sigo'));
-      w = { desde: ahora, abierto: op.opened === true, prov };
-      esperas[clave] = w; guardarEsperas(env, esperas);
-      alAsistente('Show the person the message above exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.');
-    } else if (ahora >= tope(w.desde)) {
-      delete esperas[clave]; guardarEsperas(env, esperas);
-      decir(P('sk_tope', { prov: nombreDe(prov) }));
-      alAsistente('Show the person the message above. When they say they saved the key, run this same command again (it starts a new wait).');
-      return fin(2, { ok: false, status: 'provider_key_wait_timed_out', provider: prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE, next: 'run this same command again once the person says the key is saved' });
-    } else decir(P('sk_espera', { prov: nombreDe(prov) }));
-    // Look at the Gateway every few seconds until the key is there, for this run's share of the wait.
+      esperas[clave] = { desde: ahora, abierto: op.opened === true, prov }; guardarEsperas(env, esperas);
+      alAsistente(`Then run this same command again right away: it waits for the key (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything.`);
+      return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: true, provider: prov, panel_opened: op.opened === true, key_pages: paginas, minutes_left: MINUTOS_ESPERANDO_LA_CLAVE });
+    }
+    if (w.agotada || ahora >= tope(w.desde)) {
+      const p = await mirar();
+      if (p) return encontrada(p);
+      return agotada();
+    }
+    // A later run: look at the Gateway every few seconds until this run's deadline (shared with the confirmation wait).
     const paso = env.NODE_TEST_CONTEXT && Number(env.NONIMO_POLL_MS) > 0 ? Number(env.NONIMO_POLL_MS) : SEGUNDOS_ENTRE_MIRADAS * 1000;
-    const hasta = Math.min(Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA), tope(w.desde));
+    const hasta = Math.min(plazo, tope(w.desde));
     for (;;) {
-      const s = await llamar('status', {});   // eslint-disable-line no-await-in-loop
-      const en = s.provider_key_in_gateway ?? {};
-      // An empty folder (no provider named or found): whichever provider the person chose in the panel is the one.
-      const otro = !provElegido ? Object.keys(en).find((x) => en[x] === true && PAGINAS_DE_CLAVES[x]) : null;
-      if (en[prov] === true || otro) {
-        if (en[prov] !== true && otro) prov = otro;
-        delete esperas[clave]; guardarEsperas(env, esperas);
-        decir(P('c_prov_lista', { prov: nombreDe(prov) }));
-        if (gw1) await avance(ctx, gw1, { hechos: 1 });   // step 1 is now true
-        return null;
-      }
+      const p = await mirar();   // eslint-disable-line no-await-in-loop
+      if (p) return encontrada(p);
       if (Date.now() + paso > hasta) break;
       await new Promise((ok) => setTimeout(ok, paso));   // eslint-disable-line no-await-in-loop
     }
-    if (Date.now() >= tope(w.desde)) return esperarLaClave();   // the 30 minutes ran out during this run: say so now
-    alAsistente(`Still waiting for the person to save their ${nombreDe(prov)} key in their panel. Run this same command again right away: it keeps waiting (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything and never ask for the key in the chat.`);
-    return fin(2, { ok: false, status: 'waiting_for_the_provider_key', provider: prov, panel_opened: w.abierto === true, minutes_left: Math.max(1, Math.ceil((tope(w.desde) - Date.now()) / 60000)) });
+    if (Date.now() >= tope(w.desde)) return agotada();
+    decir(Pk('sk_espera'));
+    enlaces();
+    alAsistente(`Still waiting for the person to save the key in their panel. Run this same command again right away: it keeps waiting (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). If the person needs the links again, show the lines above. Do not ask the person anything and never ask for the key in the chat.`);
+    return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: false, provider: prov, panel_opened: w.abierto === true, key_pages: paginas, minutes_left: Math.max(1, Math.ceil((tope(w.desde) - Date.now()) / 60000)) });
   }
 }
 

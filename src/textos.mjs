@@ -1016,6 +1016,116 @@ const NUEVOS_025B = {
 };
 for (const [l, t] of Object.entries(NUEVOS_025B)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+// (0.2.5, revisión independiente) La frase del código sin el asunto literal, la espera sin proveedor, el tope pasado, rotar la clave de la
+// aplicación y desconectar con la clave de la aplicación. Generado desde gen/textos025c.py.
+const NUEVOS_025C = {
+  "en": {
+    "sk_espera_gen": "Still waiting for your AI provider key in your panel. As soon as you save it, I will carry on.",
+    "sk_tope_gen": "After 30 minutes your AI provider key is still not in your Gateway, so I have stopped waiting. Once you have saved it in your panel, tell me and I will carry on.",
+    "sk_tope_sigue": "Your {prov} key is still not in your Gateway. Save it in your panel and tell me when it is done; I will check again then.",
+    "sk_tope_sigue_gen": "Your AI provider key is still not in your Gateway. Save it in your panel and tell me when it is done; I will check again then.",
+    "rotate_app": "Make a NEW access key for the app {nombre} in your Gateway {gw}? It goes to this project's .env; the current one ({final}) will stop working.",
+    "rot_app_hecho_min": "Done: this project already uses its new access key. The previous one keeps working for {min} more minutes, then stops.",
+    "rot_app_hecho": "Done: this project already uses its new access key; the previous one no longer works.",
+    "des_app_se_anula": "Its own access key in your Gateway ({nombre}) is cancelled too.",
+    "des_app_anulada": "Its own access key in your Gateway ({nombre}) has been cancelled.",
+    "cod_dos_sin": "Security code: {codigo}. If you have “{pagina}” open, check that it shows this same code and click “{boton}”. If you closed it, open the Nonimo email to connect your AI assistant and type the code there. I will carry on as soon as you confirm.",
+    "cod_espera_sin": "Still waiting for you to confirm the code {codigo}: on “{pagina}” (click “{boton}”) or in the Nonimo email to connect your AI assistant."
+  },
+  "es": {
+    "sk_espera_gen": "Sigo esperando la clave de tu proveedor de IA en tu panel. En cuanto la guardes, sigo.",
+    "sk_tope_gen": "Han pasado 30 minutos y la clave de tu proveedor de IA aún no está en tu Gateway, así que he dejado de esperar. Cuando la hayas guardado en tu panel, dímelo y sigo.",
+    "sk_tope_sigue": "Tu clave de {prov} sigue sin estar en tu Gateway. Guárdala en tu panel y dime cuando esté; entonces lo vuelvo a comprobar.",
+    "sk_tope_sigue_gen": "La clave de tu proveedor de IA sigue sin estar en tu Gateway. Guárdala en tu panel y dime cuando esté; entonces lo vuelvo a comprobar.",
+    "rotate_app": "¿Crear una clave de acceso NUEVA para la aplicación {nombre} de tu Gateway {gw}? Va al .env de este proyecto; la actual ({final}) dejará de funcionar.",
+    "rot_app_hecho_min": "Hecho: este proyecto ya usa su clave de acceso nueva. La anterior sigue funcionando {min} minutos más y después deja de valer.",
+    "rot_app_hecho": "Hecho: este proyecto ya usa su clave de acceso nueva; la anterior ya no funciona.",
+    "des_app_se_anula": "También se anula su clave de acceso propia en tu Gateway ({nombre}).",
+    "des_app_anulada": "Su clave de acceso propia en tu Gateway ({nombre}) ya está anulada.",
+    "cod_dos_sin": "Código de seguridad: {codigo}. Si tienes abierta la página «{pagina}», comprueba que muestra este mismo código y pulsa «{boton}». Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y escríbelo allí. Sigo yo solo en cuanto lo confirmes.",
+    "cod_espera_sin": "Sigo esperando a que confirmes el código {codigo}: en «{pagina}» (pulsa «{boton}») o en el correo de Nonimo para conectar tu asistente de IA."
+  },
+  "es-vos": {
+    "sk_espera_gen": "Sigo esperando la clave de tu proveedor de IA en tu panel. En cuanto la guardes, sigo.",
+    "sk_tope_gen": "Pasaron 30 minutos y la clave de tu proveedor de IA todavía no está en tu Gateway, así que dejé de esperar. Cuando la hayas guardado en tu panel, avisame y sigo.",
+    "sk_tope_sigue": "Tu clave de {prov} sigue sin estar en tu Gateway. Guardala en tu panel y avisame cuando esté; ahí lo vuelvo a comprobar.",
+    "sk_tope_sigue_gen": "La clave de tu proveedor de IA sigue sin estar en tu Gateway. Guardala en tu panel y avisame cuando esté; ahí lo vuelvo a comprobar.",
+    "rotate_app": "¿Crear una clave de acceso NUEVA para la aplicación {nombre} de tu Gateway {gw}? Va al .env de este proyecto; la actual ({final}) va a dejar de funcionar.",
+    "rot_app_hecho_min": "Listo: este proyecto ya usa su clave de acceso nueva. La anterior sigue funcionando {min} minutos más y después deja de valer.",
+    "rot_app_hecho": "Listo: este proyecto ya usa su clave de acceso nueva; la anterior ya no funciona.",
+    "des_app_se_anula": "También se anula su clave de acceso propia en tu Gateway ({nombre}).",
+    "des_app_anulada": "Su clave de acceso propia en tu Gateway ({nombre}) ya está anulada.",
+    "cod_dos_sin": "Código de seguridad: {codigo}. Si tenés abierta la página «{pagina}», fijate que muestre este mismo código y hacé clic en «{boton}». Si la cerraste, abrí el correo de Nonimo para conectar tu asistente de IA y escribilo ahí. Sigo yo solo en cuanto lo confirmes.",
+    "cod_espera_sin": "Sigo esperando a que confirmes el código {codigo}: en «{pagina}» (hacé clic en «{boton}») o en el correo de Nonimo para conectar tu asistente de IA."
+  },
+  "de": {
+    "sk_espera_gen": "Ich warte noch auf den Schlüssel Ihres KI-Anbieters im Dashboard. Sobald Sie ihn speichern, mache ich weiter.",
+    "sk_tope_gen": "Nach 30 Minuten ist der Schlüssel Ihres KI-Anbieters noch nicht in Ihrem Gateway, daher warte ich nicht länger. Wenn Sie ihn im Dashboard gespeichert haben, sagen Sie mir Bescheid, dann mache ich weiter.",
+    "sk_tope_sigue": "Ihr {prov}-Schlüssel ist noch nicht in Ihrem Gateway. Speichern Sie ihn im Dashboard und sagen Sie mir Bescheid, dann prüfe ich es erneut.",
+    "sk_tope_sigue_gen": "Der Schlüssel Ihres KI-Anbieters ist noch nicht in Ihrem Gateway. Speichern Sie ihn im Dashboard und sagen Sie mir Bescheid, dann prüfe ich es erneut.",
+    "rotate_app": "Einen NEUEN Zugangsschlüssel für die App {nombre} in Ihrem Gateway {gw} erstellen? Er kommt in die .env dieses Projekts; der aktuelle ({final}) funktioniert dann nicht mehr.",
+    "rot_app_hecho_min": "Erledigt: Dieses Projekt nutzt schon seinen neuen Zugangsschlüssel. Der bisherige funktioniert noch {min} Minuten, danach nicht mehr.",
+    "rot_app_hecho": "Erledigt: Dieses Projekt nutzt schon seinen neuen Zugangsschlüssel; der bisherige funktioniert nicht mehr.",
+    "des_app_se_anula": "Auch ihr eigener Zugangsschlüssel in Ihrem Gateway ({nombre}) wird widerrufen.",
+    "des_app_anulada": "Ihr eigener Zugangsschlüssel in Ihrem Gateway ({nombre}) ist widerrufen.",
+    "cod_dos_sin": "Sicherheitscode: {codigo}. Wenn „{pagina}“ bei Ihnen geöffnet ist, prüfen Sie, ob dort derselbe Code steht, und klicken Sie auf „{boton}“. Haben Sie die Seite geschlossen, öffnen Sie die Nonimo-E-Mail zum Verbinden Ihres KI-Assistenten und geben Sie den Code dort ein. Sobald Sie bestätigen, mache ich weiter.",
+    "cod_espera_sin": "Ich warte noch auf Ihre Bestätigung des Codes {codigo}: in „{pagina}“ (auf „{boton}“ klicken) oder in der Nonimo-E-Mail zum Verbinden Ihres KI-Assistenten."
+  },
+  "fr": {
+    "sk_espera_gen": "J’attends toujours la clé de votre fournisseur d’IA dans votre tableau de bord. Dès que vous l’enregistrez, je continue.",
+    "sk_tope_gen": "Au bout de 30 minutes, la clé de votre fournisseur d’IA n’est toujours pas dans votre Gateway : j’arrête d’attendre. Quand vous l’aurez enregistrée dans votre tableau de bord, dites-le-moi et je continue.",
+    "sk_tope_sigue": "Votre clé {prov} n’est toujours pas dans votre Gateway. Enregistrez-la dans votre tableau de bord et dites-moi quand c’est fait ; je vérifierai alors à nouveau.",
+    "sk_tope_sigue_gen": "La clé de votre fournisseur d’IA n’est toujours pas dans votre Gateway. Enregistrez-la dans votre tableau de bord et dites-moi quand c’est fait ; je vérifierai alors à nouveau.",
+    "rotate_app": "Créer une NOUVELLE clé d’accès pour l’application {nombre} de votre Gateway {gw} ? Elle va dans le .env de ce projet ; la clé actuelle ({final}) cessera de fonctionner.",
+    "rot_app_hecho_min": "C’est fait : ce projet utilise déjà sa nouvelle clé d’accès. L’ancienne fonctionne encore {min} minutes, puis plus du tout.",
+    "rot_app_hecho": "C’est fait : ce projet utilise déjà sa nouvelle clé d’accès ; l’ancienne ne fonctionne plus.",
+    "des_app_se_anula": "Sa propre clé d’accès dans votre Gateway ({nombre}) est aussi annulée.",
+    "des_app_anulada": "Sa propre clé d’accès dans votre Gateway ({nombre}) est annulée.",
+    "cod_dos_sin": "Code de sécurité : {codigo}. Si la page « {pagina} » est ouverte, vérifiez qu’elle affiche ce même code et cliquez sur « {boton} ». Si vous l’avez fermée, ouvrez l’e-mail de Nonimo pour connecter votre assistant IA et saisissez-y le code. Je continue tout seul dès que vous confirmez.",
+    "cod_espera_sin": "J’attends toujours votre confirmation du code {codigo} : sur « {pagina} » (cliquez sur « {boton} ») ou dans l’e-mail de Nonimo pour connecter votre assistant IA."
+  },
+  "it": {
+    "sk_espera_gen": "Sto ancora aspettando la chiave del tuo fornitore di IA nel pannello. Appena la salvi, vado avanti.",
+    "sk_tope_gen": "Dopo 30 minuti la chiave del tuo fornitore di IA non è ancora nel tuo Gateway, quindi ho smesso di aspettare. Quando l’avrai salvata nel pannello, dimmelo e vado avanti.",
+    "sk_tope_sigue": "La tua chiave di {prov} non è ancora nel tuo Gateway. Salvala nel pannello e dimmelo quando hai fatto; allora ricontrollo.",
+    "sk_tope_sigue_gen": "La chiave del tuo fornitore di IA non è ancora nel tuo Gateway. Salvala nel pannello e dimmelo quando hai fatto; allora ricontrollo.",
+    "rotate_app": "Creare una NUOVA chiave di accesso per l’app {nombre} del tuo Gateway {gw}? Va nel .env di questo progetto; quella attuale ({final}) smetterà di funzionare.",
+    "rot_app_hecho_min": "Fatto: questo progetto usa già la sua nuova chiave di accesso. Quella precedente funziona ancora per {min} minuti, poi smette.",
+    "rot_app_hecho": "Fatto: questo progetto usa già la sua nuova chiave di accesso; quella precedente non funziona più.",
+    "des_app_se_anula": "Viene annullata anche la sua chiave di accesso nel tuo Gateway ({nombre}).",
+    "des_app_anulada": "La sua chiave di accesso nel tuo Gateway ({nombre}) è stata annullata.",
+    "cod_dos_sin": "Codice di sicurezza: {codigo}. Se hai aperto la pagina «{pagina}», controlla che mostri questo stesso codice e premi «{boton}». Se l’hai chiusa, apri l’email di Nonimo per collegare il tuo assistente di IA e inseriscilo lì. Appena confermi, vado avanti da solo.",
+    "cod_espera_sin": "Sto ancora aspettando che confermi il codice {codigo}: in «{pagina}» (premi «{boton}») o nell’email di Nonimo per collegare il tuo assistente di IA."
+  },
+  "pt": {
+    "sk_espera_gen": "Continuo à espera da chave do seu fornecedor de IA no painel. Assim que a guardar, continuo.",
+    "sk_tope_gen": "Passaram 30 minutos e a chave do seu fornecedor de IA ainda não está no seu Gateway, por isso deixei de esperar. Quando a tiver guardado no painel, diga-me e eu continuo.",
+    "sk_tope_sigue": "A sua chave de {prov} continua a não estar no seu Gateway. Guarde-a no painel e diga-me quando estiver; nessa altura volto a verificar.",
+    "sk_tope_sigue_gen": "A chave do seu fornecedor de IA continua a não estar no seu Gateway. Guarde-a no painel e diga-me quando estiver; nessa altura volto a verificar.",
+    "rotate_app": "Criar uma chave de acesso NOVA para a aplicação {nombre} do seu Gateway {gw}? Vai para o .env deste projeto; a atual ({final}) vai deixar de funcionar.",
+    "rot_app_hecho_min": "Feito: este projeto já usa a sua nova chave de acesso. A anterior continua a funcionar mais {min} minutos e depois deixa de valer.",
+    "rot_app_hecho": "Feito: este projeto já usa a sua nova chave de acesso; a anterior já não funciona.",
+    "des_app_se_anula": "A chave de acesso própria dela no seu Gateway ({nombre}) também é anulada.",
+    "des_app_anulada": "A chave de acesso própria dela no seu Gateway ({nombre}) foi anulada.",
+    "cod_dos_sin": "Código de segurança: {codigo}. Se tem a página «{pagina}» aberta, confirme que mostra este mesmo código e clique em «{boton}». Se a fechou, abra o e-mail do Nonimo para ligar o seu assistente de IA e introduza lá o código. Continuo sozinho assim que confirmar.",
+    "cod_espera_sin": "Continuo à espera de que confirme o código {codigo}: em «{pagina}» (clique em «{boton}») ou no e-mail do Nonimo para ligar o seu assistente de IA."
+  },
+  "pt-br": {
+    "sk_espera_gen": "Ainda estou esperando a chave do seu provedor de IA no painel. Assim que você salvar, eu continuo.",
+    "sk_tope_gen": "Já se passaram 30 minutos e a chave do seu provedor de IA ainda não está no seu Gateway, então parei de esperar. Quando tiver salvado no painel, me avise que eu continuo.",
+    "sk_tope_sigue": "Sua chave de {prov} ainda não está no seu Gateway. Salve no painel e me avise quando estiver lá; aí eu confiro de novo.",
+    "sk_tope_sigue_gen": "A chave do seu provedor de IA ainda não está no seu Gateway. Salve no painel e me avise quando estiver lá; aí eu confiro de novo.",
+    "rotate_app": "Criar uma chave de acesso NOVA para o app {nombre} do seu Gateway {gw}? Ela vai para o .env deste projeto; a atual ({final}) vai parar de funcionar.",
+    "rot_app_hecho_min": "Pronto: este projeto já usa sua nova chave de acesso. A anterior continua funcionando por mais {min} minutos e depois para.",
+    "rot_app_hecho": "Pronto: este projeto já usa sua nova chave de acesso; a anterior não funciona mais.",
+    "des_app_se_anula": "A chave de acesso própria dele no seu Gateway ({nombre}) também é cancelada.",
+    "des_app_anulada": "A chave de acesso própria dele no seu Gateway ({nombre}) foi cancelada.",
+    "cod_dos_sin": "Código de segurança: {codigo}. Se a página “{pagina}” estiver aberta, confira se ela mostra este mesmo código e clique em “{boton}”. Se você fechou a página, abra o e-mail do Nonimo para conectar seu assistente de IA e digite o código lá. Eu sigo sozinho assim que você confirmar.",
+    "cod_espera_sin": "Ainda estou esperando você confirmar o código {codigo}: em “{pagina}” (clique em “{boton}”) ou no e-mail do Nonimo para conectar seu assistente de IA."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_025C)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({
@@ -1157,4 +1267,17 @@ export function nombresDelMercado(env = process.env, explicita = null) {
 export function paraLaPersona(ctx, clave, vars = {}) {
   const env = lenguaDe(ctx);
   return texto(env, clave, { ...nombresDelMercado(env), ...vars });
+}
+
+/** (0.2.5) The language of the «connect your assistant» email, as the Worker gives it (nonimo-web orq53-gw-workers 050ca56,
+ *  `lenguaDelCorreoDeConectar`): `lengua` in the answer to `iniciar` when the linking starts by Gateway id (never when it starts by email,
+ *  so as not to tell whether that email is a customer). A market of NOMBRES_DEL_MERCADO, or null: then the code sentence does not quote
+ *  the subject. (Subjects checked against that commit's `correoDeConectar`, 22 markets, 10-dic.) */
+export const CAMPOS_DEL_MERCADO_DEL_TITULAR = Object.freeze(['lengua']);
+export function mercadoDelTitular(json) {
+  for (const c of CAMPOS_DEL_MERCADO_DEL_TITULAR) {
+    const v = String(json?.[c] ?? '').toLowerCase().replace('_', '-');
+    if (Object.hasOwn(NOMBRES_DEL_MERCADO, v)) return v;
+  }
+  return null;
 }

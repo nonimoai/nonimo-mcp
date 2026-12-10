@@ -16,27 +16,45 @@ const FICHEROS = ['src', 'bin', 'instalar'].flatMap((d) => fs.readdirSync(new UR
   .filter((f) => f !== 'src/textos.mjs');
 const leer = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 /** A string literal that reads like a sentence (3+ words): what must not be handed to the person. */
-const FRASE = /(['"`])[A-Z¿¡][^'"`\n]*?\s\S+\s\S+[^'"`\n]*\1/;
+const FRASE = /(['"`])(?=[^'"`\n]*?\p{L}{2,}[\s,]+\p{L}{2,}[\s,]+\p{L}{2,})[^'"`\n]*\1/u;
 
 /** The fixed sentences for the person in a source file: `tell_the_person:` (or `.tell_the_person = …`) that is not the catalogue (`T(…)`) or a
  *  pass-through of another tool's (`x.tell_the_person`), and, in conectar.mjs, `decir(` with a literal (its English lines go by `alAsistente`). */
+/** The whole value expression that starts at `desde`: up to a top-level `,` `;` or a closing bracket (strings and brackets respected). */
+function expresion(src, desde) {
+  let prof = 0; let q = null;
+  for (let i = desde; i < src.length && i < desde + 2000; i += 1) {
+    const ch = src[i];
+    if (q) { if (ch === '\\') i += 1; else if (ch === q) q = null; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { q = ch; continue; }
+    if ('([{'.includes(ch)) prof += 1;
+    else if (')]}'.includes(ch)) { if (prof === 0) return src.slice(desde, i); prof -= 1; } else if ((ch === ',' || ch === ';') && prof === 0) return src.slice(desde, i);
+  }
+  return src.slice(desde, desde + 2000);
+}
+const linea = (src, i) => src.slice(0, i).split('\n').length;
+/** Inside a string literal of its own line (a text for the assistant that names the field)? */
+const enUnTexto = (src, i) => { const antes = src.slice(src.lastIndexOf('\n', i) + 1, i).replace(/\\./g, ''); return (antes.match(/'/g) ?? []).length % 2 === 1 || (antes.match(/`/g) ?? []).length % 2 === 1; };
+const PERMITIDO = /^\s*(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|mensajeFinal\(|leeme\(|gastoVisible\(|\[|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\b)/;
+const PARA_DECIR = /^\s*(P\(|Pk\(|T\(|paraLaPersona\(|lineaDeProveedor\(|''\s*$|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\s*$)/;
+
 export function frasesFijas(src) {
   const malas = [];
-  const lineas = src.split('\n');
-  lineas.forEach((l, i) => {
-    if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
-    for (const m of l.matchAll(/\b(tell_the_person|\w*_for_the_person|say)\s*(?::|=(?!=))\s*(.{0,60})/g)) {
-      const antes = l.slice(0, m.index).replace(/\\./g, '');
-      if ((antes.match(/'/g) ?? []).length % 2 || (antes.match(/`/g) ?? []).length % 2) continue;   // inside a text for the assistant
-      const v = m[2];
-      if (/^(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|mensajeFinal\(|leeme\(|gastoVisible\(|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\b)/.test(v)) continue;
-      if (/^\[/.test(v)) { const trozo = lineas.slice(i, i + 6).join('\n'); const fin = trozo.indexOf(']'); if (!FRASE.test(trozo.slice(trozo.indexOf('['), fin < 0 ? undefined : fin))) continue; }
-      if (/^['"`]/.test(v) || FRASE.test(v) || !/^\[/.test(v)) malas.push(`${i + 1}: ${l.trim().slice(0, 140)}`);
-    }
-    if (/\bdecir\(\s*(['"`])(?!\1\))/.test(l)) malas.push(`${i + 1}: ${l.trim().slice(0, 140)}`);
-  });
-  // An array of sentences (r1 import_custom_terms): every element must be T(…) or null.
-  for (const m of src.matchAll(/tell_the_person = \[([\s\S]*?)\]\.filter/g)) for (const e of m[1].split('\n').map((x) => x.trim()).filter(Boolean)) if (!/T\(/.test(e)) malas.push(`array: ${e.slice(0, 120)}`);
+  const sinComentarios = src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, (x) => ' '.repeat(x.length));
+  // 1 · Every field for the person: from the catalogue (an allowed start) and NO sentence literal anywhere in its whole value (also after
+  //     the first 60 characters, inside a + or a ternary, or as an argument).
+  for (const m of sinComentarios.matchAll(/\b(tell_the_person|\w*_for_the_person|say)\s*(?::|=(?!=))\s*/g)) {
+    if (enUnTexto(sinComentarios, m.index)) continue;
+    const v = expresion(sinComentarios, m.index + m[0].length);
+    if (!PERMITIDO.test(v) || FRASE.test(v)) malas.push(`${linea(src, m.index)}: ${v.trim().slice(0, 140)}`);
+  }
+  // 2 · What `decir` prints (the person reads it): the catalogue or another tool's sentence for the person, never a literal or a variable
+  //     that could hold one.
+  for (const m of sinComentarios.matchAll(/\bdecir\(/g)) {
+    if (enUnTexto(sinComentarios, m.index)) continue;
+    const v = expresion(sinComentarios, m.index + m[0].length);
+    if (!PARA_DECIR.test(v) || FRASE.test(v)) malas.push(`${linea(src, m.index)}: decir(${v.trim().slice(0, 140)})`);
+  }
   return malas;
 }
 
@@ -61,7 +79,13 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
   // (decisión 5) The rest of the package: an error for the person, the disconnect question, an amount, a multi-line value, a `_for_the_person`.
   for (const [f, de, a] of [
     ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, 'err_not_available_yet')", 'tell_the_person: \'This is not available yet. Use the "Your Gateway" page.\''],
-    ['src/deshacer.mjs', "tell_the_person: paraLaPersona(ctx, 'des_hecho') });", "tell_the_person:\n      'Done: your app is back to how it was before Nonimo.' });"],
+    ['src/deshacer.mjs', "tell_the_person: [paraLaPersona(ctx, 'des_hecho'), anulada", "tell_the_person: ['Done: your app is back to how it was before Nonimo.', anulada"],
+    // (revisión 8) A sentence glued on after the first 60 characters, inside a ternary, or as a hole's value.
+    ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') });", "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') + ' Your IT person has everything they need now.' });"],
+    ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });", "tell_the_person: enviados.length ? paraLaPersona(ctx, 'eq_invitados') : 'Nobody was invited at all.' });"],
+    ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: 'the key of your provider' })"],
+    // decir() with a variable that holds a fixed sentence.
+    ['src/conectar.mjs', "decir(P('sk_sigo'));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
     ['src/mas.mjs', "say: paraLaPersona(ctx, 'gasto_aprox',", "say: `about ${importe(usd)} ${L.currency}`, x: ('gasto_aprox',"],
     ['src/mas.mjs', "total_for_the_person: gastoVisible(ctx, Number(total.usd), L)", "total_for_the_person: `About ${total.usd} USD this month`"],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: `I can't find ${nombre} in this project.`"],
@@ -72,7 +96,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
   assert.ok(frasesFijas(k.replace(dk, "tell_the_person: 'Nothing was done.'")).length > 0, '🌱 confirmar literal → NOT caught');
 });
 
-const NUEVAS = Object.keys(catalogo('en')).filter((k) => /^(cod_|tope_|c_|sk_|p_|im_|ext_tope|ext_lleno|err_|ab_|la_que|rot_hecho|gasto_|eq_|des_|vn_)/.test(k));
+const NUEVAS = Object.keys(catalogo('en')).filter((k) => /^(cod_|tope_|c_|sk_|p_|im_|ext_tope|ext_lleno|err_|ab_|la_que|rot_hecho|gasto_|eq_|des_|vn_|rot_app|rotate_app)/.test(k));
 // The same words in English and in that language (a preposition and a file name), checked by hand: not English left over.
 const IGUALES = new Set(['de:im_en_uno', 'it:im_en_uno']);
 

@@ -24,7 +24,7 @@ const G = {};
 // (0.2.5) appKeys: the app keys the fake Gateway made (POST /api/aplicaciones crear); appsViejo: a Gateway older than 0.1.11 (404);
 // avanceViejo: a Worker that refuses `motivo`/`proveedor` in `avance` (the 0.2.5 connector must not care); version: the Gateway's.
 const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [], acceso: ACCESO, panel: PANEL,
-  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12' });
+  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false });
 reiniciar();
 
 before(async () => {
@@ -48,7 +48,7 @@ before(async () => {
       if (q.url.startsWith('/api/')) {
         if (q.headers.authorization !== `Bearer ${G.panel}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
-        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: false } });
+        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true } });
         if (q.url === '/api/aplicaciones' && c?.accion === 'crear') {
           if (G.appsViejo) return j(404, { error: 'not_found' });
           G.nApps += 1; const clave = `nmo_${String(G.nApps).padStart(40, '0')}`; G.appKeys.add(clave);
@@ -250,7 +250,7 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   // B-01 (1): the provider is ALWAYS named when linking (the Nonimo page knows which key the person will need).
   assert.equal(G.iniciar[0].proveedor, 'openai'); assert.equal(G.iniciar[0].clave_en_proyecto, undefined);
   // B-03: the code, both ways, in Spanish, with the real names.
-  assert.match(a.salida, /Tell the person \(already in their language\): Código de seguridad: KVNCXW\. Si tienes abierta la página «Tu Gateway», comprueba .* pulsa «Sí, conectar»\. Si la cerraste, abre el correo de Nonimo «Conecta tu asistente de IA a tu Gateway» y escríbelo allí\./);
+  assert.match(a.salida, /Tell the person \(already in their language\): Código de seguridad: KVNCXW\. Si tienes abierta la página «Tu Gateway», comprueba .* pulsa «Sí, conectar»\. Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y escríbelo allí\./);
   // Waiting for the key: exit 2, never «edit .env», never «paste it here».
   assert.equal(b.codigo, 2, b.salida);
   assert.doesNotMatch(b.salida, /puts it in \.env|OPENAI_API_KEY=|in \.env themselves/);
@@ -259,17 +259,20 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   assert.ok(b.salida.indexOf('OpenAI: https://platform.openai.com') < b.salida.indexOf('Claude (Anthropic)'), 'the project\'s provider first');
   assert.match(b.salida, /Pégala en el paso 1 de «Primeros pasos» de tu panel y pulsa «Guardar clave»\./);
   assert.doesNotMatch(b.salida, /añade los demás allí mismo/, 'Gateway 0.1.12: no «+ add another provider» promise');
-  assert.match(b.salida, /Run this same command again right away: it keeps waiting \(up to 30 minutes in all\)/);
+  assert.match(b.salida, /Then run this same command again right away: it waits for the key \(up to 30 minutes in all\)/);
+  assert.equal(JSON.parse((await correr(['--esperar', '0', '--idioma', 'es', '--json'], { h, cwd: d, extra: ABRE })).salida.trim().split('\n').at(-1)).first_time, false, 'only the first run is the first');
   assert.equal(abiertos(h).length, 1); assert.match(abiertos(h)[0], /#entrada=/, 'the panel, signed in');
   // B-05: «Mis aplicaciones» shows this project at once.
   assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/);
-  assert.equal(G.recibido.find((x) => x.url === '/api/aplicaciones')?.cuerpo.nombre, 'mi-app');
+  assert.equal(G.recibido.find((x) => x.url === '/api/aplicaciones' && x.cuerpo?.accion === 'crear')?.cuerpo.nombre, 'mi-app');
   // B-02: «your turn», never a false ✓ (no hechos:1 without the key in the Gateway).
   assert.deepEqual(avances().map((x) => [x.hechos, x.motivo ?? null, x.proveedor ?? null]), [[0, 'sin_clave', 'openai']]);
   // Still not saved: the next run keeps waiting, without opening the panel again or repeating the message.
   const c = await correr(['--esperar', '0', '--idioma', 'es'], { h, cwd: d, extra: ABRE });
   assert.equal(c.codigo, 2, c.salida);
   assert.match(c.salida, /Sigo esperando tu clave de OpenAI en tu panel\./);
+  assert.ok(c.salida.includes('  • OpenAI: https://platform.openai.com/api-keys'), '(revisión) the links again, short, for the assistant to repeat if needed');
+  assert.match(c.salida, /Run this same command again right away: it keeps waiting \(up to 30 minutes in all\)/);
   assert.equal(abiertos(h).length, 1, 'the panel opened once'); assert.equal(avances().length, 1, 'sin_clave told once');
   // The person saves the key in the panel WHILE the command waits: it goes on alone (test, «change the app»), the page gets 1 then 2.
   setTimeout(() => { G.claveOpenai = true; }, 400);
@@ -293,7 +296,7 @@ test('0.2.5 B-01: the key saved between two runs counts the same (the page still
   assert.deepEqual(avances().map((x) => x.hechos), [0, 1, 2]);
 });
 
-test('0.2.5 B-01: 30 minutes without the key → exit 2 and a clear «tell me and I carry on»; the next run starts a new wait', { timeout: 60000 }, async () => {
+test('0.2.5 B-01: 30 minutes without the key → exit 3, «tell me and I carry on», and no loop: later runs only look once (no panel, no notice again)', { timeout: 60000 }, async () => {
   reiniciar();
   const p = proyectoSinClave();
   await hastaLaEspera(p, 'en');
@@ -302,12 +305,22 @@ test('0.2.5 B-01: 30 minutes without the key → exit 2 and a clear «tell me an
   const k = Object.keys(w)[0];
   w[k].desde = Date.now() - 31 * 60000; fs.writeFileSync(f, JSON.stringify(w));
   const t = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
-  assert.equal(t.codigo, 2, t.salida);
+  assert.equal(t.codigo, 3, t.salida);
   assert.match(t.salida, /After 30 minutes your OpenAI key is still not in your Gateway, so I have stopped waiting\. Once you have saved it in your panel, tell me and I will carry on\./);
-  assert.ok(!JSON.parse(fs.readFileSync(f, 'utf8'))[k], 'the wait is forgotten');
-  const j = await correr(['--esperar', '0', '--idioma', 'en', '--json'], { h: p.h, cwd: p.d, extra: ABRE });
-  assert.equal(JSON.parse(j.salida.trim().split('\n').at(-1)).status, 'waiting_for_the_provider_key', 'a new wait');
-  assert.equal(abiertos(p.h).length, 2, 'a new wait opens the panel again');
+  assert.match(t.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(t.salida, /again right away/);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8'))[k].agotada, true, 'the «stopped» mark');
+  const avisos = avances().length;
+  for (let i = 0; i < 3; i += 1) {
+    const j = await correr(['--esperar', '0', '--idioma', 'en', '--json'], { h: p.h, cwd: p.d, extra: ABRE });   // eslint-disable-line no-await-in-loop
+    assert.equal(j.codigo, 3); assert.equal(JSON.parse(j.salida.trim().split('\n').at(-1)).status, 'provider_key_wait_timed_out');
+  }
+  const s = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
+  assert.match(s.salida, /Your OpenAI key is still not in your Gateway\. Save it in your panel and tell me when it is done; I will check again then\./);
+  assert.equal(abiertos(p.h).length, 1, 'the panel is never opened again'); assert.equal(avances().length, avisos, 'no notice sent again');
+  // The person saves it and says so: the next run finds it and goes on.
+  G.claveOpenai = true;
+  const e = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
+  assert.equal(e.codigo, 0, e.salida); assert.match(e.salida, /✓ Your OpenAI key is in your Gateway/);
 });
 
 test('0.2.5 compatibility: an old Gateway (no app keys) gets the main key; a Worker that refuses `motivo` changes nothing for the person', { timeout: 60000 }, async () => {
@@ -391,7 +404,7 @@ async function comprobar025(bin) {
   const f = path.join(p.h, 'conf', 'provider-key-wait.json');
   try { const w = JSON.parse(fs.readFileSync(f, 'utf8')); for (const k of Object.keys(w)) w[k].desde = Date.now() - 31 * 60000; fs.writeFileSync(f, JSON.stringify(w)); } catch { mal.push('the wait is kept between runs'); }
   const t = await correr(['--esperar', '0', '--idioma', 'es'], { h: p.h, cwd: p.d, extra: ABRE, bin });
-  ok(t.codigo === 2 && /Han pasado 30 minutos/.test(t.salida), 'the 30-minute cap');
+  ok(t.codigo === 3 && /Han pasado 30 minutos/.test(t.salida), 'the 30-minute cap');
   reiniciar(); G.claveOpenai = true;
   const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-vacia-')));
   const d = path.join(h, 'vacia'); fs.mkdirSync(d);
@@ -405,10 +418,10 @@ test('0.2.5 planted reds: «.env» again, no provider when linking, a false step
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
     ['B-01 vuelve a mandar al .env', 'src/conectar.mjs', "      const e = await esperarLaClave();\n      if (e !== null) return e;", "      alAsistente('! The openai key is not in this project. The person puts it in .env themselves (never in the chat), then run this command again.'); return fin(1, {});"],
-    ['B-01 vincula sin proveedor', 'src/conectar.mjs', "const enlazar = { gateway: o.gateway, provider: prov, ", "const enlazar = { gateway: o.gateway, "],
+    ['B-01 vincula sin proveedor', 'src/conectar.mjs', "const enlazar = { gateway: o.gateway, provider: prov ?? undefined, ", "const enlazar = { gateway: o.gateway, "],
     ['B-02 paso 1 falso al guardar las claves de Nonimo', 'src/mas.mjs', "    if (deNonimo) await c.w('claves_guardadas');", "    if (deNonimo) await c.w('claves_guardadas');\n    await avance(ctx, c.gw, { hechos: 1 });"],
     ['B-05 la clave principal en vez de la de la aplicación', 'src/mas.mjs', 'const clave = claveApp ?? acceso;', 'const clave = acceso ?? claveApp;'],
-    ['B-03 el código en inglés fijo', 'src/confirmar.mjs', "tell_the_person: T(tl, esperando ? 'cod_espera' : 'cod_dos',", "tell_the_person: T({ NONIMO_LANG: 'en' }, esperando ? 'cod_espera' : 'cod_dos',"],
+    ['B-03 el código en inglés fijo', 'src/confirmar.mjs', 'tell_the_person: T(tl, `${esperando', "tell_the_person: T({ NONIMO_LANG: 'en' }, `${esperando"],
     ['tope de 30 minutos quitado', 'src/conectar.mjs', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 30;', 'export const MINUTOS_ESPERANDO_LA_CLAVE = 3000;'],
     ['B-10 pide cambiar la app en una carpeta vacía', 'src/conectar.mjs', 'if (!ficheros.length && carpetaSinCodigo(dir)) {', 'if (false) {'],
   ];
@@ -425,4 +438,59 @@ test('0.2.5 planted reds: «.env» again, no provider when linking, a false step
       assert.ok(mal.length > 0, `🌱 ${que} → NOT caught`);
     } finally { fs.rmSync(t, { recursive: true, force: true }); }
   }
+});
+
+// ── 0.2.5 (revisión independiente) ─────────────────────────────────────────────────────────────────────────────────────────────────
+const cronometrar = async (args, opciones) => { const t0 = Date.now(); const r = await correr(args, opciones); return { ...r, s: (Date.now() - t0) / 1000 }; };
+
+test('revisión 1: ONE deadline per run, in real (shortened) time — the confirmation wait and the key wait share it; the first «no key» hands back at once', { timeout: 90000 }, async () => {
+  reiniciar();
+  const p = proyectoSinClave();
+  // A Worker that would make link_account wait 20 s per call: the run's deadline (--esperar 2) must cut it.
+  const lento = { ...ABRE, NONIMO_LINK_WAIT_MS: '20000', NONIMO_POLL_MS: '100' };
+  const a = await cronometrar(['--gateway', `http://${host}`, '--esperar', '2', '--idioma', 'es'], { h: p.h, cwd: p.d, extra: lento });
+  assert.equal(a.codigo, 2); assert.ok(a.s < 1.5, `a new code goes back at once (${a.s} s)`);
+  const b = await cronometrar(['--gateway', `http://${host}`, '--esperar', '2', '--idioma', 'es'], { h: p.h, cwd: p.d, extra: lento });
+  assert.equal(b.codigo, 2, b.salida); assert.ok(b.s >= 1.5 && b.s < 4, `waiting for the confirmation stops at the run's deadline (${b.s} s, not 20)`);
+  // Confirmed after 1 s of this run; then the key is missing: panel + links + back at once, inside the SAME deadline.
+  setTimeout(() => { G.aprobado = true; }, 1000);
+  const c = await cronometrar(['--gateway', `http://${host}`, '--esperar', '3', '--idioma', 'es', '--json'], { h: p.h, cwd: p.d, extra: lento });
+  assert.equal(c.codigo, 2, c.salida);
+  const jc = JSON.parse(c.salida.trim().split('\n').at(-1));
+  assert.equal(jc.status, 'waiting_for_the_provider_key'); assert.equal(jc.first_time, true);
+  assert.ok(c.s >= 0.9 && c.s < 3, `confirmation + first «no key» within one deadline (${c.s} s)`);
+  assert.equal(Object.keys(jc.key_pages).length, 5);
+  // A later run with no key: it looks until ITS deadline and hands back, with the links again.
+  const d = await cronometrar(['--esperar', '2', '--idioma', 'es'], { h: p.h, cwd: p.d, extra: lento });
+  assert.equal(d.codigo, 2); assert.ok(d.s >= 1.5 && d.s < 4, `the key wait stops at the deadline (${d.s} s)`);
+  assert.ok(d.salida.includes('https://platform.openai.com/api-keys'));
+  // The key saved 1 s into a run: found within that run, and the flow goes on.
+  setTimeout(() => { G.claveOpenai = true; }, 1000);
+  const e = await cronometrar(['--esperar', '4', '--idioma', 'es'], { h: p.h, cwd: p.d, extra: lento });
+  assert.equal(e.codigo, 0, e.salida); assert.ok(e.s >= 0.9 && e.s < 4.5, `${e.s} s`);
+});
+
+test('revisión 5: an empty folder never assumes OpenAI — the Gateway\'s provider with a key, or a guided wait for ANY provider', { timeout: 60000 }, async () => {
+  // a) The Gateway already has a Claude key: that is the provider (no openai test, no openai wait).
+  reiniciar(); G.claveAnthropic = true;
+  const h1 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-vacia-')));
+  const d1 = path.join(h1, 'vacia'); fs.mkdirSync(d1);
+  const a1 = await hastaLaEspera({ h: h1, d: d1 }, 'en');
+  assert.equal(G.iniciar[0].proveedor, undefined, 'no provider named for an empty folder');
+  assert.ok(!G.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel'), 'no wait: the Gateway has a key');
+  assert.doesNotMatch(a1.b.salida, /OpenAI/, 'nothing about OpenAI');
+  // b) No key at all: the guided wait speaks of «your AI provider key», the page is told without a provider, links in the usual order.
+  reiniciar();
+  const h2 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-vacia-')));
+  const d2 = path.join(h2, 'vacia'); fs.mkdirSync(d2);
+  const { b } = await hastaLaEspera({ h: h2, d: d2 }, 'en');
+  assert.equal(b.codigo, 2, b.salida);
+  assert.deepEqual(avances().map((x) => [x.hechos, x.motivo, x.proveedor]), [[0, 'sin_clave', undefined]]);
+  const r = await correr(['--esperar', '0', '--idioma', 'en'], { h: h2, cwd: d2, extra: ABRE });
+  assert.match(r.salida, /Still waiting for your AI provider key in your panel\./); assert.doesNotMatch(r.salida, /OpenAI key/);
+  // The person saves a CLAUDE key: that is the one.
+  G.claveAnthropic = true;
+  const e = await correr(['--esperar', '0', '--idioma', 'en'], { h: h2, cwd: d2, extra: ABRE });
+  assert.match(e.salida, /✓ Your Claude \(Anthropic\) key is in your Gateway\./);
+  assert.ok(!/Your OpenAI key/.test(e.salida));
 });

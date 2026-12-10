@@ -14,7 +14,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, esProyecto, dentro, gatewayDelProyecto } from './config.mjs';
+import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, esProyecto, dentro, gatewayDelProyecto, leerPanel } from './config.mjs';
+import { panel } from './red.mjs';
+import { leerAppDe, olvidarAppDe } from './aplicacion.mjs';
 import { escanear } from './escanear.mjs';
 import { paraLaPersona } from './textos.mjs';
 
@@ -162,15 +164,19 @@ export async function desconectar(ctx, args, h) {
         p.aMano.length ? paraLaPersona(ctx, 'des_sin_copia', { ficheros: p.aMano.join(', ') }) : null].filter(Boolean).join(' '),
       next: p.aMano.length ? `Edit ${p.aMano.join(', ')} so the AI client uses the provider's own address and key variable again (only the base URL and the key; show the person the diff), then call disconnect again.` : 'Wait for the person to put the key in .env, then call disconnect again.' }, true);
   }
-  const huella = crypto.createHash('sha256').update(JSON.stringify([p.raiz, p.restaurar, p.claves, p.base, p.nonimo]));
+  // (0.2.5, revisión) The app key the connector made for this folder («Mis aplicaciones») is revoked too, so it does not stay alive unused.
+  const app = gw ? leerAppDe(ctx.env, gw, p.raiz) : null;
+  const huella = crypto.createHash('sha256').update(JSON.stringify([p.raiz, p.restaurar, p.claves, p.base, p.nonimo, app?.id ?? null]));
   for (const rel of p.restaurar) huella.update(`\n${rel}\n`).update(fs.readFileSync(dentro(p.raiz, rel)));
   const cod = huella.digest('hex').slice(0, 12);
   const resumen = { files_put_back: p.restaurar, provider_key_put_back_in_env: p.claves, env_address_variables_put_back: p.base, removed_from_env: p.nonimo };
   if (args.confirmation_code !== cod) {
     return h.res(ctx, { ok: false, status: 'confirmation_needed', changed: false, will: resumen, confirmation_code: cod,
       ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'Something changed since: ask again with this new code.' } : {}),
-      tell_the_person: paraLaPersona(ctx, 'des_pregunta', { ficheros: p.restaurar.length ? ` (${p.restaurar.join(', ')})` : '',
+      ...(app ? { will_revoke_app_key: app.nombre || app.id } : {}),
+      tell_the_person: [paraLaPersona(ctx, 'des_pregunta', { ficheros: p.restaurar.length ? ` (${p.restaurar.join(', ')})` : '',
         claves: p.claves.length ? paraLaPersona(ctx, 'des_pregunta_claves', { variables: p.claves.join(', ') }) : '' }),
+      app ? paraLaPersona(ctx, 'des_app_se_anula', { nombre: app.nombre || app.id }) : null].filter(Boolean).join(' '),
       next: 'Ask the person. Only after a yes, call disconnect again with this confirmation_code.' });
   }
   // 1 · The app's files, as they were.
@@ -188,6 +194,15 @@ export async function desconectar(ctx, args, h) {
   while (lineas.length && lineas[0] === '') lineas.shift();
   escribirSeguro(p.fEnv, lineas.join('\n') + '\n', 0o600);
   olvidarCopia(ctx.env, p.raiz);
+  let anulada = null;
+  if (app) {
+    const pk = leerPanel(ctx.env, gw);
+    if (pk) ctx.secretos.apuntar(pk);
+    const r = pk ? await panel(gw, pk).post('/api/aplicaciones', { accion: 'anular', id: app.id, confirmar: true }).catch(() => ({ codigo: 0 })) : { codigo: 0 };
+    anulada = r.codigo === 200 || r.codigo === 404;   // 404: already gone
+    if (anulada) olvidarAppDe(ctx.env, gw, p.raiz);
+  }
   return h.res(ctx, { ok: true, disconnected: true, ...resumen, gateway_untouched: gw?.base ?? null,
-    tell_the_person: paraLaPersona(ctx, 'des_hecho') });
+    ...(app ? { app_key_revoked: anulada === true, ...(anulada ? {} : { hint: `Revoke the app ${app.nombre || app.id} with apps (action revoke) when the Gateway answers.` }) } : {}),
+    tell_the_person: [paraLaPersona(ctx, 'des_hecho'), anulada ? paraLaPersona(ctx, 'des_app_anulada', { nombre: app.nombre || app.id }) : null].filter(Boolean).join(' ') });
 }

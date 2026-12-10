@@ -21,7 +21,7 @@ import path from 'node:path';
 import { apiDe, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
 import { api } from './red.mjs';
 import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
-import { texto as T, lenguaDelServidor, nombresDelMercado } from './textos.mjs';
+import { texto as T, lenguaDelServidor, nombresDelMercado, mercadoDelTitular } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
  *  turn them on with NODE_TEST_CONTEXT. */
@@ -138,20 +138,24 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
-    tell_the_person: T(tl, esperando ? 'cod_espera' : 'cod_dos', { codigo: p.codigo, ...nombres }),
+    // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
+    // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
+    tell_the_person: T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombres, ...(p.mercado ? { asunto: nombresDelMercado({}, p.mercado).asunto } : {}) }),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
       : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
     const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
-    const hasta = Date.now() + espera;
+    // (0.2.5, revisión) `conectar` gives ONE deadline per run (ctx.plazo): this wait never goes past it.
+    const hasta = Math.min(Date.now() + espera, Number.isFinite(ctx.plazo) ? ctx.plazo : Infinity);
     let r;
     for (;;) {
       r = await api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo });   // eslint-disable-line no-await-in-loop
       const e = String(r.json?.error ?? r.json?.motivo ?? '');
-      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e) || Date.now() + 5500 > hasta) break;
-      await new Promise((ok) => setTimeout(ok, env.NODE_TEST_CONTEXT ? 50 : 5500));   // eslint-disable-line no-await-in-loop
+      const paso = env.NODE_TEST_CONTEXT ? 50 : 5500;
+      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e) || Date.now() + paso > hasta) break;
+      await new Promise((ok) => setTimeout(ok, paso));   // eslint-disable-line no-await-in-loop
     }
     const e = String(r.json?.error ?? r.json?.motivo ?? '');
     if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
@@ -191,7 +195,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // a European or Australian customer to api.nonimo.ai.
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
   const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
-  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null };
+  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }

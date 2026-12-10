@@ -71,7 +71,7 @@ test('ARR-3: porLaPagina manda lengua y no dice "type the code" en Tu Gateway (p
     // (0.2.5, B-03) Una sola frase para los dos caminos, en la lengua del cliente, con los nombres REALES: en «Tu Gateway» se compara y se
     // pulsa (nunca se escribe); solo en el correo se escribe.
     assert.match(r.r.tell_the_person, /^Código de seguridad: ABCDEF\. Si tienes abierta la página «Tu Gateway», comprueba que muestra este mismo código y pulsa «Sí, conectar»\./);
-    assert.match(r.r.tell_the_person, /abre el correo de Nonimo «Conecta tu asistente de IA a tu Gateway» y escríbelo allí/);
+    assert.match(r.r.tell_the_person, /abre el correo de Nonimo para conectar tu asistente de IA y escríbelo allí/, 'sin el mercado del titular, sin asunto literal');
     assert.doesNotMatch(r.r.tell_the_person, /type the code|Connect your AI assistant/i, 'ni inglés ni el asunto que no existe');
   } finally {
     srv.close();

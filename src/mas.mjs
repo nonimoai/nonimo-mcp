@@ -20,6 +20,7 @@ import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, as
 import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
 import { texto as T, idiomaDe, paraLaPersona } from './textos.mjs';
+import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
@@ -451,14 +452,27 @@ export const H_MAS = {
     // (0.2.5, B-05, contract ORQ-53) This project's OWN app key, named after its folder, so «Mis aplicaciones» shows it at once and every
     // project has its own. A Gateway older than 0.1.11, without saved state (`sin_estado`) or with a damaged apps file: the main access
     // key, as before (from Nonimo if this run did not fetch it; on a second project that may be `keys_already_shown_once`, as in 0.2.4).
-    const nombreApp = String(path.basename(fs.realpathSync(ctx.cwd))).replace(/[^\p{L}\p{N} ._()&+-]/gu, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 40) || 'app';
-    let claveApp = null; let porQueNoApp = null;
-    const ap = await panel(c.gw, pk).post('/api/aplicaciones', { accion: 'crear', nombre: nombreApp });
-    if (ap.codigo === 200) {
-      const x = String(ap.json?.clave ?? '');
-      ctx.secretos.apuntar(x);
-      if (/^nmo_[0-9a-f]{40}$/.test(x)) claveApp = x; else porQueNoApp = 'unexpected_response';
-    } else porQueNoApp = ap.codigo === 404 ? 'gateway_without_app_keys' : ({ sin_estado: 'gateway_without_saved_state', apps_file_damaged: 'apps_file_damaged', too_many: 'too_many_apps' })[String(ap.json?.error)] ?? `http_${ap.codigo}`;
+    // (0.2.5, revisión) The SAME folder again (reconnecting, keys rotated…): its app is ROTATED, not a new one (the Gateway allows 50).
+    // A new app: named after the folder, with « (2)»… when another live app already has that name.
+    const pa = panel(c.gw, pk);
+    let claveApp = null; let porQueNoApp = null; let nombreApp = null; let rotada = false;
+    const claveDeLaRespuesta = (ap) => { const x = String(ap.json?.clave ?? ''); ctx.secretos.apuntar(x); return /^nmo_[0-9a-f]{40}$/.test(x) ? x : null; };
+    const yaTenia = leerAppDe(ctx.env, c.gw, ctx.cwd);
+    if (yaTenia) {
+      const ro = await pa.post('/api/aplicaciones', { accion: 'rotar', id: yaTenia.id, confirmar: true });
+      if (ro.codigo === 200 && claveDeLaRespuesta(ro)) { claveApp = claveDeLaRespuesta(ro); nombreApp = String(ro.json?.nombre ?? yaTenia.nombre); rotada = true; }
+      else olvidarAppDe(ctx.env, c.gw, ctx.cwd);   // revoked in the panel, or gone: a new one
+    }
+    if (!claveApp) {
+      const li = await pa.get('/api/aplicaciones');
+      const vivas = li.codigo === 200 && Array.isArray(li.json?.aplicaciones) ? li.json.aplicaciones.filter((x) => x && !x.anulada).map((x) => String(x.nombre ?? '')) : [];
+      nombreApp = nombreDeApp(ctx.cwd, vivas);
+      const ap = await pa.post('/api/aplicaciones', { accion: 'crear', nombre: nombreApp });
+      if (ap.codigo === 200) {
+        claveApp = claveDeLaRespuesta(ap);
+        if (claveApp) guardarAppDe(ctx.env, c.gw, ctx.cwd, { id: ap.json?.id, nombre: nombreApp }); else porQueNoApp = 'unexpected_response';
+      } else porQueNoApp = ap.codigo === 404 ? 'gateway_without_app_keys' : ({ sin_estado: 'gateway_without_saved_state', apps_file_damaged: 'apps_file_damaged', too_many: 'too_many_apps' })[String(ap.json?.error)] ?? `http_${ap.codigo}`;
+    }
     if (!claveApp && !acceso) { const x = await clavesDeNonimo(); if (x) return x; }
     const clave = claveApp ?? acceso;
     escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: c.gw.base, NONIMO_GATEWAY_KEY: clave });
@@ -468,7 +482,7 @@ export const H_MAS = {
     if (deNonimo) await c.w('claves_guardadas');
     // (0.2.5, B-02) No «step 1 done» on the Nonimo page for the NONIMO_ keys: step 1 is the provider key in the Gateway (below, or conectar).
     const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(clave)})`], gitignore: gi, panel_key_saved_in: donde,
-      app_key: claveApp ? { name: nombreApp, created: true } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' } };
+      app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' } };
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
@@ -603,21 +617,39 @@ export const H_MAS = {
     const k = conPanel(ctx, h); if (k.r) return k.r;
     if (envEnGit(ctx.cwd)) return h.mal(ctx, 'env_is_committed_to_git');
     if (noEsFicheroNormal(path.join(ctx.cwd, '.env'))) return h.mal(ctx, 'env_is_not_a_plain_file');
-    const conf = await confirmar(ctx, 'rotate_access_key', args, T(ctx.env, 'rotate', { gw: k.gw.base, final: final(k.clave ?? '') }),
-      { gw: k.gw.base, a: k.clave ? final(k.clave) : null }, (o, e) => h.res(ctx, o, e));
+    // (0.2.5, revisión) This project's key is its OWN app key (nmo_…, «Mis aplicaciones»): rotate THAT app, never the main access key that
+    // other apps may use. Which app: the one this folder got (kept here), or the only live app whose key ends like the one in .env.
+    let app = null;
+    if (/^nmo_[0-9a-f]{40}$/.test(String(k.clave ?? ''))) {
+      app = leerAppDe(ctx.env, k.gw, ctx.cwd);
+      if (!app) {
+        const li = await k.p.get('/api/aplicaciones');
+        const c = li.codigo === 200 && Array.isArray(li.json?.aplicaciones) ? li.json.aplicaciones.filter((x) => x && !x.anulada && /^app_[0-9a-f]{8}$/.test(String(x.id)) && String(x.fin) === String(k.clave).slice(-4)) : [];
+        if (c.length === 1) app = { id: c[0].id, nombre: String(c[0].nombre ?? '').slice(0, 60) };
+        else return h.mal(ctx, 'app_key_not_found', { hint: 'This project uses an app key, but its app is not in this Gateway\'s list (revoked?). Use apps with action list, or install_keys again.' });
+      }
+    }
+    const conf = await confirmar(ctx, 'rotate_access_key', args, app
+      ? T(ctx.env, 'rotate_app', { nombre: app.nombre || app.id, gw: k.gw.base, final: final(k.clave ?? '') })
+      : T(ctx.env, 'rotate', { gw: k.gw.base, final: final(k.clave ?? '') }),
+    { gw: k.gw.base, a: k.clave ? final(k.clave) : null, app: app?.id ?? null }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, k.gw.id, 'rotate_access_key')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
-    const r = await k.p.post('/api/clave-de-entrada/nueva', { confirmar: true, ...(args.immediate === 'yes' ? { corte_inmediato: true } : {}) });
+    const corte = args.immediate === 'yes' ? { corte_inmediato: true } : {};
+    const r = app ? await k.p.post('/api/aplicaciones', { accion: 'rotar', id: app.id, confirmar: true, ...corte }) : await k.p.post('/api/clave-de-entrada/nueva', { confirmar: true, ...corte });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     const nueva = String(r.json?.clave ?? '');
     ctx.secretos.apuntar(nueva);
-    if (!/^[A-Za-z0-9_-]{24,200}$/.test(nueva)) return h.mal(ctx, 'unexpected_response', { hint: 'The Gateway answered without a usable key; the old one may already be invalid. Open the panel to see the new key.' });
+    if (!(app ? /^nmo_[0-9a-f]{40}$/ : /^[A-Za-z0-9_-]{24,200}$/).test(nueva)) return h.mal(ctx, 'unexpected_response', { hint: 'The Gateway answered without a usable key; the old one may already be invalid. Open the panel to see the new key.' });
     escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: k.gw.base, NONIMO_GATEWAY_KEY: nueva });
     // (ORQ-52, Gateway 0.1.11 grace) Only what the Gateway says: `anterior_hasta` = until when the previous key still works. Nothing → no promise.
     const hasta = Date.parse(String(r.json?.anterior_hasta ?? '')) || (Number.isFinite(r.json?.anterior_hasta) ? Number(r.json.anterior_hasta) : NaN);
     const minutos = args.immediate !== 'yes' && r.json?.corte_inmediato !== true && Number.isFinite(hasta) && hasta > Date.now() ? Math.max(1, Math.round((hasta - Date.now()) / 60000)) : null;
-    return h.res(ctx, { ok: true, confirmed_by: conf.via, wrote: [`NONIMO_GATEWAY_KEY (${final(nueva)})`], ...(minutos ? { previous_key_works_for_minutes: minutos } : {}),
-      tell_the_person: paraLaPersona(ctx, minutos ? 'rot_hecho_min' : 'rot_hecho', { min: minutos }) });
+    if (app) guardarAppDe(ctx.env, k.gw, ctx.cwd, app);
+    // The truth in each case: an app key is this project's alone (nobody else needs the new one); the main key may be in other apps.
+    const que = `${app ? 'rot_app_hecho' : 'rot_hecho'}${minutos ? '_min' : ''}`;
+    return h.res(ctx, { ok: true, confirmed_by: conf.via, rotated: app ? { app: app.nombre || app.id } : 'the_main_access_key', wrote: [`NONIMO_GATEWAY_KEY (${final(nueva)})`], ...(minutos ? { previous_key_works_for_minutes: minutos } : {}),
+      tell_the_person: paraLaPersona(ctx, que, { min: minutos }) });
   },
 
   async remove_provider_key(ctx, args, h) {

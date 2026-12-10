@@ -12,8 +12,10 @@ This is step 0 for every assistant (Claude Code, Codex, Cursor, VS Code, Antigra
 It prints a 6-letter code and what to tell the person: show it in the chat, then run the SAME command again right away (exit code 2 =
 still waiting; it waits for the confirmation; never ask the person to tell you when they confirmed). The account holder confirms ONCE
 on the Nonimo page. It puts the Gateway keys in the project's .env, moves the provider key into the Gateway and tests through the
-Gateway. If the provider key is not in the project it opens the person's Nonimo panel and waits for the key there (exit code 2: run
-the same command again right away; never ask for the key in the chat, never ask them to edit .env). If it says the folder has no app
+Gateway. If the provider key is not in the project it opens the person's Nonimo panel, prints where to create the key and comes back
+(exit code 2: show its message, then run the same command again right away; each run waits about a minute). Never ask for the key in
+the chat, never ask them to edit .env. Exit code 3 = it waited 30 minutes and stopped: show its message and run it again ONLY when the
+person says the key is saved. If it says the folder has no app
 code, do not create or change files: run `--terminar` as it prints. Only after "✓ Test" change the app as it prints (only base URL and key; already confirmed: do not ask again, show what you
 changed), then, LAST, run `npx -y @nonimo/mcp@0.2 conectar --terminar --idioma <the person's language>` and show the person the
 message it prints exactly as it is (see "The end" below).
