@@ -501,7 +501,7 @@ export const H_MAS = {
     if (!h.servidos(a.json).includes(k.prov)) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'provider_not_served_by_this_gateway', served: h.servidos(a.json) }, next: `gateway_action add_provider ${k.prov}, then set_provider_key. Nothing was sent to the Gateway for ${k.prov}.` });
     const m = await h.mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then test.' });
-    await avance(ctx, c.gw, { hechos: 1 });   // (0.2.5) the provider key is really in the Gateway now
+    await avance(ctx, c.gw, { hechos: 1, clavePuesta: true });   // (0.2.5) the provider key is really in the Gateway now
     return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: true, key_in_gateway: true, provider_check: m.check },
       next: 'test with this provider. Only when it passes, change the app\'s code (connect_project says how), then finish_connection.' });
   },

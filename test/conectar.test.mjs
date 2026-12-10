@@ -38,7 +38,7 @@ before(async () => {
         if (c.accion === 'iniciar') { G.iniciar.push(c); return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000 }); }
         if (c.accion === 'recoger') return G.aprobado ? j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar' }) : j(409, { ok: false, error: 'pendiente' });
         // The deployed Worker refuses any field it does not know (CLAVES_DEL_CUERPO): `espera` too, until the Workers piece adds it.
-        if (c.accion === 'avance') return (G.avanceViejo && (c.motivo || c.proveedor)) || (G.sinEspera && 'espera' in c) ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true });
+        if (c.accion === 'avance') return (G.avanceViejo && (c.motivo || c.proveedor)) || (G.sinEspera && ('espera' in c || 'clave_puesta' in c)) ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true });
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: `http://${host}/#entrada=${'E'.repeat(32)}` });
         if (c.accion === 'estado') return j(200, { ok: true, estado: 'en_uso', url_base: `http://${host}/v1` });
@@ -282,7 +282,7 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   assert.match(e.salida, /✓ Tu clave de OpenAI está en tu Gateway\./);
   assert.match(e.salida, /✓ Prueba a través del Gateway: 3 datos tapados a la salida y 3 devueltos\./);
   assert.match(e.salida, /Now change the app/); assert.match(e.salida, /conectar --terminar --idioma es/);
-  assert.deepEqual(avances().slice(1).map((x) => [x.hechos, x.tapados ?? null]), [[1, null], [2, 3]]);
+  assert.deepEqual(avances().slice(1).map((x) => [x.hechos, x.tapados ?? null, x.clave_puesta ?? null]), [[1, null, true], [2, 3, null]], 'clave_puesta only with step 1, once the key IS in the Gateway');
   assert.ok(!fs.existsSync(path.join(h, 'conf', 'provider-key-wait.json')) || !Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'conf', 'provider-key-wait.json'), 'utf8'))).length, 'the wait is forgotten');
   for (const x of [a, b, c, e]) sinSecretos(x.salida);
 });
@@ -535,4 +535,36 @@ test('segunda revisión 2: a provider this Gateway does not have → the Gateway
     assert.ok(!G.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel'), 'no wait for a key that cannot go in');
     sinSecretos(t.salida);
   }
+});
+
+test('contrato Worker fc037a1: `clave_puesta:true` only once the key is checked in the Gateway, a yes/no and never the key; an old Worker gets the notice without it', { timeout: 60000 }, async () => {
+  // 1 · No key yet: the «no key» notice and every later run carry NO clave_puesta (nothing checked yet).
+  reiniciar();
+  const p = proyectoSinClave();
+  await hastaLaEspera(p, 'en');
+  await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
+  assert.ok(!avances().some((x) => 'clave_puesta' in x), 'never before the key is in the Gateway');
+  // 2 · The key appears: step 1 with clave_puesta:true (a boolean), then the test; nothing in any notice looks like a key.
+  G.claveOpenai = true;
+  await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
+  const con = avances().filter((x) => 'clave_puesta' in x);
+  assert.deepEqual(con.map((x) => [x.hechos, x.clave_puesta]), [[1, true]]);
+  for (const x of avances()) assert.ok(!JSON.stringify(x).includes(OPENAI) && !/sk-|nmo_/.test(JSON.stringify(x)), 'never a key in a notice');
+  // 3 · The key sent from the project (sealed path): step 1 with clave_puesta too, only after the Gateway took it.
+  reiniciar();
+  const { d, h } = proyecto();
+  await correr(['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'en'], { h, cwd: d });
+  G.aprobado = true;
+  const b = await correr(['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'en'], { h, cwd: d });
+  assert.equal(b.codigo, 0, b.salida);
+  assert.deepEqual(avances().filter((x) => x.hechos === 1).map((x) => x.clave_puesta), [true]);
+  // 4 · A Worker that does not know the field (400 campo_desconocido): the same notice again without it.
+  reiniciar(); G.sinEspera = true; G.claveOpenai = false;
+  const q = proyectoSinClave();
+  await hastaLaEspera(q, 'en');
+  G.claveOpenai = true;
+  await correr(['--esperar', '0', '--idioma', 'en'], { h: q.h, cwd: q.d, extra: ABRE });
+  const uno = avances().filter((x) => x.hechos === 1);
+  assert.deepEqual(uno.map((x) => x.clave_puesta ?? null), [true, null], 'refused with clave_puesta → resent without it');
+  G.sinEspera = false;
 });

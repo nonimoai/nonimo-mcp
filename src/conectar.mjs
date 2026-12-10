@@ -222,7 +222,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const e = leerEsperas(env); delete e[claveEspera]; guardarEsperas(env, e);
     enEsteFlujo = true;
     decir(P('c_prov_lista', { prov: nombreDe(prov) }));
-    if (gw1) await avance(ctx, gw1, { hechos: 1 });
+    if (gw1) await avance(ctx, gw1, { hechos: 1, clavePuesta: true });   // status said the key IS in the Gateway
   }
   if (s1.provider_key_in_gateway && (prov ? s1.provider_key_in_gateway[prov] === false : true)) {
     if (prov && claveEnElProyecto()) {
@@ -302,7 +302,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       prov = p;
       delete esperas[clave]; guardarEsperas(env, esperas);
       decir(P('c_prov_lista', { prov: nombreDe(p) }));
-      if (gw1) await avance(ctx, gw1, { hechos: 1 });   // step 1 is now true
+      if (gw1) await avance(ctx, gw1, { hechos: 1, clavePuesta: true });   // step 1 is now true: status says the key IS in the Gateway
       return null;
     };
     const agotada = () => {

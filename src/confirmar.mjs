@@ -101,7 +101,7 @@ const carpetaParaLaPagina = (d) => { let r = String(d ?? ''); try { r = fs.realp
  * `motivo`/`proveedor` still accepts the call.
  * Best effort: a Worker that does not know `avance` (or an approval without a device) changes nothing.
  */
-export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, proveedor = null, espera = false }) {
+export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, proveedor = null, espera = false, clavePuesta = false }) {
   const gwId = gw?.id;
   const a = Object.values(vivos(leerJ(fAprobadas(ctx.env)))).filter((x) => x.gw === gwId && /^[0-9a-f]{64}$/.test(String(x.dispositivo))).at(-1);
   if (!a) return { reported: false };
@@ -113,8 +113,11 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
   // (0.2.5, segunda revisión) `espera: true` = the connector IS waiting on its own for the key (only from conectar's wait, never from `test`),
   // so the Nonimo page may say «your assistant will carry on by itself». The Workers deployed today refuse an unknown field (400
   // campo_desconocido): then the same notice goes again without it, as before.
-  let r = await api(base).post('/v1/gwagente', espera ? { ...cuerpo, espera: true } : cuerpo).catch(() => ({ codigo: 0 }));
-  if (espera && r.codigo === 400 && String(r.json?.error ?? '') === 'campo_desconocido') r = await api(base).post('/v1/gwagente', cuerpo).catch(() => ({ codigo: 0 }));
+  // `clave_puesta: true` (Worker fc037a1) = the provider key IS in the Gateway, checked by the connector (status says so, or the Gateway took
+  // it): the only thing that puts the ✓ of step 1 before a test passes. A yes/no, never the key. Sent only after that check.
+  const extra = { ...(espera ? { espera: true } : {}), ...(clavePuesta ? { clave_puesta: true } : {}) };
+  let r = await api(base).post('/v1/gwagente', { ...cuerpo, ...extra }).catch(() => ({ codigo: 0 }));
+  if (Object.keys(extra).length && r.codigo === 400 && String(r.json?.error ?? '') === 'campo_desconocido') r = await api(base).post('/v1/gwagente', cuerpo).catch(() => ({ codigo: 0 }));
   const e = String(r.json?.error ?? '');
   // (AG-10 F03) The provider key is still on its way to the Gateway: the Worker says so and when to try again.
   const aplicando = r.codigo === 200 && r.json?.aplicando === true;

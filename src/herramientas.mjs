@@ -378,7 +378,7 @@ async function ponerClave(ctx, args, op) {
     if (!c.si) return c.r;
     const m = await mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return mal(ctx, m.error, { http: m.http });
-    await avance(ctx, gw, { hechos: 1 });   // (0.2.5, ORQ-53) step 1 on the Nonimo page = the provider key really in the Gateway
+    await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // (0.2.5, ORQ-53) step 1 on the Nonimo page = the provider key really in the Gateway
     return res(ctx, { ok: true, confirmed_by: c.via, provider: k.prov, key_in_gateway: true, provider_check: m.check,
       next: 'test with this provider. Only when it passes, change the app (connect_project says how), then finish_connection.' });
   }
