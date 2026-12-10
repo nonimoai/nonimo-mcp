@@ -9,7 +9,7 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, crudo, segun
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.2.4', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
+      headers: { 'user-agent': 'nonimo-mcp/0.2.5', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
       body: crudo !== undefined ? crudo : (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined),
       redirect: 'manual',
       signal: ctl.signal,

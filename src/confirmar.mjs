@@ -21,7 +21,7 @@ import path from 'node:path';
 import { apiDe, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
 import { api } from './red.mjs';
 import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
-import { texto as T, lenguaDelServidor } from './textos.mjs';
+import { texto as T, lenguaDelServidor, nombresDelMercado } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
  *  turn them on with NODE_TEST_CONTEXT. */
@@ -95,18 +95,21 @@ export function olvidarAprobaciones(env, gwId) {
 const carpetaParaLaPagina = (d) => { let r = String(d ?? ''); try { r = fs.realpathSync(r); } catch { /* as given */ } return r.split(/[\\/]/).filter(Boolean).pop()?.slice(0, 60) ?? null; };
 
 /**
- * (0.2.3) Report how the approved flow is going, so the page the holder still has open shows it: `hechos` 0-3 (1 keys in the project,
- * 2 provider key in the Gateway and a test that passed with `tapados` ≥ 1, 3 the app now goes through the Gateway), or `motivo` if it failed.
+ * (0.2.3) Report how the approved flow is going, so the page the holder still has open shows it: `hechos` 0-3 (0.2.5 contract, ORQ-53:
+ * 1 = the provider key is REALLY in the Gateway, 2 = a test passed with `tapados` ≥ 1, 3 = the app now goes through the Gateway), or
+ * `motivo` (closed list; `sin_clave` with `hechos: 0` and `proveedor` = the person still has to save their key). A Worker that ignores
+ * `motivo`/`proveedor` still accepts the call.
  * Best effort: a Worker that does not know `avance` (or an approval without a device) changes nothing.
  */
-export async function avance(ctx, gw, { hechos, tapados = null, motivo = null }) {
+export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, proveedor = null }) {
   const gwId = gw?.id;
   const a = Object.values(vivos(leerJ(fAprobadas(ctx.env)))).filter((x) => x.gw === gwId && /^[0-9a-f]{64}$/.test(String(x.dispositivo))).at(-1);
   if (!a) return { reported: false };
   const base = a.api ?? apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, gw));
   if (!base) return { reported: false };
   ctx.secretos?.apuntar?.(a.dispositivo);
-  const r = await api(base).post('/v1/gwagente', { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}) }).catch(() => ({ codigo: 0 }));
+  const r = await api(base).post('/v1/gwagente', { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}),
+    ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}) }).catch(() => ({ codigo: 0 }));
   const e = String(r.json?.error ?? '');
   // (AG-10 F03) The provider key is still on its way to the Gateway: the Worker says so and when to try again.
   const aplicando = r.codigo === 200 && r.json?.aplicando === true;
@@ -128,19 +131,17 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // and the assistant WAITS by calling again (each call waits up to MS_DE_ESPERA): never «tell me when you have confirmed».
   // `conectar --idioma <l>` (ctx.idioma) wins over the system language for what the person reads, as it already does for `lengua`.
   const tl = ctx.idioma ? { NONIMO_LANG: String(ctx.idioma) } : env;
+  // (0.2.5, B-03) The Worker no longer names `pagina` (gwagente.js:287, ARR-1A), so `abierta` is always false and the connector cannot
+  // know which way the person will confirm: ONE sentence covers both («Tu Gateway» open → compare and click; closed → the email, type
+  // it), with the REAL page title, button and email subject of their market, in their language.
+  const nombres = nombresDelMercado(env, ctx.idioma);
   const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
-    tell_the_person: p.abierta === true
-      ? (esperando
-        ? T(tl, 'as_cod', { codigo: p.codigo })
-        : `${T(tl, 'as_cod', { codigo: p.codigo })} ${T(tl, 'as_p')}`)
-      : (esperando
-        ? `Waiting for you to type the code ${p.codigo} on the Nonimo page and confirm.`
-        : `Your code: ${p.codigo}. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm. I will carry on as soon as you do.`),
+    tell_the_person: T(tl, esperando ? 'cod_espera' : 'cod_dos', { codigo: p.codigo, ...nombres }),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
-      : 'Show the person tell_the_person (with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
+      : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
     const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
@@ -155,9 +156,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     const e = String(r.json?.error ?? r.json?.motivo ?? '');
     if (r.codigo === 409 && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
     delete pend[clave]; escribirJ(fPendientes(env), pend);
-    if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: 'The account holder pressed "It wasn\'t me" on the Nonimo page. Nothing was done.' }) };
+    if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: T(tl, 'cod_rechazado') }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
-      tell_the_person: e === 'caducado' ? 'The code expired before it was confirmed. Nothing was changed; here is a new one.' : 'The confirmation could not be checked. Nothing was changed; here is a new code.',
+      tell_the_person: T(tl, e === 'caducado' ? 'cod_caducado' : 'cod_no_comprobado'),
       next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };
     const testigo = String(r.json?.testigo_agente ?? '');
     ctx.secretos?.apuntar?.(testigo);
@@ -175,14 +176,14 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     lengua,
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
-  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: 'You have reached today\'s limit on this computer. Try again tomorrow, or do it on the "Your Gateway" page.' }, true) };
+  if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: T(tl, 'tope_hoy', nombres) }, true) };
   const r = await api(base).post('/v1/gwagente', cuerpo);
   const e = String(r.json?.error ?? r.json?.motivo ?? '');
   if (r.codigo === 422 && e === 'correo_no_valido') {
     // (gap, POSPAGO-GW) This Nonimo server still needs the account holder's email to find the account. Asked ONCE; saved with the link.
     return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'Ask the person once for the email their Gateway was created with, then call link_account with gateway and email. It is never asked again on this computer.' }, true) };
   }
-  if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: 'Too many tries in a short time. Try again in an hour, or do it on the "Your Gateway" page.' }, true) };
+  if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: T(tl, 'tope_hora', nombres) }, true) };
   if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
   // The API this Gateway lives in, as the Worker names it (closed list). NONIMO_API (tests, self-hosted) and NONIMO_REGION (set by the

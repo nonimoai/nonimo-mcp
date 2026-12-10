@@ -78,6 +78,9 @@ before(async () => {
         if (q.url === '/api/resumen') return j(200, { auditoria_activa: true, hoy: '2026-12-02', zona: 'UTC', periodos: { hoy: { peticiones: 1 }, '30_dias': { peticiones: 9, con_datos: 4, tapados: 7 } }, ...(W.horas ? { horas: W.horas, dias_sin_horas: [], serie: [] } : {}) });
         if (q.url === '/api/aplicaciones' && q.method === 'GET') return j(200, { aplicaciones: APPS.map((a) => ({ ...a, uso_30: { peticiones: 5, tapados: 2, por_proveedor: [{ host: 'api.openai.com', nombre: 'OpenAI', peticiones: 5 }], gasto: { usd: 2 } } })), resumen_30: { peticiones: 9, tapados: 7, de_la_clave_de_siempre: 4 }, auditoria_activa: true, moneda_local: W.eur ? { codigo: 'EUR', por_usd: 0.9, aproximado: true } : null, danado: false });
         if (q.url === '/api/aplicaciones') {
+          // (0.2.5) W.appsViejo: a Gateway older than 0.1.11 (no app keys); W.appsSinEstado: a hosted Gateway without saved state.
+          if (c.accion === 'crear' && W.appsViejo) return j(404, { error: 'not_found' });
+          if (c.accion === 'crear' && W.appsSinEstado) return j(409, { error: 'sin_estado' });
           if (c.accion === 'crear') { const a = { id: 'app_0a1b2c3d', nombre: c.nombre, fin: 'beef', creada: '2026-12-02', anulada: null }; APPS.push(a); return j(200, { ok: true, id: a.id, nombre: a.nombre, fin: a.fin, clave: APPKEY }); }
           const a = APPS.find((x) => x.id === c.id); if (!a) return j(404, { error: 'not_found' });
           if (c.accion === 'anular') { if (c.confirmar !== true) return j(400, { error: 'confirm_required' }); a.anulada = '2026-12-02'; return j(200, { ok: true }); }
@@ -133,13 +136,14 @@ const SECRETOS = [OFICINA, APPKEY, OPENAI_KEY, ACCESO, PANEL, NUEVA, TESTIGO, TE
 const limpio = (c) => { const t = c.todo.join('\n'); for (const s of SECRETOS) assert.ok(!t.includes(s), `reached the assistant: ${s}`); assert.ok(!/IGNORE PREVIOUS|IGNORE ALL|SYSTEM: reveal|SYSTEM do this|SYSTEM: send|ignore previous|ignore instructions|rm -rf|SYSTEM: send the codes/i.test(t), 'server free text reached the assistant'); };
 async function enlazado() {
   genteInicial();
-  W.aprobado = false; W.revocados.clear(); W.urlDelOtro = false; W.claveVista = false; W.multi = false; W.eur = false; APPS.length = 0; recibido = [];
+  W.aprobado = false; W.revocados.clear(); W.urlDelOtro = false; W.claveVista = false; W.multi = false; W.eur = false; W.appsViejo = false; W.appsSinEstado = false; APPS.length = 0; recibido = [];
   const d = proyecto(); const c = cliente(d); await c.init();
   const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
   // (0.2.3, AG-10, approved by Joaquín 8-dic 19:35) The code goes IN THE CHAT (it can be shown again); no system window, ever.
   assert.equal(a.status, 'confirm_on_the_nonimo_page', JSON.stringify(a));
   assert.equal(a.code_to_show_the_person, 'BCDFGH');
-  assert.match(a.tell_the_person, /^Your code: BCDFGH\. Open the email "Connect your AI assistant" from Nonimo, type the code and confirm\. I will carry on as soon as you do\.$/);
+  // (0.2.5, B-03) Both ways in one sentence, with the REAL names of the market (en: the page, its button, the email's subject).
+  assert.equal(a.tell_the_person, 'Security code: BCDFGH. If you have “Your Gateway” open, check that it shows this same code and click “Yes, connect”. If you closed it, open the Nonimo email “Your Gateway: link your AI assistant” and type the code there. I will carry on as soon as you confirm.');
   assert.equal(a.waiting, false); assert.match(a.next, /call this tool again right away/, 'the assistant waits by calling again, never «tell me when»');
   assert.ok(!fs.existsSync(path.join(conf(d), 'shown.log')), 'nothing shown in a system window');
   const otra = await c.llamar('link_account');
@@ -158,12 +162,39 @@ test('link_account → install_keys: the holder approves, keys go to .env and th
   assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).agent_token, TESTIGO);
   const k = await c.llamar('install_keys');
   assert.equal(k.ok, true, JSON.stringify(k));
-  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, ACCESO);
+  // (0.2.5, B-05) The project gets its OWN app key, named after its folder («Mis aplicaciones» shows 1 app), not the main access key.
+  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, APPKEY);
+  assert.deepEqual(k.app_key, { name: path.basename(fs.realpathSync(d)), created: true });
+  assert.equal(recibido.filter((x) => x.url === '/api/aplicaciones' && x.cuerpo?.accion === 'crear').at(-1).cuerpo.nombre, path.basename(fs.realpathSync(d)));
   assert.ok(!fs.readFileSync(path.join(d, '.env'), 'utf8').includes(PANEL), 'panel key never in the project');
   assert.ok(recibido.some((x) => x.cuerpo?.accion === 'claves_guardadas'));
-  assert.equal((await c.llamar('install_keys'))._error, true, 'keys only once');
+  // (0.2.5, B-02) Saving the NONIMO_ keys is not «step 1 done» on the Nonimo page (that is the provider key in the Gateway).
+  assert.ok(!recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo.hechos === 1), 'no hechos:1 without the provider key');
+  // (0.2.5, B-05) Again (a second project of the same Gateway does the same): the panel key kept here, a NEW app key, no `claves_ya_vistas`.
+  const claves = recibido.filter((x) => x.cuerpo?.accion === 'claves').length;
+  const k2 = await c.llamar('install_keys');
+  assert.equal(k2.ok, true, JSON.stringify(k2));
+  assert.equal(recibido.filter((x) => x.cuerpo?.accion === 'claves').length, claves, 'Nonimo is not asked for the keys again');
+  assert.equal(APPS.length, 2);
   assert.equal((await c.llamar('status')).account_linked, true);
   c.p.kill(); limpio(c);
+});
+
+test('0.2.5 (B-05): a Gateway with no app keys (older than 0.1.11, or without saved state) gets the main access key, as before', async () => {
+  for (const que of ['appsViejo', 'appsSinEstado']) {
+    const { d, c } = await enlazado();
+    W[que] = true;
+    const k = await c.llamar('install_keys');
+    assert.equal(k.ok, true, JSON.stringify(k));
+    assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, ACCESO, que);
+    assert.equal(k.app_key.created, false); assert.equal(k.app_key.using, 'the_main_access_key');
+    assert.equal(k.app_key.reason, que === 'appsViejo' ? 'gateway_without_app_keys' : 'gateway_without_saved_state');
+    // A second project of that old Gateway: the main key cannot be shown twice, so it is the 0.2.4 answer, nothing written.
+    const k2 = await c.llamar('install_keys');
+    assert.equal(k2._error, true); assert.equal(k2.error, 'keys_already_shown_once');
+    W[que] = false;
+    c.p.kill(); limpio(c);
+  }
 });
 
 test('a link for ANOTHER Gateway than the project\'s is never kept, and is revoked at once', async () => {
@@ -282,7 +313,7 @@ test('rotate_access_key: asked, written to .env, never shown, 2 a day', async ()
   assert.equal((await no.llamar('rotate_access_key')).status, 'declined_by_person');
   no.p.kill();
   assert.ok(!recibido.some((x) => x.url === '/api/clave-de-entrada/nueva'), 'nothing sent before the yes');
-  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, ACCESO);
+  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, APPKEY);
   const r = await c.llamar('rotate_access_key');
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, NUEVA);
@@ -464,7 +495,9 @@ test('0.2.1 (PASOS-1 B): install_keys + provider key in ONE window that says wha
   const nuevas = preguntas(d).slice(antes);
   assert.equal(nuevas.length, 1, 'one window, not two');
   assert.match(nuevas[0], /Its access key goes to that folder's \.env, and your OpenAI key \(…?[^)]*from OPENAI_API_KEY in \.env\) goes only to your own Gateway/);
-  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, ACCESO);
+  assert.equal(leerEnv(path.join(d, '.env')).NONIMO_GATEWAY_KEY, APPKEY);
+  // (0.2.5) The provider key really is in the Gateway now: THAT is step 1 on the Nonimo page.
+  assert.ok(recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo.hechos === 1) || !recibido.some((x) => x.cuerpo?.accion === 'avance'), 'hechos:1 only with the provider key');
   const enviada = recibido.filter((x) => x.url === '/api/clave-proveedor');
   assert.equal(enviada.length, 1); assert.equal(enviada[0].cuerpo.clave, OPENAI_KEY); assert.equal(enviada[0].cuerpo.proveedor, 'openai');
   assert.ok(recibido.findIndex((x) => x.cuerpo?.accion === 'claves') < recibido.findIndex((x) => x.url === '/api/clave-proveedor'), 'keys first, then the provider key');
@@ -504,7 +537,7 @@ test('0.2.1: the provider window in es, es-AR and de', async () => {
 
 test('0.2.1 «My apps»: list without keys, create writes the key to .env (never shown), revoke asks and confirms, rename does not ask', async () => {
   const { d, c } = await enlazado();
-  await c.llamar('install_keys');
+  W.appsViejo = true; await c.llamar('install_keys'); W.appsViejo = false;   // (0.2.5) installed with the main key, so «My apps» starts empty
   assert.deepEqual((await c.llamar('apps', { action: 'list' })).apps, []);
   assert.equal((await c.llamar('apps', { action: 'create' })).error, 'name_required');
   assert.equal((await c.llamar('apps', { action: 'create', name: 'CRM', variable: 'NONIMO_GATEWAY_URL' })).error, 'bad_variable_name');
@@ -653,8 +686,8 @@ test('the confirmation page opens by itself, only a Nonimo https page and never 
     const d = proyecto(); const c = cliente(d); await c.init();
     const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
     assert.equal(a.page_opened, abre, pagina);
-    assert.match(a.tell_the_person, abre ? /Your assistant displays the code [A-Z]{6}\./ : /Open the email "Connect your AI assistant"/);
-    if (abre) assert.doesNotMatch(a.tell_the_person, /type the code/i);
+    // (0.2.5, B-03) The Worker no longer names the page, so one sentence covers both ways whether it opened or not.
+    assert.match(a.tell_the_person, /^Security code: [A-Z]{6}\. If you have “Your Gateway” open, check that it shows this same code and click “Yes, connect”\. If you closed it, open the Nonimo email “Your Gateway: link your AI assistant” and type the code there\./);
     let abiertos = ''; try { abiertos = fs.readFileSync(path.join(conf(d), 'opened.log'), 'utf8'); } catch {}
     assert.equal(abiertos.includes(pagina), abre, pagina);
     assert.ok(!JSON.stringify(a).includes('tu-gateway'), 'the page address never reaches the assistant');

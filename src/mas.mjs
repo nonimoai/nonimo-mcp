@@ -16,7 +16,7 @@
 //     the Worker emails the account holder a one-time link.
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
+import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
 import { texto as T, idiomaDe } from './textos.mjs';
@@ -416,31 +416,60 @@ export const H_MAS = {
       { gw: c.gw.base, op: 'conectar', ...(k ? { p: k.prov, v: k.huella, enProyecto: k.origen !== 'environment' } : {}) }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'install_keys')) return h.mal(ctx, 'rate_limited_here');
-    const r = await c.w('claves');
-    if (r.codigo !== 200) {
-      const e = W(r.json?.error ?? r.json?.motivo);
-      if (e === 'claves_ya_vistas') return h.mal(ctx, 'keys_already_shown_once', { hint: 'Nonimo shows the keys once. If they were saved elsewhere, use save_keys with that file; if they are lost, the account holder generates new keys from "Your Gateway".' });
-      if (e === 'no_listo') return h.mal(ctx, 'gateway_not_ready', { next: 'account shows the creation step; try again when it says ready.' });
-      return errorDeCuenta(ctx, h, c.gw, r);
+    // (0.2.5, B-05) A panel key this computer already keeps for THIS Gateway (a second project, or the same one again): no `claves` call,
+    // which Nonimo answers only once (`claves_ya_vistas` on a second project). A rejected one (keys regenerated) is fetched again.
+    let pk = leerPanel(ctx.env, c.gw);
+    let acceso = null;
+    let deNonimo = false;
+    if (pk) {
+      ctx.secretos.apuntar(pk);
+      const l0 = await panel(c.gw, pk).get('/api/licencia');
+      if (l0.codigo === 401) pk = null;
+      else if (l0.codigo === 0) return h.mal(ctx, 'gateway_unreachable');
     }
-    const acceso = String(r.json?.clave_de_acceso ?? ''); const pk = String(r.json?.clave_del_panel ?? '');
-    ctx.secretos.apuntar(acceso); ctx.secretos.apuntar(pk);
-    let deLasClaves = null;
-    try { deLasClaves = r.json?.url_base ? gatewayDe(new URL(String(r.json.url_base)).origin, ctx.env) : null; } catch { deLasClaves = null; }
-    if (!deLasClaves || deLasClaves.base !== c.gw.base) return h.mal(ctx, 'keys_are_for_another_gateway', { hint: 'Nothing was written.' });
-    if (!/^[A-Za-z0-9_-]{24,200}$/.test(acceso) || !/^[A-Za-z0-9_-]{24,200}$/.test(pk)) return h.mal(ctx, 'unexpected_response');
-    // Check them against the Gateway before writing (as save_keys).
-    const l = await panel(c.gw, pk).get('/api/licencia');
-    if (l.codigo === 401) return h.mal(ctx, 'panel_key_rejected');
-    escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: c.gw.base, NONIMO_GATEWAY_KEY: acceso });
+    const clavesDeNonimo = async () => {
+      const r = await c.w('claves');
+      if (r.codigo !== 200) {
+        const e = W(r.json?.error ?? r.json?.motivo);
+        if (e === 'claves_ya_vistas') return h.mal(ctx, 'keys_already_shown_once', { hint: 'Nonimo shows the keys once. If they were saved elsewhere, use save_keys with that file; if they are lost, the account holder generates new keys from "Your Gateway".' });
+        if (e === 'no_listo') return h.mal(ctx, 'gateway_not_ready', { next: 'account shows the creation step; try again when it says ready.' });
+        return errorDeCuenta(ctx, h, c.gw, r);
+      }
+      const a = String(r.json?.clave_de_acceso ?? ''); const p = String(r.json?.clave_del_panel ?? '');
+      ctx.secretos.apuntar(a); ctx.secretos.apuntar(p);
+      let deLasClaves = null;
+      try { deLasClaves = r.json?.url_base ? gatewayDe(new URL(String(r.json.url_base)).origin, ctx.env) : null; } catch { deLasClaves = null; }
+      if (!deLasClaves || deLasClaves.base !== c.gw.base) return h.mal(ctx, 'keys_are_for_another_gateway', { hint: 'Nothing was written.' });
+      if (!/^[A-Za-z0-9_-]{24,200}$/.test(a) || !/^[A-Za-z0-9_-]{24,200}$/.test(p)) return h.mal(ctx, 'unexpected_response');
+      // Check them against the Gateway before writing (as save_keys).
+      const l = await panel(c.gw, p).get('/api/licencia');
+      if (l.codigo === 401) return h.mal(ctx, 'panel_key_rejected');
+      acceso = a; pk = p; deNonimo = true;
+      return null;
+    };
+    if (!pk) { const x = await clavesDeNonimo(); if (x) return x; }
+    // (0.2.5, B-05, contract ORQ-53) This project's OWN app key, named after its folder, so «Mis aplicaciones» shows it at once and every
+    // project has its own. A Gateway older than 0.1.11, without saved state (`sin_estado`) or with a damaged apps file: the main access
+    // key, as before (from Nonimo if this run did not fetch it; on a second project that may be `keys_already_shown_once`, as in 0.2.4).
+    const nombreApp = String(path.basename(fs.realpathSync(ctx.cwd))).replace(/[^\p{L}\p{N} ._()&+-]/gu, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 40) || 'app';
+    let claveApp = null; let porQueNoApp = null;
+    const ap = await panel(c.gw, pk).post('/api/aplicaciones', { accion: 'crear', nombre: nombreApp });
+    if (ap.codigo === 200) {
+      const x = String(ap.json?.clave ?? '');
+      ctx.secretos.apuntar(x);
+      if (/^nmo_[0-9a-f]{40}$/.test(x)) claveApp = x; else porQueNoApp = 'unexpected_response';
+    } else porQueNoApp = ap.codigo === 404 ? 'gateway_without_app_keys' : ({ sin_estado: 'gateway_without_saved_state', apps_file_damaged: 'apps_file_damaged', too_many: 'too_many_apps' })[String(ap.json?.error)] ?? `http_${ap.codigo}`;
+    if (!claveApp && !acceso) { const x = await clavesDeNonimo(); if (x) return x; }
+    const clave = claveApp ?? acceso;
+    escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: c.gw.base, NONIMO_GATEWAY_KEY: clave });
     const gi = asegurarGitignore(ctx.cwd);
     const donde = guardarPanel(ctx.env, c.gw, pk);
     // Bind the account to this project's Gateway now that it has one.
-    await c.w('claves_guardadas');
-    // (0.2.3) The Nonimo page the holder confirmed on shows step 1 done (keys in the project).
-    await avance(ctx, c.gw, { hechos: 1 });
-    const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(acceso)})`], gitignore: gi, panel_key_saved_in: donde };
-    if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key, then test. The app is changed only after the test passes.' });
+    if (deNonimo) await c.w('claves_guardadas');
+    // (0.2.5, B-02) No «step 1 done» on the Nonimo page for the NONIMO_ keys: step 1 is the provider key in the Gateway (below, or conectar).
+    const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(clave)})`], gitignore: gi, panel_key_saved_in: donde,
+      app_key: claveApp ? { name: nombreApp, created: true } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' } };
+    if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
     const a = await p.get('/api/ajustes');
@@ -448,6 +477,7 @@ export const H_MAS = {
     if (!h.servidos(a.json).includes(k.prov)) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'provider_not_served_by_this_gateway', served: h.servidos(a.json) }, next: `gateway_action add_provider ${k.prov}, then set_provider_key. Nothing was sent to the Gateway for ${k.prov}.` });
     const m = await h.mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then test.' });
+    await avance(ctx, c.gw, { hechos: 1 });   // (0.2.5) the provider key is really in the Gateway now
     return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: true, key_in_gateway: true, provider_check: m.check },
       next: 'test with this provider. Only when it passes, change the app\'s code (connect_project says how), then finish_connection.' });
   },

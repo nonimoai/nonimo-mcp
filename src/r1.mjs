@@ -15,7 +15,7 @@ import { carpetaDeConfig, dentro, esProyecto, quitarDelEnv, gatewayDelProyecto, 
 import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } from './apoyo.mjs';
 import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
-import { texto as T } from './textos.mjs';
+import { texto as T, lenguaDe, nombresDelMercado } from './textos.mjs';
 import { OPCIONES_FINALES, idiomaFinal, mensajeFinal } from './final.mjs';
 import { motivoDelFallo } from './herramientas.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
@@ -224,7 +224,7 @@ async function importarTerminos(ctx, args, h) {
     const b = buscarEnCarpeta(r0.real, { soloNombres: enProyecto });
     fichs = b.ficheros; noIncluidos = b.no_incluidos;
     if (!fichs.length) return h.mal(ctx, 'no_lists_found_here', { searched: enProyecto ? 'this project' : nombreVisible(path.basename(r0.real)),
-      tell_the_person: enProyecto ? 'I found no list of names in this project. Which folder has your client, project or product lists?' : 'I found no list of names in that folder. Is there another folder where you keep them?' });
+      tell_the_person: T(lenguaDe(ctx), enProyecto ? 'im_nada_proyecto' : 'im_nada_carpeta') });
   } else {
     const x = ficheroDeTerminos(r0.real);
     if (x.e) return h.mal(ctx, x.e, { ...(x.allowed ? { allowed: x.allowed } : {}), ...(x.max_mb ? { max_mb: x.max_mb } : {}), ...nunca });
@@ -244,13 +244,15 @@ async function importarTerminos(ctx, args, h) {
   const cuantos = (xs) => { const v = new Set(); for (const x of xs) for (const t of x.lista?.terminos ?? []) v.add(t.toLocaleLowerCase()); return Math.min(v.size, MAX_TERMINOS); };
   if (args.confirmation_code !== cod) {
     const n = cuantos(utiles); const docs = utiles.filter((x) => !x.lista).length;
-    const que = [n ? `${n} names from ${utiles.filter((x) => x.lista).length === 1 ? 'one list' : `${utiles.filter((x) => x.lista).length} lists`}` : null, docs ? `${docs === 1 ? 'one document' : `${docs} documents`} for your Gateway to find names in (you tick which to keep in your panel)` : null].filter(Boolean).join(' and ');
+    const L = lenguaDe(ctx); const nl = utiles.filter((x) => x.lista).length;
+    const que = [n ? T(L, nl === 1 ? 'im_nombres_1' : 'im_nombres_n', { n, l: nl }) : null, docs ? T(L, docs === 1 ? 'im_docs_1' : 'im_docs_n', { d: docs }) : null].filter(Boolean).join(T(L, 'im_y'));
+    const donde = utiles.length === 1 ? T(L, 'im_en_uno', { f: utiles[0].nombre }) : T(L, 'im_en_varios', { n: utiles.length, lista: `${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''}` });
     return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, gateway: k.gw.base, terms_found: n, ...(docs ? { documents: docs } : {}), searched: esCarpeta ? (enProyecto ? 'this project' : nombreVisible(path.basename(r0.real))) : undefined,
       files: utiles.map((x) => (x.lista ? { file: x.nombre, names: x.lista.terminos.length, duplicates_skipped: x.lista.repetidos, left_out: x.lista.descartados } : { file: x.nombre, read_by: 'your Gateway', reviewed_in: 'the panel' })),
       ...(noIncluidos ? { more_files_not_included: noIncluidos } : {}),
       ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The files, their kind or the Gateway changed: ask again with this new code.' } : {}),
       confirmation_code: cod,
-      tell_the_person: `${utiles.length === 1 ? `In ${utiles[0].nombre}` : `In ${utiles.length} files (${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''})`} I found ${que}. Shall I add them to your Gateway so they are always covered? They are read on this computer and go only to your Gateway; I never see them.`,
+      tell_the_person: T(L, 'im_encontre', { donde, que }),
       next: 'Show the person the list of files above and ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer).' });
   }
   let elegidos = utiles;
@@ -266,14 +268,14 @@ async function importarTerminos(ctx, args, h) {
   //     That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
   if (listas.length) {
     const pz = await k.p.get('/api/personalizar');
-    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
+    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
     const pendientes = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
     if (pz.codigo === 200 && pendientes > 0) return h.res(ctx, { ok: false, status: 'review_waiting_in_the_panel', waiting_for_review: pendientes, sent: 0,
-      tell_the_person: `You have ${pendientes} names waiting for your review in your Gateway panel. Save or clear them there first, then I will add these.`, next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
+      tell_the_person: T(lenguaDe(ctx), 'im_revision', { n: pendientes }), next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
     const vistos = new Set(); const lote = [];
     for (const x of listas) for (const t of x.lista.terminos) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
     const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
     if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
     out.sent = lote.length;
     out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.lista.terminos.length, 0) - lote.length);
@@ -285,7 +287,7 @@ async function importarTerminos(ctx, args, h) {
   let candidatos = 0; let pendiente = null; const sinLeer = [];
   for (const x of docs) {
     const r = await k.p.subir(`/api/personalizar/documento?ext=${x.ext}`, x.bytes);   // eslint-disable-line no-await-in-loop
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: 'Your Gateway uses a fixed list of names set up with Nonimo, so names cannot be added here. Write to support@nonimo.ai and we will add them for you.' });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     if (r.json?.leido !== true) { sinLeer.push(x.nombre); continue; }
     // (Gateway 0.1.11) `nuevos` = what THIS document added; `candidatos` = everything waiting for review (0.1.10 only has that one).
@@ -296,8 +298,8 @@ async function importarTerminos(ctx, args, h) {
     ...(sinLeer.length ? { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' } : {}) });
   if (docs.length && sinLeer.length === docs.length && !listas.length) return h.mal(ctx, 'the_gateway_could_not_read_it', { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
   out.tell_the_person = [
-    listas.length ? `Added ${out.sent} names to your Gateway: from now on they are always covered.` : null,
-    docs.length && docs.length > sinLeer.length ? `Your Gateway found ${candidatos} names in the documents: tick the ones to keep in your panel ("Personalise").` : null,
+    listas.length ? T(lenguaDe(ctx), 'im_anadidos', { n: out.sent }) : null,
+    docs.length && docs.length > sinLeer.length ? T(lenguaDe(ctx), 'im_docs_hallados', { n: candidatos }) : null,
   ].filter(Boolean).join(' ');
   if (docs.length && docs.length > sinLeer.length) out.next = 'Offer open_panel so the person ticks the names found in the documents. Nothing from the documents is covered until they save there.';
   out.never = 'You did not see any term and must not try to.';
@@ -316,7 +318,7 @@ async function abrirPanel(ctx, args, h) {
     const r = await c.w('entrada_panel');
     if (r.codigo === 200 && typeof r.json?.url === 'string') {
       const a = await abrirEnlace(ctx.env, r.json.url, 'panel', 'panel');
-      if (a.opened) return h.res(ctx, { ok: true, opened: true, signed_in: true, tell_the_person: 'Your Gateway panel is open in your browser, already signed in.' });
+      if (a.opened) return h.res(ctx, { ok: true, opened: true, signed_in: true, tell_the_person: T(lenguaDe(ctx), 'p_abierto') });
       if (a.error) return h.mal(ctx, a.error);
       porque = 'no_browser_on_this_computer';
     } else if (r.codigo !== 200 && !['accion_desconocida', 'no_listo'].includes(String(r.json?.error ?? ''))) {
@@ -329,9 +331,7 @@ async function abrirPanel(ctx, args, h) {
   const g = gw ?? (c.gw ?? null);
   if (!g) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
   return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base, ...(porque ? { why_not_signed_in: porque } : {}),
-    tell_the_person: porque === 'no_browser_on_this_computer'
-      ? `No browser could be opened on this computer. On a computer with a browser, open ${g.base} and choose "sign in with my email" (Nonimo emails a sign-in link to the account holder), or use "Open the panel" on the "Your Gateway" page from your Nonimo email.`
-      : `Open ${g.base} in your browser and choose "sign in with my email": Nonimo emails a sign-in link to the account holder.`,
+    tell_the_person: T(lenguaDe(ctx), porque === 'no_browser_on_this_computer' ? 'p_sin_navegador' : 'p_a_mano', { gw: g.base, ...nombresDelMercado(ctx.env, ctx.idioma) }),
     next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
 }
 
@@ -375,7 +375,7 @@ async function instalarExtension(ctx, args, h) {
   if (!Object.hasOwn(TIENDAS, nav)) return h.mal(ctx, 'bad_browser', { allowed: Object.keys(TIENDAS) });
   const alias = etiqueta(args.name === undefined ? T(ctx.env, 'ext_alias') : args.name);
   if (!alias) return h.mal(ctx, 'bad_name', { hint: 'Letters, digits, spaces, . _ - ; up to 40.' });
-  if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'You have reached today\'s limit on this computer. Try again tomorrow, or add the person in your panel.' });
+  if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: T(lenguaDe(ctx), 'ext_tope') });
   let r = await k.p.post('/api/personas/alta', { alias });
   if (r.codigo !== 200 && String(r.json?.error) === 'alias_taken') {
     // The same person again (a new browser, or the line expired): a new line for that seat, not a second seat.
@@ -383,7 +383,7 @@ async function instalarExtension(ctx, args, h) {
     const id = (Array.isArray(l.json?.personas) ? l.json.personas : []).find((q) => etiqueta(q?.alias) === alias)?.id;
     if (/^[A-Za-z0-9_-]{1,64}$/.test(String(id))) r = await k.p.post('/api/personas/codigo', { id });
   }
-  if (r.codigo !== 200 && String(r.json?.error) === 'seats_full') return h.mal(ctx, 'seats_full', { tell_the_person: 'All the seats of your plan are taken. Free one in your panel (People), or ask me to show you who has one.' });
+  if (r.codigo !== 200 && String(r.json?.error) === 'seats_full') return h.mal(ctx, 'seats_full', { tell_the_person: T(lenguaDe(ctx), 'ext_lleno') });
   if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
   const c = String(r.json?.codigo ?? '');
   if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
@@ -391,7 +391,7 @@ async function instalarExtension(ctx, args, h) {
   const [nombre, tienda] = TIENDAS[nav];
   const a = await abrirEnlace(ctx.env, tienda, 'store', 'tienda');
   return h.res(ctx, { ok: true, store_opened: a.opened === true, browser: nombre, line_to_paste: linea, seat_for: alias,
-    tell_the_person: T(ctx.env, a.opened === true ? 'ext_abierta' : 'ext_enlace', { navegador: nombre, tienda, linea }),
+    tell_the_person: T(lenguaDe(ctx), a.opened === true ? 'ext_abierta' : 'ext_enlace', { navegador: nombre, tienda, linea }),
     never: 'Show the line only to the person, in this chat. Never put it in a file, ticket, email or other tool.' });
 }
 

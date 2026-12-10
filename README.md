@@ -35,6 +35,9 @@ the same command again after confirming; exit code 2 = still waiting), the keys 
 Gateway, a test through the Gateway. It never edits the app: after the test passes it prints what to change; then
 `npx -y @nonimo/mcp@0.2 conectar --terminar [--quitar-clave <VARIABLE>]`. Options: `--proveedor`, `--variable`, `--region eu|au`,
 `--asistente`, `--esperar <seconds>`, `--json`. No key is ever printed.
+(0.2.5) Each project gets its own app key in the Gateway, named after its folder (older Gateways: the main access key). If the
+provider key is not in the project, it opens the person's Nonimo panel (signed in), prints where to create the key and waits for it to
+appear in the Gateway (exit code 2 = run it again; 30 minutes in all). Every sentence for the person comes from `src/textos.mjs`.
 
 **Tests.** `npm test` (a fake Gateway on 127.0.0.1; no network to Nonimo).
 

@@ -68,16 +68,19 @@ test('ARR-3: porLaPagina manda lengua y no dice "type the code" en Tu Gateway (p
     assert.equal(peticiones[0].body.lengua, 'es', 'iniciar debe mandar lengua');
     assert.equal(r.r.page_opened, true);
     assert.match(r.r.tell_the_person, /ABCDEF/, 'debe incluir el código');
-    assert.match(r.r.tell_the_person, /Tu asistente te enseña el código ABCDEF/, 'debe usar el texto as_cod en la lengua del cliente');
-    assert.doesNotMatch(r.r.tell_the_person, /type the code|escribe el código/i, 'en Tu Gateway nunca debe pedir escribir el código');
+    // (0.2.5, B-03) Una sola frase para los dos caminos, en la lengua del cliente, con los nombres REALES: en «Tu Gateway» se compara y se
+    // pulsa (nunca se escribe); solo en el correo se escribe.
+    assert.match(r.r.tell_the_person, /^Código de seguridad: ABCDEF\. Si tienes abierta la página «Tu Gateway», comprueba que muestra este mismo código y pulsa «Sí, conectar»\./);
+    assert.match(r.r.tell_the_person, /abre el correo de Nonimo «Conecta tu asistente de IA a tu Gateway» y escríbelo allí/);
+    assert.doesNotMatch(r.r.tell_the_person, /type the code|Connect your AI assistant/i, 'ni inglés ni el asunto que no existe');
   } finally {
     srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('ARR-3: versión 0.2.4 y cabecera User-Agent actualizada', async () => {
-  assert.equal(VERSION, '0.2.4');
+test('ARR-3: versión 0.2.5 y cabecera User-Agent actualizada', async () => {
+  assert.equal(VERSION, '0.2.5');
   let ua = '';
   const srv = http.createServer((req, res) => {
     ua = req.headers['user-agent'] ?? '';
@@ -87,7 +90,7 @@ test('ARR-3: versión 0.2.4 y cabecera User-Agent actualizada', async () => {
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   try {
     await api(`http://127.0.0.1:${srv.address().port}`).post('/v1/test', {});
-    assert.equal(ua, 'nonimo-mcp/0.2.4');
+    assert.equal(ua, 'nonimo-mcp/0.2.5');
   } finally {
     srv.close();
   }

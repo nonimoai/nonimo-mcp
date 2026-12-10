@@ -104,5 +104,5 @@ test('M3: `conectar --idioma de` manda sobre el idioma del sistema en lo que lee
   const { r1, pedidas } = await enlazar({ NONIMO_REGION: 'eu', LANG: 'en_US.UTF-8' }, null, { idioma: 'de', pagina: 'https://api.nonimo.eu/v1/tugateway?l=de' });
   assert.equal(pedidas[0].cuerpo.lengua, 'de');
   assert.equal(r1.r.page_opened, true);
-  assert.match(r1.r.tell_the_person, /Ihr Assistent zeigt Ihnen den Code QWERTY/);
+  assert.match(r1.r.tell_the_person, /^Sicherheitscode: QWERTY\. Wenn „Ihr Gateway“ bei Ihnen geöffnet ist, .*„Ja, verbinden“.*„Verbinden Sie Ihren KI-Assistenten mit Ihrem Gateway“/);
 });
