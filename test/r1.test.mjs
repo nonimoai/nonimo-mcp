@@ -448,9 +448,8 @@ test('0.2.3 forget_gateway: only THIS Gateway\'s files, the link revoked, the pr
 test('N1: a provider key that is not in the project is not a dead end; F16: dpo_report says GB for UK and refuses unknown countries before asking the Gateway', async () => {
   const { c } = await conectado();
   const v = await c.llamar('set_provider_key', { provider: 'openai', variable: 'OPENAI_KEY_THAT_IS_NOT_THERE' });
-  assert.equal(v.error, 'variable_not_found');
-  assert.match(v.hint, /call install_keys with provider openai/); assert.match(v.hint, /never edit \.env/); assert.match(v.hint, /Never ask for the key in the chat/);
-  assert.doesNotMatch(v.tell_the_person, /\.env/, '(Antigravity 2) vn_no_esta never asks to edit .env');
+  // (revisión de 782abfa) Not in the project, but this Gateway's panel already has the OpenAI key: step 1 is true, go and test (nothing asked).
+  assert.equal(v.ok, true, JSON.stringify(v)); assert.equal(v.provider_key.in_gateway, true); assert.equal(v.provider_key.from, 'the_panel'); assert.match(v.next, /^test with provider openai/);
   S.recibido = [];
   const x = await c.llamar('dpo_report', { month: '2026-11', country: 'XX' });
   assert.equal(x.error, 'country_not_in_the_report_list'); assert.ok(x.allowed.includes('GB') && !x.allowed.includes('UK'));

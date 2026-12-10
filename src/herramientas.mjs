@@ -23,7 +23,7 @@ import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
 import { avance } from './confirmar.mjs';
-import { esperaDe, quitarEspera } from './guia.mjs';
+import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -234,8 +234,16 @@ const H = {
     const sirve = servidos(A);
     // (0.2.5, Antigravity 2) install_keys left a wait for this provider's key (MCP way): the first time it is there, step 1 on the Nonimo page.
     const marca = esperaDe(ctx.env, gw.id);
+    let finDeLaEspera = {};
     if (marca && proveedoresDe(A).some((x) => x.id === marca.prov && x.clave)) { quitarEspera(ctx.env, gw.id); await avance(ctx, gw, { hechos: 1, clavePuesta: true }); }
-    return res(ctx, { ...out,
+    else if (esperaAgotada(marca)) {
+      // (revisión de 782abfa) 30 minutes without the key: «I have stopped waiting; tell me when it is saved», once, as conectar does (exit 3).
+      agotarEspera(ctx.env, gw.id);
+      finDeLaEspera = { provider_key_wait_timed_out: true, provider: marca.prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE,
+        tell_the_person: paraLaPersona(ctx, 'sk_tope', { prov: nombreDe(marca.prov) }),
+        next_for_the_wait: 'Show tell_the_person exactly as it is and stop calling status. When the person says the key is saved, call status once, then test.' };
+    }
+    return res(ctx, { ...out, ...finDeLaEspera,
       ...planVisible(L.plan_id, L.plan), licence: codigo(L.estado, CODIGOS), days_left: n(L.dias_restantes), trial_until: fecha(L.prueba_hasta),
       words_this_month: n(L.palabras_mes), words_limit: n(L.tope_mes), gateway_version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
       providers_served: sirve,
@@ -372,6 +380,8 @@ async function ponerClave(ctx, args, op) {
     if (!gw) return mal(ctx, SIN_GATEWAY.error, { next: SIN_GATEWAY.next });
     if (!panelKey) return mal(ctx, 'panel_key_missing', { next: 'Call save_keys with the keys file.' });
     const k = leerClaveDeProveedor(ctx, args);
+    // (revisión de 782abfa) No key in the project: the guided wait in the panel, here. Nothing else changes (no new access key, no .env).
+    if (k.sinClave) return res(ctx, { ok: true, ...(await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre)) });
     if (k.r) return k.r;
     const p = panel(gw, panelKey);
     // Does this Gateway serve that provider? (Gemini, Azure OpenAI, Mistral: when its OpenAI-compatible door points there.)
@@ -609,7 +619,7 @@ export function leerClaveDeProveedor(ctx, args) {
   // (N1) Not a dead end: the Gateway keys can go in without it, and the provider key follows when the person has put it in the project.
   // (0.2.5, Antigravity 2) Never «edit .env»: install_keys goes on without it (the Gateway keys, the panel, the guided wait); set_provider_key
   // says the key goes in the person's panel.
-  if (!valor) return { sinClave: true, prov, nombre, r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project. Never ask for the key in the chat and never edit .env for it: call install_keys with provider ${prov} (it saves the Gateway keys, opens the person's panel and says where to paste the key), then status until provider_key_in_gateway.${prov} is true, then test.`,
+  if (!valor) return { sinClave: true, prov, nombre, r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project. Never ask for the key in the chat and never edit .env for it: the person pastes it in their panel: set_provider_key with provider ${prov} opens it and says where (nothing else changes; if the Gateway keys are not in this project yet, install_keys with provider ${prov} does both), then status until provider_key_in_gateway.${prov} is true, then test.`,
     tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre }) }) };
   ctx.secretos.apuntar(valor);
   if (!P.clave.test(valor)) return { r: mal(ctx, 'does_not_look_like_a_key', { provider: prov, variable: nombre }) };
@@ -659,8 +669,32 @@ export function totalesPorDiaLocal(resumen, n, tz, ahora = Date.now()) {
 Object.assign(H, H2, H3);
 
 /** open_panel's answer as an object, for install_keys (the panel opened signed in, or where to go). */
+/**
+ * (0.2.5, Antigravity 2; revisión de 782abfa) The provider key is not in the project: the SAME guided wait as `conectar`, for install_keys
+ * AND set_provider_key, changing nothing that is already right (no new access key, no .env). Key already in the panel → step 1 and test.
+ * Otherwise: the panel opened, «your turn» on the Nonimo page, a mark for `status` (step 1 when the key appears, «I stopped waiting» after
+ * MINUTOS_ESPERANDO_LA_CLAVE) and the guided message for the person. → the fields to add to the answer.
+ */
+async function esperarLaClave(ctx, gw, pk, prov, variable) {
+  const aj = await panel(gw, pk).get('/api/ajustes');
+  const A = aj.codigo === 200 ? (aj.json ?? {}) : {};
+  const provs = proveedoresDe(A);
+  if (provs.some((x) => x.id === prov && x.clave)) {
+    await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
+    return { provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` };
+  }
+  const op = await abrirElPanel(ctx);
+  await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // «your turn» on the Nonimo page
+  marcarEspera(ctx.env, gw.id, prov);
+  const guia = guiaSinClave(ctx, { prov, panel: op, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
+    principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas: provs.filter((x) => x.puerta === 'openai').length });
+  return { provider_key: { provider: prov, variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true,
+    panel_opened: op.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
+    tell_the_person: guia.lineas.join('\n'),
+    next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Then call status every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until provider_key_in_gateway.${prov} is true; do not ask the person anything meanwhile. Then test with provider ${prov}; only when it passes, change the app's code (connect_project says how), then finish_connection.${guia.pasoUnoNoSirve ? ' This Gateway is older than 0.1.13: if the person asks you to update it, gateway_action update (no code; the keys stay).' : ''} If status answers provider_key_wait_timed_out, show its tell_the_person and stop calling status until the person says the key is saved.` };
+}
 const abrirElPanel = async (ctx) => { const r = await H_R1.open_panel(ctx, {}, AYUDA); try { return JSON.parse(r.content[0].text); } catch { return {}; } };
-const AYUDA = { abrirElPanel, probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
+const AYUDA = { abrirElPanel, esperarLaClave, probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
 
 export async function ejecutar(nombre, args, ctx) {
   const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : null));

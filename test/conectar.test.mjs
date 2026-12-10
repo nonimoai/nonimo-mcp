@@ -504,11 +504,11 @@ test('segunda revisión 4: `espera:true` goes ONLY with conectar\'s «no key» n
   const av = G.recibido.filter((x) => x.cuerpo?.accion === 'avance').map((x) => x.cuerpo);
   assert.deepEqual(av.map((x) => [x.hechos, x.motivo, 'espera' in x]), [[0, 'sin_clave', true], [0, 'sin_clave', false]], 'refused with espera → the same notice again without it');
   G.sinEspera = false;
-  // Never from anywhere else: the only `espera: true` in the package are the two ways into the SAME wait (conectar, and install_keys over MCP).
+  // Never from anywhere else: the only `espera: true` in the package are the two ways into the SAME wait (conectar, and esperarLaClave for install_keys / set_provider_key over MCP).
   for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) {
     const s = fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
     const n = (s.match(/espera: true/g) ?? []).length;
-    if (f === 'conectar.mjs' || f === 'mas.mjs') assert.equal(n, 1, f); else if (f === 'confirmar.mjs') assert.equal(n, 1, `${f}: only the sender itself`); else assert.equal(n, 0, f);
+    if (f === 'conectar.mjs' || f === 'herramientas.mjs') assert.equal(n, 1, f); else if (f === 'confirmar.mjs') assert.equal(n, 1, `${f}: only the sender itself`); else assert.equal(n, 0, f);
   }
   assert.match(fs.readFileSync(new URL('../src/conectar.mjs', import.meta.url), 'utf8'), /motivo: 'sin_clave', proveedor: prov, espera: true/);
 });
@@ -654,6 +654,8 @@ async function comprobarMcpSinClave(bin) {
   reiniciar(); G.version = '0.1.13';
   const { h, d } = proyectoClaude();
   const o = { h, cwd: d, bin };
+  const X = await import(pathToFileURL(path.join(path.dirname(bin ?? fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url))), '..', 'src', 'textos.mjs')).href + `?v=${Math.random()}`);
+  for (const l of ['en', 'es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br']) ok(!/\.env/.test(X.texto({ NONIMO_LANG: l }, 'vn_no_esta', { variable: 'X' })), `${l}: vn_no_esta never asks to edit .env`);
   const enlace = { gateway: `http://${host}`, provider: 'anthropic', variable: 'ANTHROPIC_API_KEY', files: 'app.py' };
   const l1 = await herramienta('link_account', enlace, o);
   ok(l1.status === 'confirm_on_the_nonimo_page', `link_account → the code (${l1._crudo?.slice(0, 200)})`);
@@ -675,6 +677,21 @@ async function comprobarMcpSinClave(bin) {
   const av = avances();
   ok(av.some((x) => x.hechos === 0 && x.motivo === 'sin_clave' && x.proveedor === 'anthropic' && x.espera === true), `the Nonimo page hears «your turn» (${JSON.stringify(av)})`);
   ok(!av.some((x) => x.hechos === 1), 'no false step 1 yet');
+  // (revisión de 782abfa) set_provider_key without the key in the project: the same guided wait, and NOTHING else changes
+  // (no new access key, .env as it was, no «.env» for the person).
+  const leer = () => { try { return fs.readFileSync(path.join(d, '.env'), 'utf8'); } catch { return null; } }; const envAntes = leer(); const n0 = G.recibido.length;
+  const v = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(v.ok === true && v.waiting_for_the_provider_key === true && /I have opened your Gateway dashboard/.test(String(v.tell_the_person)), `set_provider_key guides to the panel (${String(v._crudo).slice(0, 200)})`);
+  ok(!/\.env/.test(String(v.tell_the_person)) && /status .*provider_key_in_gateway\.anthropic is true/.test(String(v.next)), 'set_provider_key: never .env, status then test');
+  ok(leer() === envAntes, 'set_provider_key leaves .env as it was');
+  ok(!G.recibido.slice(n0).some((x) => /aplicaciones|clave-de-entrada|clave-proveedor/.test(x.url)), `set_provider_key changes nothing in the Gateway (${G.recibido.slice(n0).map((x) => x.url).join(' ')})`);
+  // (revisión de 782abfa) 30 minutes without the key: status says «I have stopped waiting», once.
+  const fm = path.join(h, 'conf', 'provider-key-wait-mcp.json');
+  try { const m = JSON.parse(fs.readFileSync(fm, 'utf8')); for (const x of Object.values(m)) x.desde -= 31 * 60000; fs.writeFileSync(fm, JSON.stringify(m)); } catch { mal.push('no wait mark for status'); }
+  const t1 = await herramienta('status', {}, o);
+  ok(t1.provider_key_wait_timed_out === true && /After 30 minutes your Claude \(Anthropic\) key is still not in your Gateway, so I have stopped waiting\. .*tell me and I will carry on/.test(String(t1.tell_the_person)), `30 minutes → «I stopped waiting» (${String(t1._crudo).slice(0, 200)})`);
+  const t2 = await herramienta('status', {}, o);
+  ok(t2.provider_key_wait_timed_out === undefined && t2.tell_the_person === undefined, 'said once');
   // The person saves the key in the panel: the next status tells the Nonimo page «step 1 done», once.
   G.claveAnthropic = true;
   const s1 = await herramienta('status', {}, o);
@@ -682,9 +699,11 @@ async function comprobarMcpSinClave(bin) {
   ok(avances().filter((x) => x.hechos === 1 && x.clave_puesta === true).length === 1, 'step 1 on the Nonimo page once the key is there');
   await herramienta('status', {}, o);
   ok(avances().filter((x) => x.hechos === 1).length === 1, 'only once');
-  // set_provider_key without the key in the project: no «.env» for the person either.
-  const v = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
-  ok(v.error === 'variable_not_found' && !/\.env/.test(String(v.tell_the_person)), `set_provider_key never asks to edit .env: ${v.tell_the_person}`);
+  // (revisión de 782abfa) The key already in the panel: install_keys again → step 1 and test, the panel NOT opened again.
+  const antes = G.recibido.length;
+  const k2 = await herramienta('install_keys', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(k2.provider_key?.in_gateway === true && k2.provider_key?.from === 'the_panel' && /^test with provider anthropic/.test(String(k2.next)), `key already in the panel → test (${String(k2._crudo).slice(0, 200)})`);
+  ok(!G.recibido.slice(antes).some((x) => x.cuerpo?.accion === 'entrada_panel') && k2.waiting_for_the_provider_key === undefined, 'key already in the panel → no panel, no wait');
   return mal;
 }
 test('0.2.5 Antigravity 2 (BLOQUEA-3): over the MCP tools, no provider key in the project → Gateway keys saved, panel opened, «your turn», the same guided message, status → step 1', { timeout: 60000 }, async () => {
@@ -694,9 +713,13 @@ test('0.2.5 Antigravity 2 planted reds: the dead end of 3800973, no «your turn�
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
     ['callejón sin salida (como 3800973)', 'src/mas.mjs', 'if (k.sinClave) {', 'if (false) {'],
-    ['sin avisar a la página', 'src/mas.mjs', "      await avance(ctx, c.gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
-    ['sin marca para status', 'src/mas.mjs', '      marcarEspera(ctx.env, c.gw.id, prov);', ''],
-    ['sin abrir el panel', 'src/mas.mjs', '      const op = await h.abrirElPanel(ctx);', '      const op = {};'],
+    ['sin avisar a la página', 'src/herramientas.mjs', "  await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
+    ['sin marca para status', 'src/herramientas.mjs', '  marcarEspera(ctx.env, gw.id, prov);', ''],
+    ['sin abrir el panel', 'src/herramientas.mjs', '  const op = await abrirElPanel(ctx);', '  const op = {};'],
+    ['clave ya en el panel ignorada', 'src/herramientas.mjs', 'if (provs.some((x) => x.id === prov && x.clave)) {', 'if (false) {'],
+    ['set_provider_key otra vez callejón', 'src/herramientas.mjs', '    if (k.sinClave) return res(ctx, { ok: true, ...(await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre)) });', ''],
+    ['sin «he dejado de esperar»', 'src/herramientas.mjs', '    else if (esperaAgotada(marca)) {', '    else if (false) {'],
+    ['«he dejado de esperar» cada vez', 'src/herramientas.mjs', '      agotarEspera(ctx.env, gw.id);', ''],
     ['vn_no_esta vuelve a pedir el .env', 'src/textos.mjs', '"vn_no_esta": "{variable} is not in this project.', '"vn_no_esta": "{variable} is not in this project .env.'],
   ];
   for (const [que, f, de, a] of muta) {
@@ -731,29 +754,37 @@ async function comprobarCodigoYNombre(dir) {
   const ok = (c, que) => { if (!c) mal.push(que); };
   const K = await import(pathToFileURL(path.join(dir, 'confirmar.mjs')).href + `?v=${Math.random()}`);
   const X = await import(pathToFileURL(path.join(dir, 'textos.mjs')).href + `?v=${Math.random()}`);
-  const ops = ['poner_clave', 'cambiar_clave', 'quitar_proveedor', 'rotar_claves', 'otro_proyecto', 'dar_acceso', 'anadir_proveedor'];
+  // Through confirmar itself (the real path): each tool and action → exactly what its code authorises.
+  const casos = [['set_provider_key', { provider: 'openai' }, {}, 'poner_clave'], ['change_provider_key', { provider: 'openai' }, {}, 'cambiar_clave'],
+    ['remove_provider_key', { provider: 'openai' }, {}, 'quitar_clave'], ['rotate_access_key', {}, {}, 'rotar_claves'], ['rotate_access_key', {}, { app: 'app_0a1b2c3d' }, 'rotar_app'],
+    ['apps', { action: 'create' }, {}, 'otro_proyecto'], ['apps', { action: 'revoke' }, {}, 'anular_app'], ['team', { action: 'invite' }, {}, 'dar_acceso'], ['team', { action: 'remove' }, {}, 'quitar_persona']];
+  const ESPERADO = { quitar_clave: /key .*provider itself stays/, rotar_app: /one of your apps/, anular_app: /revoking .*no longer be able/, quitar_persona: /removing a person’s access/ };
   for (const l of ['en', 'es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br']) {
-    for (const op of ops) {
+    const vistas = new Set();
+    for (const [nombre, args, datos, frase] of casos) {
       reiniciar();
       const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
       const ctx = { env: { NONIMO_LANG: l, NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf, nombreDelCliente: 'Vibe' };
-      const p = await K.porLaPagina(ctx, { clave: `k-${l}-${op}`, gw: { id: 'gwprueba01', base: `http://${host}/v1` }, correo: null, op, proveedor: null }, (o) => o);
+      const p = await K.confirmar(ctx, nombre, args, 'x', { gw: `http://${host}/v1`, ...datos }, (o) => o);
       const t = String(p.r?.tell_the_person ?? '');
-      const frase = X.texto({ NONIMO_LANG: l }, `cod_op_${op}`);
-      ok(frase && !frase.startsWith('cod_op_') && t.startsWith(frase), `${l} ${op}: the code says first what it authorises (${t.slice(0, 80)})`);
-      ok(l === 'en' || frase !== X.texto({ NONIMO_LANG: 'en' }, `cod_op_${op}`), `${l} ${op}: in the person's language, not English`);
-      ok(t.includes(p.r?.code_to_show_the_person ?? '¬'), `${l} ${op}: and the code`);
+      const f = X.texto({ NONIMO_LANG: l }, `cod_op_${frase}`);
+      ok(f && !f.startsWith('cod_op_') && t.startsWith(f), `${l} ${nombre} ${args.action ?? ''}: the code says first that it authorises ${frase} (${t.slice(0, 80)})`);
+      ok(l === 'en' || f !== X.texto({ NONIMO_LANG: 'en' }, `cod_op_${frase}`), `${l} ${frase}: in the person's language, not English`);
+      if (l === 'en' && ESPERADO[frase]) ok(ESPERADO[frase].test(f), `en ${frase} says exactly what it does: ${f}`);
+      ok(t.includes(p.r?.code_to_show_the_person ?? '¬'), `${l} ${nombre}: and the code`);
+      vistas.add(f);
       fs.rmSync(conf, { recursive: true, force: true });
     }
+    ok(vistas.size === casos.length, `${l}: ${casos.length} different sentences`);
     reiniciar();
     const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
-    const p = await K.porLaPagina({ env: { NONIMO_LANG: l, NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf }, { clave: `k-${l}-c`, gw: { id: 'gwprueba01', base: `http://${host}/v1` }, op: 'conectar' }, (o) => o);
-    ok(!ops.some((op) => String(p.r?.tell_the_person).startsWith(X.texto({ NONIMO_LANG: l }, `cod_op_${op}`))), `${l} conectar: no other sentence before`);
+    const p = await K.confirmar({ env: { NONIMO_LANG: l, NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: conf, NONIMO_TEST_OPEN: 'yes', NODE_TEST_CONTEXT: '1' }, cwd: conf }, 'install_keys', {}, 'x', { gw: `http://${host}/v1` }, (o) => o);
+    ok(String(p.r?.tell_the_person).startsWith(X.texto({ NONIMO_LANG: l }, 'cod_dos').slice(0, 8)) || !casos.some(([, , , fr]) => String(p.r?.tell_the_person).startsWith(X.texto({ NONIMO_LANG: l }, `cod_op_${fr}`))), `${l} conectar: no other sentence before`);
     fs.rmSync(conf, { recursive: true, force: true });
   }
   // MENOR-1: the names Mistral Vibe and Antigravity go by reach the Worker as its own names; the rest as they came.
   for (const [n, w] of [['vibe', 'mistral-vibe'], ['Vibe', 'mistral-vibe'], ['mistral-vibe', 'mistral-vibe'], ['mistralvibe', 'mistral-vibe'], ['Mistral Vibe', 'mistral-vibe'],
-    ['google-antigravity', 'antigravity'], ['Antigravity', 'antigravity'], ['claude-code', 'claude-code'], ['cursor', 'cursor']]) ok(K.asistenteCanonico?.(n) === w, `asistenteCanonico(${n}) → ${w}`);
+    ['google-antigravity', 'antigravity'], ['Antigravity', 'antigravity'], ['agy', 'antigravity'], ['AGY', 'antigravity'], ['claude-code', 'claude-code'], ['cursor', 'cursor']]) ok(K.asistenteCanonico?.(n) === w, `asistenteCanonico(${n}) → ${w}`);
   for (const [n, w] of [['Vibe', 'mistral-vibe'], ['google-antigravity', 'antigravity']]) {
     reiniciar();
     const conf = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-op-'));
@@ -769,10 +800,16 @@ test('0.2.5 Antigravity 2 (IMPORTANTE-3a, MENOR-1): a code that is not for conne
 test('0.2.5 Antigravity 2 planted reds: the code without its action, one action missing, the names as they came', { timeout: 120000 }, async () => {
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
-    ['código sin decir qué autoriza', 'src/confirmar.mjs', "p.op && p.op !== 'conectar' && OPERACIONES.includes(p.op) ? T(tl, `cod_op_${p.op}`) : null", 'null'],
+    ['código sin decir qué autoriza', 'src/confirmar.mjs', "FRASES_DEL_CODIGO.includes(p.frase) ? T(tl, `cod_op_${p.frase}`) : null", 'null'],
     ['falta una acción', 'src/textos.mjs', '"cod_op_dar_acceso": "Questo codice', '"cod_op_dar_acceso_x": "Questo codice'],
     ['Vibe tal cual', 'src/confirmar.mjs', "{ cliente: asistenteCanonico(ctx.nombreDelCliente) }", '{ cliente: String(ctx.nombreDelCliente).slice(0, 60) }'],
     ['google-antigravity tal cual', 'src/confirmar.mjs', "'google-antigravity': 'antigravity', ", ''],
+    ['sin el alias agy', 'src/confirmar.mjs', ", agy: 'antigravity' }", ' }'],
+    ['quitar la clave dice «quitar el proveedor»', 'src/confirmar.mjs', "  if (nombre === 'remove_provider_key') return 'quitar_clave';\n", ''],
+    ['anular una app dice «clave nueva»', 'src/confirmar.mjs', "(args.action === 'revoke' ? 'anular_app' : null)", "(args.action === 'revoke' ? 'rotar_claves' : null)"],
+    ['quitar a alguien dice «dar acceso»', 'src/confirmar.mjs', "args.action === 'remove' ? 'quitar_persona' : 'dar_acceso'", "'dar_acceso'"],
+    ['rotar una app dice «la principal»', 'src/confirmar.mjs', "datos?.app ? 'rotar_app' : 'rotar_claves'", "'rotar_claves'"],
+    ['confirmar sin la frase', 'src/confirmar.mjs', 'frase: fraseDelCodigo(nombre, resto, datos, op), ', ''],
   ];
   for (const [que, f, de, a] of muta) {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-op-'));

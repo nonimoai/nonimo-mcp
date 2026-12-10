@@ -19,9 +19,8 @@ import path from 'node:path';
 import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
-import { texto as T, idiomaDe, paraLaPersona } from './textos.mjs';
+import { texto as T, idiomaDe, paraLaPersona, lenguaDe } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
-import { guiaSinClave, marcarEspera, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
@@ -68,7 +67,7 @@ export const DEFS_MAS = [
     description: 'Opens the right Paddle page in the person\'s browser (the link is not shown in the chat; with no browser on this computer, Nonimo emails it to the account holder): "pay" = checkout to activate, choosing the plan before paying (asks the person first); "portal" = Paddle customer portal (card, invoices, cancel at Paddle); "invoice" = one invoice PDF (invoice_id from account); "check" = "I have paid: check now". Changing plan after paying is done by email to support@nonimo.ai. Card details are always typed by the person on Paddle\'s page.',
     inputSchema: obj({ action: { type: 'string', enum: ['pay', 'portal', 'invoice', 'check'] }, plan: { type: 'string', enum: PLANES_DE_PAGO_ACEPTADOS, description: 'For pay: pro (Pro) or business (Business).' }, invoice_id: { type: 'string', description: 'For invoice: an id from account.invoices.' }, ...CODIGO_ARG }, ['action']) },
   { name: 'gateway_action', title: 'Nonimo Gateway: activate, update, keep, AI providers', annotations: SENSIBLE,
-    description: 'Actions of the "Your Gateway" page: activate (during the trial this opens the payment step; otherwise it creates the Gateway), update (to the new Gateway version; keys stay), keep (cancel an inactivity deletion warning), and the AI providers: a Gateway can send to several OpenAI-style providers at once (OpenAI, Gemini, Mistral, Azure OpenAI) plus Claude on its own door. add_provider adds one and keeps the others; remove_provider removes one; set_providers sets the whole list (comma-separated, main first). The person sees the FINAL list before confirming, and the change is only applied after the account holder confirms it from a one-time link Nonimo emails them. Asks the person first (except keep). Needs link_account.',
+    description: 'Actions of the "Your Gateway" page: activate (during the trial this opens the payment step; otherwise it creates the Gateway), update (to the new Gateway version; keys stay), keep (cancel an inactivity deletion warning), and the AI providers: a Gateway can send to several OpenAI-style providers at once (OpenAI, Gemini, Mistral, Azure OpenAI) plus Claude on its own door. add_provider adds one and keeps the others; remove_provider removes one; set_providers sets the whole list (comma-separated, main first). No code in the chat for any of them: a provider change is applied only after the account holder opens the one-time link Nonimo emails them (60 minutes), then the Gateway takes a few minutes; show tell_the_person (the FINAL list, in the person\'s language) and check status (providers_served) before going on. Needs link_account.',
     inputSchema: obj({ action: { type: 'string', enum: ['activate', 'update', 'keep', 'add_provider', 'remove_provider', 'set_providers'] }, provider: { type: 'string', enum: ['openai', 'gemini', 'mistral', 'azure-openai'], description: 'For add_provider and remove_provider.' }, providers: { type: 'string', description: 'For set_providers: the whole list, comma-separated, main first, e.g. "openai,mistral".' }, azure_resource: { type: 'string', description: 'For azure-openai: the resource name (before .openai.azure.com).' }, claude: { type: 'string', enum: ['anthropic', 'bedrock'], description: 'Where Claude requests go. Default anthropic.' }, bedrock_region: { type: 'string', description: 'For claude=bedrock: an AWS region such as eu-central-1.' }, eu_only: { type: 'string', enum: ['yes'], description: 'Only addresses that process in the EU (not possible for Gemini or Anthropic direct).' }, ...CODIGO_ARG }, ['action']) },
   { name: 'cancel_subscription', title: 'Nonimo Gateway: cancel or delete my data (by email)', annotations: SENSIBLE,
     description: 'Asks Nonimo to email the ACCOUNT HOLDER the cancellation links: cancel the subscription, or delete the Gateway and its data now. Nothing is cancelled until the holder opens one of those links (valid 60 minutes). Asks the person first. Needs link_account.',
@@ -498,25 +497,8 @@ export const H_MAS = {
       app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true, previous_key_works_until: anteriorHasta ? new Date(anteriorHasta).toISOString() : null } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' },
       // (0.2.5, segunda revisión) After a rotation, when the previous key of this project stops working (local time), for a server or a deployment.
       ...(rotada ? { tell_the_person: paraLaPersona(ctx, anteriorHasta ? 'rot_reconexion' : 'rot_reconexion_ya', { hora: horaLocal(anteriorHasta) }) } : {}) };
-    if (sinClave) {
-      const prov = sinClave.prov;
-      const aj = await panel(c.gw, pk).get('/api/ajustes');
-      const A = aj.codigo === 200 ? (aj.json ?? {}) : {};
-      const provs = h.proveedoresDe(A);
-      if (provs.some((x) => x.id === prov && x.clave)) {
-        await avance(ctx, c.gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
-        return h.res(ctx, { ...hecho, provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` });
-      }
-      const op = await h.abrirElPanel(ctx);
-      await avance(ctx, c.gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // «your turn» on the Nonimo page
-      marcarEspera(ctx.env, c.gw.id, prov);
-      const guia = guiaSinClave(ctx, { prov, panel: op, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
-        principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas: provs.filter((x) => x.puerta === 'openai').length });
-      return h.res(ctx, { ...hecho, provider_key: { provider: prov, variable: sinClave.variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true,
-        panel_opened: op.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
-        tell_the_person: guia.lineas.join('\n'),
-        next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Then call status every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until provider_key_in_gateway.${prov} is true; do not ask the person anything meanwhile. Then test with provider ${prov}; only when it passes, change the app's code (connect_project says how), then finish_connection.${guia.pasoUnoNoSirve ? ' This Gateway is older than 0.1.13: if the person asks you to update it, gateway_action update (they confirm it once; the keys stay).' : ''}` });
-    }
+    // (0.2.5, Antigravity 2) No provider key in the project: the SAME guided wait as conectar (herramientas.mjs `esperarLaClave`).
+    if (sinClave) return h.res(ctx, { ...hecho, ...(await h.esperarLaClave(ctx, c.gw, pk, sinClave.prov, sinClave.variable)) });
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);
@@ -615,10 +597,10 @@ export const H_MAS = {
       // asked for (keeping each provider's address and EU setting, Azure's resource, Claude through Bedrock), and show the FINAL list before the yes.
       const e = await c.w('estado');
       if (e.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, e);
-      const plan = planDeProveedores(e.json?.destino, accion, args, ctx.env);
+      const plan = planDeProveedores(e.json?.destino, accion, args, lenguaDe(ctx));   // (revisión de 782abfa) shown to the person: their language
       if (plan.error) return h.mal(ctx, plan.error, plan.mas);
       destino = plan.destino;
-      texto = T(ctx.env, 'providers', { gw: c.gw.base, lista: plan.lista, claude: plan.claude, cambio: plan.cambio.trim() });
+      texto = T(lenguaDe(ctx), 'providers', { gw: c.gw.base, lista: plan.lista, claude: plan.claude, cambio: plan.cambio.trim() });
     } else if (accion === 'activate') texto = T(ctx.env, 'activate', { gw: c.gw.base });
     else if (accion === 'update') texto = T(ctx.env, 'update', { gw: c.gw.base });
     else return h.mal(ctx, 'bad_action');
@@ -633,7 +615,7 @@ export const H_MAS = {
     if (r.json?.al_dia === true) return h.res(ctx, { ok: true, confirmed_by: conf.via, action: accion, nothing_changed: true, ...vistaDelAlojado(r.json) });
     // (0.2.5, Antigravity 2) A provider change waits for the holder's one-time link: say so, and when it takes effect.
     if (destino && r.json?.destino_pendiente === true) return h.res(ctx, { ok: true, action: accion, confirmed_by: 'the_email_link', ...vistaDelAlojado(r.json),
-      tell_the_person: [texto, paraLaPersona(ctx, 'c_prov_correo')].join(' '),   // the FINAL list, then the one email
+      tell_the_person: [texto, paraLaPersona(ctx, 'c_prov_minutos')].join(' '),   // the FINAL list and the one email (its own sentence), then how long
       next: 'Nothing changes until the account holder opens the link (60 minutes). Then the Gateway takes a few minutes: call status until providers_served includes the provider, and only then go on (for conectar: run it again).' });
     return h.res(ctx, { ok: true, confirmed_by: conf.via, action: accion, ...vistaDelAlojado(r.json) });
   },

@@ -268,7 +268,8 @@ test('gateway_action: confirmed, capped; a provider change goes as the Worker\'s
   assert.equal(r.confirmed_by, 'the_email_link'); assert.equal(r.status, undefined);
   assert.ok(!recibido.some((x) => x.cuerpo?.accion === 'iniciar' && x.cuerpo?.operacion === 'anadir_proveedor'), 'no page code for a provider change');
   assert.match(r.tell_the_person, /will send requests to: OpenAI \(main\), Azure OpenAI \(mi-recurso\.openai\.azure\.com\)\. Claude: AWS Bedrock \(eu-central-1\)\. Added: Azure OpenAI/, 'the person sees the FINAL list');
-  assert.match(r.tell_the_person, /emailed the account holder a link .*60 minutes.*a few minutes/);
+  assert.match(r.tell_the_person, /emails the account holder a one-time link .*valid for 60 minutes.*a few minutes/);
+  assert.equal(r.tell_the_person.match(/one-time link/g).length, 1, '(revisión de 782abfa) the email is said once');
   assert.match(r.next, /status until providers_served includes the provider/);
   void d;
   assert.equal((await c.llamar('gateway_action', { action: 'update', provider: 'gemini' })).error, 'argument_only_for_provider_actions');

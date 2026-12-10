@@ -98,7 +98,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/conectar.mjs', "decir(P('c_enlazado', { gw: l.gateway }));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
     // (0.2.5, Antigravity 2) The guided message is ONLY src/guia.mjs's: a `guia` of one's own, or one changed afterwards, is caught.
     ['src/conectar.mjs', "const guia = guiaSinClave(", "const guia = { lineas: ['Paste your key in the panel please.'] } || guiaSinClave("],
-    ['src/mas.mjs', "tell_the_person: guia.lineas.join('\\n'),", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',"],
+    ['src/herramientas.mjs', "tell_the_person: guia.lineas.join('\\n'),", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',"],
     ['src/conectar.mjs', "decir(guia.lineas.join('\\n'));", "guia = { lineas: ['Paste it in the panel please.'] }; decir(guia.lineas.join('\\n'));"],
     ['src/mas.mjs', "say: paraLaPersona(ctx, 'gasto_aprox',", "say: `about ${importe(usd)} ${L.currency}`, x: ('gasto_aprox',"],
     ['src/mas.mjs', "total_for_the_person: gastoVisible(ctx, Number(total.usd), L)", "total_for_the_person: `About ${total.usd} USD this month`"],
@@ -164,8 +164,8 @@ test('0.2.5 Antigravity 2: src/guia.mjs (the guided message for both ways in) ho
   const de = "P('sk_crear'), ...orden.map(lineaDeProveedor),";
   assert.equal(g.split(de).length, 2);
   assert.ok(frasesEnLaGuia(g.replace(de, "'Create a key on the provider page first.', ...orden.map(lineaDeProveedor),")).length > 0, '🌱 a sentence in guia.mjs → NOT caught');
-  const m = leer('src/mas.mjs');
+  const m = leer('src/herramientas.mjs');   // (revisión de 782abfa) esperarLaClave, for install_keys and set_provider_key
   const dm = 'guia.lineas.join';
   assert.ok(m.includes(dm));
-  assert.ok(frasesFijas(m.replace("      const guia = guiaSinClave(", "      const guia = { lineas: ['Paste it in your panel now please.'] } ?? guiaSinClave(")).length > 0, '🌱 a guia of its own in mas.mjs → NOT caught');
+  assert.ok(frasesFijas(m.replace("  const guia = guiaSinClave(", "  const guia = { lineas: ['Paste it in your panel now please.'] } ?? guiaSinClave(")).length > 0, '🌱 a guia of its own in herramientas.mjs → NOT caught');
 });

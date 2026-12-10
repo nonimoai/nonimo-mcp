@@ -49,6 +49,17 @@ export function asistenteCanonico(n) {
   const x = String(n ?? '').trim().slice(0, 60);
   return Object.hasOwn(ALIAS_DEL_ASISTENTE, x.toLowerCase()) ? ALIAS_DEL_ASISTENTE[x.toLowerCase()] : x;
 }
+/** (0.2.5, revisión de 782abfa) What the person reads BEFORE the code: exactly what it authorises. The Worker's operation is coarser
+ *  (`quitar_proveedor` also covers removing only the key; `rotar_claves` revoking an app; `dar_acceso` removing a person), so the sentence
+ *  is chosen from the tool and its action. `conectar` has none (cod_dos already says it). */
+export const FRASES_DEL_CODIGO = Object.freeze(['poner_clave', 'cambiar_clave', 'quitar_clave', 'rotar_claves', 'rotar_app', 'otro_proyecto', 'anular_app', 'dar_acceso', 'quitar_persona']);
+export function fraseDelCodigo(nombre, args = {}, datos = {}, op = operacionDe(nombre, args, datos)) {
+  if (nombre === 'remove_provider_key') return 'quitar_clave';
+  if (nombre === 'apps') return args.action === 'create' ? 'otro_proyecto' : (args.action === 'revoke' ? 'anular_app' : null);
+  if (nombre === 'rotate_access_key') return datos?.app ? 'rotar_app' : 'rotar_claves';
+  if (nombre === 'team') return args.action === 'remove' ? 'quitar_persona' : 'dar_acceso';
+  return FRASES_DEL_CODIGO.includes(op) ? op : null;
+}
 export function operacionDe(nombre, args = {}, datos = {}) {
   if (OPERACIONES.includes(datos?.op)) return datos.op;
   switch (nombre) {
@@ -139,7 +150,7 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
  * Start or collect a page confirmation. `clave` identifies the request (same arguments = same request = same code).
  * Returns `{si:true, via, testigo?, caduca?, gwDelTestigo?}`, or `{si:false, r}` with the answer for the assistant.
  */
-export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, claveEnProyecto, cambia, resumen }, responder) {
+export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   const ya = pend[clave];
@@ -162,7 +173,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
     // (0.2.5, Antigravity 2) When the code is not for connecting, the person reads first what it authorises.
-    tell_the_person: [p.op && p.op !== 'conectar' && OPERACIONES.includes(p.op) ? T(tl, `cod_op_${p.op}`) : null, T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
+    tell_the_person: [FRASES_DEL_CODIGO.includes(p.frase) ? T(tl, `cod_op_${p.frase}`) : null, T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
       : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
@@ -231,7 +242,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // a European or Australian customer to api.nonimo.ai.
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
   const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
-  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, intervalo: Number(r.json.intervalo) || undefined, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
+  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, intervalo: Number(r.json.intervalo) || undefined, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }
@@ -264,7 +275,7 @@ export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   // (Gemini CLI reorders arguments when it calls again) The same arguments in another ORDER are the same request.
   const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
   const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {})])).digest('hex').slice(0, 32);
-  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
+  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
   if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api);
   return p.si ? { si: true, via: p.via } : p;
 }

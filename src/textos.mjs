@@ -1223,84 +1223,101 @@ const NUEVOS_025F = {
   "en": {
     "cod_op_poner_clave": "This code confirms sending your AI provider key to your Gateway.",
     "cod_op_cambiar_clave": "This code confirms replacing your AI provider key in your Gateway.",
-    "cod_op_quitar_proveedor": "This code confirms removing an AI provider from your Gateway.",
-    "cod_op_rotar_claves": "This code confirms a new access key for your Gateway.",
+    "cod_op_rotar_claves": "This code confirms replacing your Gateway’s main access key with a new one.",
     "cod_op_otro_proyecto": "This code confirms a new access key for another app.",
     "cod_op_dar_acceso": "This code confirms giving other people access to your Gateway.",
-    "cod_op_anadir_proveedor": "This code confirms adding an AI provider to your Gateway.",
-    "c_prov_correo": "Nonimo has emailed the account holder a link to confirm this change (valid for 60 minutes). Nothing changes until it is opened; after that, your Gateway takes a few minutes to switch over."
+    "cod_op_quitar_clave": "This code confirms removing your AI provider key from your Gateway (the provider itself stays).",
+    "cod_op_rotar_app": "This code confirms replacing the access key of one of your apps with a new one.",
+    "cod_op_anular_app": "This code confirms revoking the access key of one of your apps: that app will no longer be able to use your Gateway.",
+    "cod_op_quitar_persona": "This code confirms removing a person’s access to your Gateway.",
+    "c_prov_minutos": "The link is valid for 60 minutes. Once it is opened, your Gateway takes a few minutes to switch over."
   },
   "es": {
     "cod_op_poner_clave": "Este código confirma que se envíe la clave de tu proveedor de IA a tu Gateway.",
     "cod_op_cambiar_clave": "Este código confirma que se sustituya la clave de tu proveedor de IA en tu Gateway.",
-    "cod_op_quitar_proveedor": "Este código confirma que se quite un proveedor de IA de tu Gateway.",
-    "cod_op_rotar_claves": "Este código confirma una clave de acceso nueva para tu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma que se sustituya la clave de acceso principal de tu Gateway por una nueva.",
     "cod_op_otro_proyecto": "Este código confirma una clave de acceso nueva para otra aplicación.",
     "cod_op_dar_acceso": "Este código confirma que otras personas tengan acceso a tu Gateway.",
-    "cod_op_anadir_proveedor": "Este código confirma que se añada un proveedor de IA a tu Gateway.",
-    "c_prov_correo": "Nonimo ha enviado al titular de la cuenta un correo con un enlace para confirmar este cambio (vale 60 minutos). No cambia nada hasta que se abra; después, tu Gateway tarda unos minutos en aplicarlo."
+    "cod_op_quitar_clave": "Este código confirma que se quite la clave de tu proveedor de IA de tu Gateway (el proveedor se queda).",
+    "cod_op_rotar_app": "Este código confirma que se sustituya por una nueva la clave de acceso de una de tus aplicaciones.",
+    "cod_op_anular_app": "Este código confirma que se anule la clave de acceso de una de tus aplicaciones: esa aplicación ya no podrá usar tu Gateway.",
+    "cod_op_quitar_persona": "Este código confirma que una persona deje de tener acceso a tu Gateway.",
+    "c_prov_minutos": "El enlace vale 60 minutos. Cuando se abra, tu Gateway tarda unos minutos en aplicar el cambio."
   },
   "es-vos": {
     "cod_op_poner_clave": "Este código confirma que se envíe la clave de tu proveedor de IA a tu Gateway.",
     "cod_op_cambiar_clave": "Este código confirma que se reemplace la clave de tu proveedor de IA en tu Gateway.",
-    "cod_op_quitar_proveedor": "Este código confirma que se saque un proveedor de IA de tu Gateway.",
-    "cod_op_rotar_claves": "Este código confirma una clave de acceso nueva para tu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma que se reemplace la clave de acceso principal de tu Gateway por una nueva.",
     "cod_op_otro_proyecto": "Este código confirma una clave de acceso nueva para otra aplicación.",
     "cod_op_dar_acceso": "Este código confirma que otras personas tengan acceso a tu Gateway.",
-    "cod_op_anadir_proveedor": "Este código confirma que se agregue un proveedor de IA a tu Gateway.",
-    "c_prov_correo": "Nonimo le mandó al titular de la cuenta un correo con un enlace para confirmar este cambio (vale 60 minutos). No cambia nada hasta que se abra; después, tu Gateway tarda unos minutos en aplicarlo."
+    "cod_op_quitar_clave": "Este código confirma que se saque la clave de tu proveedor de IA de tu Gateway (el proveedor sigue).",
+    "cod_op_rotar_app": "Este código confirma que se reemplace por una nueva la clave de acceso de una de tus aplicaciones.",
+    "cod_op_anular_app": "Este código confirma que se anule la clave de acceso de una de tus aplicaciones: esa aplicación ya no va a poder usar tu Gateway.",
+    "cod_op_quitar_persona": "Este código confirma que una persona deje de tener acceso a tu Gateway.",
+    "c_prov_minutos": "El enlace vale 60 minutos. Cuando se abra, tu Gateway tarda unos minutos en aplicar el cambio."
   },
   "de": {
     "cod_op_poner_clave": "Dieser Code bestätigt, dass der Schlüssel Ihres KI-Anbieters an Ihr Gateway gesendet wird.",
     "cod_op_cambiar_clave": "Dieser Code bestätigt, dass der Schlüssel Ihres KI-Anbieters in Ihrem Gateway ersetzt wird.",
-    "cod_op_quitar_proveedor": "Dieser Code bestätigt, dass ein KI-Anbieter aus Ihrem Gateway entfernt wird.",
-    "cod_op_rotar_claves": "Dieser Code bestätigt einen neuen Zugangsschlüssel für Ihr Gateway.",
+    "cod_op_rotar_claves": "Dieser Code bestätigt, dass der Hauptzugangsschlüssel Ihres Gateways durch einen neuen ersetzt wird.",
     "cod_op_otro_proyecto": "Dieser Code bestätigt einen neuen Zugangsschlüssel für eine weitere App.",
     "cod_op_dar_acceso": "Dieser Code bestätigt, dass weitere Personen Zugang zu Ihrem Gateway erhalten.",
-    "cod_op_anadir_proveedor": "Dieser Code bestätigt, dass Ihrem Gateway ein KI-Anbieter hinzugefügt wird.",
-    "c_prov_correo": "Nonimo hat dem Kontoinhaber eine E-Mail mit einem Link zur Bestätigung dieser Änderung geschickt (60 Minuten gültig). Bis er geöffnet wird, ändert sich nichts; danach braucht Ihr Gateway einige Minuten für die Umstellung."
+    "cod_op_quitar_clave": "Dieser Code bestätigt, dass der Schlüssel Ihres KI-Anbieters aus Ihrem Gateway entfernt wird (der Anbieter selbst bleibt).",
+    "cod_op_rotar_app": "Dieser Code bestätigt, dass der Zugangsschlüssel einer Ihrer Apps durch einen neuen ersetzt wird.",
+    "cod_op_anular_app": "Dieser Code bestätigt, dass der Zugangsschlüssel einer Ihrer Apps widerrufen wird: Diese App kann Ihr Gateway danach nicht mehr nutzen.",
+    "cod_op_quitar_persona": "Dieser Code bestätigt, dass einer Person der Zugang zu Ihrem Gateway entzogen wird.",
+    "c_prov_minutos": "Der Link ist 60 Minuten gültig. Sobald er geöffnet wurde, braucht Ihr Gateway einige Minuten für die Umstellung."
   },
   "fr": {
     "cod_op_poner_clave": "Ce code confirme l’envoi de la clé de votre fournisseur d’IA à votre Gateway.",
     "cod_op_cambiar_clave": "Ce code confirme le remplacement de la clé de votre fournisseur d’IA dans votre Gateway.",
-    "cod_op_quitar_proveedor": "Ce code confirme le retrait d’un fournisseur d’IA de votre Gateway.",
-    "cod_op_rotar_claves": "Ce code confirme une nouvelle clé d’accès pour votre Gateway.",
+    "cod_op_rotar_claves": "Ce code confirme le remplacement de la clé d’accès principale de votre Gateway par une nouvelle.",
     "cod_op_otro_proyecto": "Ce code confirme une nouvelle clé d’accès pour une autre application.",
     "cod_op_dar_acceso": "Ce code confirme l’accès d’autres personnes à votre Gateway.",
-    "cod_op_anadir_proveedor": "Ce code confirme l’ajout d’un fournisseur d’IA à votre Gateway.",
-    "c_prov_correo": "Nonimo a envoyé au titulaire du compte un e-mail avec un lien pour confirmer ce changement (valable 60 minutes). Rien ne change tant qu’il n’est pas ouvert ; ensuite, votre Gateway met quelques minutes à l’appliquer."
+    "cod_op_quitar_clave": "Ce code confirme le retrait de la clé de votre fournisseur d’IA de votre Gateway (le fournisseur lui-même reste).",
+    "cod_op_rotar_app": "Ce code confirme le remplacement de la clé d’accès de l’une de vos applications par une nouvelle.",
+    "cod_op_anular_app": "Ce code confirme la révocation de la clé d’accès de l’une de vos applications : cette application ne pourra plus utiliser votre Gateway.",
+    "cod_op_quitar_persona": "Ce code confirme le retrait de l’accès d’une personne à votre Gateway.",
+    "c_prov_minutos": "Le lien est valable 60 minutes. Une fois ouvert, votre Gateway met quelques minutes à appliquer le changement."
   },
   "it": {
     "cod_op_poner_clave": "Questo codice conferma l’invio della chiave del tuo fornitore di IA al tuo Gateway.",
     "cod_op_cambiar_clave": "Questo codice conferma la sostituzione della chiave del tuo fornitore di IA nel tuo Gateway.",
-    "cod_op_quitar_proveedor": "Questo codice conferma la rimozione di un fornitore di IA dal tuo Gateway.",
-    "cod_op_rotar_claves": "Questo codice conferma una nuova chiave di accesso per il tuo Gateway.",
+    "cod_op_rotar_claves": "Questo codice conferma la sostituzione della chiave di accesso principale del tuo Gateway con una nuova.",
     "cod_op_otro_proyecto": "Questo codice conferma una nuova chiave di accesso per un’altra app.",
     "cod_op_dar_acceso": "Questo codice conferma l’accesso di altre persone al tuo Gateway.",
-    "cod_op_anadir_proveedor": "Questo codice conferma l’aggiunta di un fornitore di IA al tuo Gateway.",
-    "c_prov_correo": "Nonimo ha inviato al titolare dell’account un’email con un link per confermare questa modifica (valido 60 minuti). Non cambia nulla finché non viene aperto; poi il tuo Gateway impiega qualche minuto ad applicarla."
+    "cod_op_quitar_clave": "Questo codice conferma la rimozione della chiave del tuo fornitore di IA dal tuo Gateway (il fornitore resta).",
+    "cod_op_rotar_app": "Questo codice conferma la sostituzione della chiave di accesso di una delle tue app con una nuova.",
+    "cod_op_anular_app": "Questo codice conferma la revoca della chiave di accesso di una delle tue app: quell’app non potrà più usare il tuo Gateway.",
+    "cod_op_quitar_persona": "Questo codice conferma la rimozione dell’accesso di una persona al tuo Gateway.",
+    "c_prov_minutos": "Il link è valido 60 minuti. Una volta aperto, il tuo Gateway impiega qualche minuto ad applicare la modifica."
   },
   "pt": {
     "cod_op_poner_clave": "Este código confirma o envio da chave do seu fornecedor de IA para o seu Gateway.",
     "cod_op_cambiar_clave": "Este código confirma a substituição da chave do seu fornecedor de IA no seu Gateway.",
-    "cod_op_quitar_proveedor": "Este código confirma a remoção de um fornecedor de IA do seu Gateway.",
-    "cod_op_rotar_claves": "Este código confirma uma nova chave de acesso para o seu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma a substituição da chave de acesso principal do seu Gateway por uma nova.",
     "cod_op_otro_proyecto": "Este código confirma uma nova chave de acesso para outra aplicação.",
     "cod_op_dar_acceso": "Este código confirma o acesso de outras pessoas ao seu Gateway.",
-    "cod_op_anadir_proveedor": "Este código confirma a adição de um fornecedor de IA ao seu Gateway.",
-    "c_prov_correo": "O Nonimo enviou ao titular da conta um e-mail com uma ligação para confirmar esta alteração (válida durante 60 minutos). Nada muda até ser aberta; depois, o seu Gateway demora alguns minutos a aplicá-la."
+    "cod_op_quitar_clave": "Este código confirma a remoção da chave do seu fornecedor de IA do seu Gateway (o fornecedor mantém-se).",
+    "cod_op_rotar_app": "Este código confirma a substituição da chave de acesso de uma das suas aplicações por uma nova.",
+    "cod_op_anular_app": "Este código confirma a revogação da chave de acesso de uma das suas aplicações: essa aplicação deixa de poder usar o seu Gateway.",
+    "cod_op_quitar_persona": "Este código confirma a remoção do acesso de uma pessoa ao seu Gateway.",
+    "c_prov_minutos": "A ligação é válida durante 60 minutos. Depois de aberta, o seu Gateway demora alguns minutos a aplicar a alteração."
   },
   "pt-br": {
     "cod_op_poner_clave": "Este código confirma o envio da chave do seu provedor de IA para o seu Gateway.",
     "cod_op_cambiar_clave": "Este código confirma a troca da chave do seu provedor de IA no seu Gateway.",
-    "cod_op_quitar_proveedor": "Este código confirma a remoção de um provedor de IA do seu Gateway.",
-    "cod_op_rotar_claves": "Este código confirma uma nova chave de acesso para o seu Gateway.",
+    "cod_op_rotar_claves": "Este código confirma a troca da chave de acesso principal do seu Gateway por uma nova.",
     "cod_op_otro_proyecto": "Este código confirma uma nova chave de acesso para outro aplicativo.",
     "cod_op_dar_acceso": "Este código confirma o acesso de outras pessoas ao seu Gateway.",
-    "cod_op_anadir_proveedor": "Este código confirma a inclusão de um provedor de IA no seu Gateway.",
-    "c_prov_correo": "O Nonimo enviou ao titular da conta um e-mail com um link para confirmar esta mudança (vale por 60 minutos). Nada muda até ele ser aberto; depois, seu Gateway leva alguns minutos para aplicar."
+    "cod_op_quitar_clave": "Este código confirma a remoção da chave do seu provedor de IA do seu Gateway (o provedor continua).",
+    "cod_op_rotar_app": "Este código confirma a troca da chave de acesso de um dos seus aplicativos por uma nova.",
+    "cod_op_anular_app": "Este código confirma a revogação da chave de acesso de um dos seus aplicativos: esse aplicativo não vai mais poder usar o seu Gateway.",
+    "cod_op_quitar_persona": "Este código confirma a remoção do acesso de uma pessoa ao seu Gateway.",
+    "c_prov_minutos": "O link vale por 60 minutos. Depois de aberto, seu Gateway leva alguns minutos para aplicar a mudança."
   }
 };
+
 for (const [l, t] of Object.entries(NUEVOS_025F)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):

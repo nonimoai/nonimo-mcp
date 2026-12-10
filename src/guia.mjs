@@ -53,4 +53,7 @@ function leerMarcas(env) { try { const j = JSON.parse(fs.readFileSync(fMarcas(en
 function guardarMarcas(env, o) { try { fs.mkdirSync(carpetaDeConfig(env), { recursive: true, mode: 0o700 }); escribirSeguro(fMarcas(env), JSON.stringify(o) + '\n', 0o600); } catch { /* the test step still reports */ } }
 export function marcarEspera(env, gwId, prov) { const m = leerMarcas(env); m[gwId] = { prov, desde: Date.now() }; guardarMarcas(env, m); }
 export function esperaDe(env, gwId) { const w = leerMarcas(env)[gwId]; return w && Date.now() - Number(w.desde) < 86400000 && typeof w.prov === 'string' ? w : null; }
+/** (revisión de 782abfa) After MINUTOS_ESPERANDO_LA_CLAVE: the wait is over (said once); the mark stays so step 1 still comes with the key. */
+export function agotarEspera(env, gwId) { const m = leerMarcas(env); if (m[gwId]) { m[gwId] = { ...m[gwId], agotada: true }; guardarMarcas(env, m); } }
+export const esperaAgotada = (w, ahora = Date.now()) => Boolean(w) && !w.agotada && ahora - Number(w.desde) >= MINUTOS_ESPERANDO_LA_CLAVE * 60000;
 export function quitarEspera(env, gwId) { const m = leerMarcas(env); if (gwId in m) { delete m[gwId]; guardarMarcas(env, m); } }
