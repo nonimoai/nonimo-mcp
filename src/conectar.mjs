@@ -10,7 +10,9 @@
 // app is changed. Keys are never printed (every result goes through Secretos.tapar, and only chosen fields are printed).
 // Exit codes: 0 done · 2 waiting for the account holder to confirm on the Nonimo page (run the SAME command again: same code), or (0.2.5)
 // for the person to save their provider key in the panel it opened (run it again right away) · 3 (0.2.5) it waited 30 minutes for that
-// key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again) · 1 error.
+// key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again) · 4 (0.2.5)
+// the project's provider is not in this Gateway yet: the person adds it (their page, or the assistant with gateway_action add_provider,
+// confirmed once by email), then run it again · 1 error.
 // (0.2.5, revisión) ONE deadline per run, from the start (--esperar, 50 s by default): the wait for the confirmation and the wait for the
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
@@ -21,7 +23,7 @@ import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mj
 import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
 import { avance } from './confirmar.mjs';
-import { texto as T, lenguaDe } from './textos.mjs';
+import { texto as T, lenguaDe, paraLaPersona } from './textos.mjs';
 
 /** What the Gateway answers when the ACCESS key (not the provider's) is not valid any more. */
 export const CLAVE_DE_ACCESO_RECHAZADA = Object.freeze(['nonimo_unauthorized', 'nonimo_no_autorizado', 'wrong_key']);
@@ -174,12 +176,17 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     }
     if (!l.linked) return fallo('link_account', l);
     decir(P('c_enlazado', { gw: l.gateway }));
-    const k = await llamar('install_keys', conProv);
+    let k = await llamar('install_keys', conProv);
+    // (0.2.5, segunda revisión) The project's provider is not in this Gateway: the Gateway keys still go in, then a clear way on.
+    const sinEseProveedor = !k.ok && k.error === 'provider_not_served_by_this_gateway';
+    if (sinEseProveedor) k = await llamar('install_keys', {});
     if (!k.ok) return fallo('install_keys', k);
     decir(P('c_claves'));
     if (k.app_key?.name) decir(P('c_app', { nombre: k.app_key.name }));
+    if (k.app_key?.rotated && k.tell_the_person) decir(k.tell_the_person);   // when this project's previous key stops working
     if (k.provider_key?.sent) decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
-    else if (conProv.provider) decir(P('c_prov_no_movida', { prov: nombreDe(prov), error: k.provider_key?.error ?? 'not sent' }));
+    else if (conProv.provider && !sinEseProveedor) decir(P('c_prov_no_movida', { prov: nombreDe(prov), error: k.provider_key?.error ?? '-' }));
+    if (sinEseProveedor) return noServido();
     return null;
   };
   const s0 = await llamar('status', {});
@@ -208,6 +215,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   const s1 = await llamar('status', {});
   if (!prov) prov = delGateway(s1);
   const gw1 = s1.gateway ? gatewayDe(String(s1.gateway), env) : null;
+  if (prov && s1.provider_key_in_gateway && !Object.hasOwn(s1.provider_key_in_gateway, prov)) return noServido();
   const claveEspera = `${gw1?.id ?? 'gw'}|${dir}`;
   // The person saved the key between two runs of the wait: the same as finding it while waiting (the Nonimo page goes on with us).
   if (prov && s1.provider_key_in_gateway?.[prov] === true && leerEsperas(env)[claveEspera]) {
@@ -255,6 +263,15 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   alAsistente('Never delete Nonimo\'s configuration.');
   return fin(0, { ok: true, step: 'tested', provider: prov, variable, files_to_change: ficheros, change: cambio });
 
+  /** (0.2.5, segunda revisión) The project's provider is not in this Gateway yet: say which, and the two ways to add it. Exit 4. */
+  function noServido() {
+    alAsistente('Show the person the message below exactly as it is.');
+    decir(paraLaPersona(ctx, 'c_prov_no_servido', { prov: nombreDe(prov) }));
+    if (prov !== 'anthropic') alAsistente(`If the person asks you to add it: ${NPX} tool gateway_action '{"action":"add_provider","provider":"${prov}"}' (the person sees the final list and confirms it once from the email Nonimo sends the account holder; the other providers stay). Once it is added, run this same command again.`);
+    else alAsistente('Claude is added on the person\'s Gateway page (AI providers). Once it is added, run this same command again.');
+    return fin(4, { ok: false, status: 'provider_not_in_this_gateway', provider: prov, add_with: prov !== 'anthropic' ? { tool: 'gateway_action', action: 'add_provider', provider: prov } : null, next: 'run this same command again once the provider is added' });
+  }
+
   /**
    * → null when the provider key is in the Gateway (go on), or the exit code. (0.2.5, revisión) The FIRST time: the panel, the notice to the
    * Nonimo page and the guided message with the 5 links, then back at once (exit 2, like the code). Then each run looks for the key until
@@ -299,7 +316,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (!w) {
       // First run without the key: the panel, the Nonimo page and the message for the person, ONCE; then back at once.
       const op = await llamar('open_panel', {});
-      if (gw1) await avance(ctx, gw1, { hechos: 0, motivo: 'sin_clave', proveedor: prov });
+      if (gw1) await avance(ctx, gw1, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // the ONLY notice that says «I am waiting»
       alAsistente('Show the person the message below exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.');
       decir(P(op.opened ? 'sk_abierto' : 'sk_no_abierto'));
       if (!op.opened && op.tell_the_person) decir(op.tell_the_person);

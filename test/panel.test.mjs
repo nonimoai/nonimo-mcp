@@ -766,9 +766,32 @@ test('0.2.5 (revisión): the email\'s subject is quoted only in the account hold
     W.aprobado = false; W.revocados.clear(); APPS.length = 0; recibido = [];
     const d = proyecto(); const c = cliente(d); await c.init();
     const a = await c.llamar('link_account', { email: 'Ana@Empresa.example' });
-    assert.equal(a.tell_the_person, 'Security code: BCDFGH. If you have “Your Gateway” open, check that it shows this same code and click “Yes, connect”. If you closed it, open the Nonimo email “Verbinden Sie Ihren KI-Assistenten mit Ihrem Gateway” and type the code there. I will carry on as soon as you confirm.');
+    // (segunda revisión) The page, its button and the email in the SAME language (the holder's): the email opens that page.
+    assert.equal(a.tell_the_person, 'Security code: BCDFGH. If you have “Ihr Gateway” open, check that it shows this same code and click “Ja, verbinden”. If you closed it, open the Nonimo email “Verbinden Sie Ihren KI-Assistenten mit Ihrem Gateway” and type the code there. I will carry on as soon as you confirm.');
     const b = await c.llamar('link_account');
     assert.match(b.tell_the_person, /in the Nonimo email “Verbinden Sie Ihren KI-Assistenten mit Ihrem Gateway”\.$/, 'the waiting sentence too');
     c.p.kill(); limpio(c);
   } finally { W.mercado = null; }
+});
+
+test('0.2.5 (segunda revisión): reconnecting a folder that has its app ROTATES its key, and says so before (the question) and after (the time)', async () => {
+  const { d, c } = await enlazado();
+  await c.llamar('install_keys');
+  W.gracia = true;
+  try {
+    const nombre = path.basename(fs.realpathSync(d));
+    assert.doesNotMatch(preguntas(d).at(-1), /already has its app/, 'the first time nothing is rotated');
+    const k2 = await c.llamar('install_keys');
+    // Before: what the person confirms names the app and what happens to the previous key.
+    assert.match(preguntas(d).at(-1), new RegExp(`This folder already has its app ${nombre} in your Gateway: it gets a new key, and the previous one stops working shortly after \\(I will tell you the exact time\\)\\. If a server or a deployment uses it, you will have to update it there\\.$`));
+    assert.equal(k2.ok, true, JSON.stringify(k2)); assert.equal(k2.app_key.rotated, true);
+    // After: the exact local time the previous key stops working, for a server or a deployment.
+    const hasta = new Date(k2.app_key.previous_key_works_until);
+    const hhmm = `${String(hasta.getHours()).padStart(2, '0')}:${String(hasta.getMinutes()).padStart(2, '0')}`;
+    assert.equal(k2.tell_the_person, `This project now has a new access key. The previous one stops working at ${hhmm}: if a server or a deployment uses it, update it there with the new one from this project’s .env.`);
+    W.gracia = false;
+    const k3 = await c.llamar('install_keys');
+    assert.match(k3.tell_the_person, /the previous one no longer works: if a server or a deployment uses it/);
+  } finally { W.gracia = false; }
+  c.p.kill(); limpio(c);
 });

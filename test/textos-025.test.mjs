@@ -96,7 +96,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
   assert.ok(frasesFijas(k.replace(dk, "tell_the_person: 'Nothing was done.'")).length > 0, '🌱 confirmar literal → NOT caught');
 });
 
-const NUEVAS = Object.keys(catalogo('en')).filter((k) => /^(cod_|tope_|c_|sk_|p_|im_|ext_tope|ext_lleno|err_|ab_|la_que|rot_hecho|gasto_|eq_|des_|vn_|rot_app|rotate_app)/.test(k));
+const NUEVAS = Object.keys(catalogo('en')).filter((k) => /^(cod_|tope_|c_|sk_|p_|im_|ext_tope|ext_lleno|err_|ab_|la_que|rot_hecho|gasto_|eq_|des_|vn_|rot_app|rotate_app|rot_reconexion|install_keys_rota)/.test(k));
 // The same words in English and in that language (a preposition and a file name), checked by hand: not English left over.
 const IGUALES = new Set(['de:im_en_uno', 'it:im_en_uno']);
 

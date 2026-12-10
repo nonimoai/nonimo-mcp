@@ -1126,6 +1126,60 @@ const NUEVOS_025C = {
 };
 for (const [l, t] of Object.entries(NUEVOS_025C)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+// (0.2.5, segunda revisión) Rotar la clave de la aplicación al reconectar (dicho antes y después, con la hora) y el proveedor que el Gateway
+// aún no tiene. Generado desde gen/textos025d.py.
+const NUEVOS_025D = {
+  "en": {
+    "install_keys_rota": "This folder already has its app {nombre} in your Gateway: it gets a new key, and the previous one stops working shortly after (I will tell you the exact time). If a server or a deployment uses it, you will have to update it there.",
+    "rot_reconexion": "This project now has a new access key. The previous one stops working at {hora}: if a server or a deployment uses it, update it there with the new one from this project’s .env.",
+    "rot_reconexion_ya": "This project now has a new access key, and the previous one no longer works: if a server or a deployment uses it, update it there with the new one from this project’s .env.",
+    "c_prov_no_servido": "Your Gateway does not have {prov} yet, so that key cannot go in. Add {prov} on the “{pagina}” page (AI providers), or ask me to add it: you confirm it once from the email Nonimo sends you. Your other providers keep working. Then I will carry on."
+  },
+  "es": {
+    "install_keys_rota": "Esta carpeta ya tiene su aplicación {nombre} en tu Gateway: recibe una clave nueva y la anterior deja de valer poco después (te diré la hora exacta). Si la usa un servidor o un despliegue, tendrás que actualizarla allí.",
+    "rot_reconexion": "Este proyecto ya tiene una clave de acceso nueva. La anterior deja de valer a las {hora}: si la usa un servidor o un despliegue, actualízala allí con la nueva del .env de este proyecto.",
+    "rot_reconexion_ya": "Este proyecto ya tiene una clave de acceso nueva y la anterior ya no vale: si la usa un servidor o un despliegue, actualízala allí con la nueva del .env de este proyecto.",
+    "c_prov_no_servido": "Tu Gateway aún no tiene {prov}, así que esa clave no puede entrar. Añade {prov} en la página «{pagina}» (proveedores de IA) o pídeme que lo añada yo: lo confirmas una vez desde el correo que te manda Nonimo. Tus otros proveedores siguen funcionando. Después sigo yo."
+  },
+  "es-vos": {
+    "install_keys_rota": "Esta carpeta ya tiene su aplicación {nombre} en tu Gateway: recibe una clave nueva y la anterior deja de valer poco después (te voy a decir la hora exacta). Si la usa un servidor o un despliegue, vas a tener que actualizarla ahí.",
+    "rot_reconexion": "Este proyecto ya tiene una clave de acceso nueva. La anterior deja de valer a las {hora}: si la usa un servidor o un despliegue, actualizala ahí con la nueva del .env de este proyecto.",
+    "rot_reconexion_ya": "Este proyecto ya tiene una clave de acceso nueva y la anterior ya no vale: si la usa un servidor o un despliegue, actualizala ahí con la nueva del .env de este proyecto.",
+    "c_prov_no_servido": "Tu Gateway todavía no tiene {prov}, así que esa clave no puede entrar. Agregá {prov} en la página «{pagina}» (proveedores de IA) o pedime que lo agregue yo: lo confirmás una vez desde el correo que te manda Nonimo. Tus otros proveedores siguen funcionando. Después sigo yo."
+  },
+  "de": {
+    "install_keys_rota": "Dieser Ordner hat in Ihrem Gateway schon seine App {nombre}: Sie bekommt einen neuen Schlüssel, und der bisherige funktioniert kurz danach nicht mehr (ich sage Ihnen die genaue Uhrzeit). Wenn ein Server oder ein Deployment ihn nutzt, müssen Sie ihn dort aktualisieren.",
+    "rot_reconexion": "Dieses Projekt hat jetzt einen neuen Zugangsschlüssel. Der bisherige funktioniert ab {hora} Uhr nicht mehr: Wenn ein Server oder ein Deployment ihn nutzt, ersetzen Sie ihn dort durch den neuen aus der .env dieses Projekts.",
+    "rot_reconexion_ya": "Dieses Projekt hat jetzt einen neuen Zugangsschlüssel, und der bisherige funktioniert nicht mehr: Wenn ein Server oder ein Deployment ihn nutzt, ersetzen Sie ihn dort durch den neuen aus der .env dieses Projekts.",
+    "c_prov_no_servido": "Ihr Gateway hat {prov} noch nicht, daher kann dieser Schlüssel nicht hinein. Fügen Sie {prov} auf der Seite „{pagina}“ hinzu (KI-Anbieter) oder bitten Sie mich darum: Sie bestätigen es einmal über die E-Mail, die Nonimo Ihnen schickt. Ihre anderen Anbieter funktionieren weiter. Danach mache ich weiter."
+  },
+  "fr": {
+    "install_keys_rota": "Ce dossier a déjà son application {nombre} dans votre Gateway : elle reçoit une nouvelle clé, et l’ancienne cesse de fonctionner peu après (je vous donnerai l’heure exacte). Si un serveur ou un déploiement l’utilise, il faudra la mettre à jour là-bas.",
+    "rot_reconexion": "Ce projet a maintenant une nouvelle clé d’accès. L’ancienne cesse de fonctionner à {hora} : si un serveur ou un déploiement l’utilise, remplacez-la là-bas par la nouvelle, qui est dans le .env de ce projet.",
+    "rot_reconexion_ya": "Ce projet a maintenant une nouvelle clé d’accès, et l’ancienne ne fonctionne plus : si un serveur ou un déploiement l’utilise, remplacez-la là-bas par la nouvelle, qui est dans le .env de ce projet.",
+    "c_prov_no_servido": "Votre Gateway n’a pas encore {prov}, donc cette clé ne peut pas y entrer. Ajoutez {prov} sur la page « {pagina} » (fournisseurs d’IA), ou demandez-moi de l’ajouter : vous le confirmez une fois depuis l’e-mail que Nonimo vous envoie. Vos autres fournisseurs continuent de fonctionner. Ensuite, je continue."
+  },
+  "it": {
+    "install_keys_rota": "Questa cartella ha già la sua app {nombre} nel tuo Gateway: riceve una nuova chiave e quella precedente smette di funzionare poco dopo (ti dirò l’ora esatta). Se la usa un server o un deploy, dovrai aggiornarla lì.",
+    "rot_reconexion": "Questo progetto ha ora una nuova chiave di accesso. Quella precedente smette di funzionare alle {hora}: se la usa un server o un deploy, aggiornala lì con quella nuova del .env di questo progetto.",
+    "rot_reconexion_ya": "Questo progetto ha ora una nuova chiave di accesso e quella precedente non funziona più: se la usa un server o un deploy, aggiornala lì con quella nuova del .env di questo progetto.",
+    "c_prov_no_servido": "Il tuo Gateway non ha ancora {prov}, quindi quella chiave non può entrare. Aggiungi {prov} nella pagina «{pagina}» (fornitori di IA) o chiedimi di aggiungerlo: lo confermi una volta dall’email che ti manda Nonimo. Gli altri fornitori continuano a funzionare. Poi vado avanti io."
+  },
+  "pt": {
+    "install_keys_rota": "Esta pasta já tem a sua aplicação {nombre} no seu Gateway: recebe uma chave nova e a anterior deixa de funcionar pouco depois (digo-lhe a hora exata). Se um servidor ou uma implementação a usar, terá de a atualizar lá.",
+    "rot_reconexion": "Este projeto já tem uma chave de acesso nova. A anterior deixa de funcionar às {hora}: se um servidor ou uma implementação a usar, atualize-a lá com a nova do .env deste projeto.",
+    "rot_reconexion_ya": "Este projeto já tem uma chave de acesso nova e a anterior já não funciona: se um servidor ou uma implementação a usar, atualize-a lá com a nova do .env deste projeto.",
+    "c_prov_no_servido": "O seu Gateway ainda não tem {prov}, por isso essa chave não pode entrar. Adicione {prov} na página «{pagina}» (fornecedores de IA) ou peça-me para o adicionar: confirma uma vez a partir do e-mail que o Nonimo lhe envia. Os seus outros fornecedores continuam a funcionar. Depois continuo eu."
+  },
+  "pt-br": {
+    "install_keys_rota": "Esta pasta já tem o app {nombre} no seu Gateway: ele recebe uma chave nova e a anterior para de funcionar pouco depois (eu te digo o horário exato). Se um servidor ou um deploy usa essa chave, você vai precisar atualizar lá.",
+    "rot_reconexion": "Este projeto agora tem uma chave de acesso nova. A anterior para de funcionar às {hora}: se um servidor ou um deploy usa essa chave, atualize lá com a nova do .env deste projeto.",
+    "rot_reconexion_ya": "Este projeto agora tem uma chave de acesso nova e a anterior não funciona mais: se um servidor ou um deploy usa essa chave, atualize lá com a nova do .env deste projeto.",
+    "c_prov_no_servido": "Seu Gateway ainda não tem {prov}, então essa chave não pode entrar. Adicione {prov} na página “{pagina}” (provedores de IA) ou peça para eu adicionar: você confirma uma vez pelo e-mail que o Nonimo envia. Seus outros provedores continuam funcionando. Depois eu sigo."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_025D)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({

@@ -15,7 +15,9 @@ on the Nonimo page. It puts the Gateway keys in the project's .env, moves the pr
 Gateway. If the provider key is not in the project it opens the person's Nonimo panel, prints where to create the key and comes back
 (exit code 2: show its message, then run the same command again right away; each run waits about a minute). Never ask for the key in
 the chat, never ask them to edit .env. Exit code 3 = it waited 30 minutes and stopped: show its message and run it again ONLY when the
-person says the key is saved. If it says the folder has no app
+person says the key is saved. Exit code 4 = the project's provider is not in this Gateway yet: show its message; if the person
+asks you to add it, run the gateway_action add_provider line it prints (they confirm it once by email), then run conectar again. Exit code 4 = the project's provider is not in this Gateway yet: show its message; if the person
+asks you to add it, run the gateway_action add_provider line it prints (they confirm it once by email), then run conectar again. If it says the folder has no app
 code, do not create or change files: run `--terminar` as it prints. Only after "✓ Test" change the app as it prints (only base URL and key; already confirmed: do not ask again, show what you
 changed), then, LAST, run `npx -y @nonimo/mcp@0.2 conectar --terminar --idioma <the person's language>` and show the person the
 message it prints exactly as it is (see "The end" below).

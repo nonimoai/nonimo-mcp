@@ -159,6 +159,8 @@ function local(m) {
   return cod && Number.isFinite(k) && k > 0.3 && k < 3 ? { currency: cod, per_usd: k } : null;
 }
 /** (Joaquín: in Europe only €, in Australia only AUD) The amount the PERSON should hear: in their market's currency when known. */
+/** HH:MM in this computer's time zone (the person's), or ''. */
+export const horaLocal = (ms) => { if (!Number.isFinite(ms)) return ''; const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function gastoVisible(ctx, usd, L) {
   // Converted from the raw USD (rounding twice would move the cents). `say` is for the person: the catalogue, in their language.
   if (!Number.isFinite(usd) || usd < 0) return null;
@@ -412,9 +414,12 @@ export const H_MAS = {
       if (sirve && !sirve.includes(k.prov)) return h.mal(ctx, 'provider_not_served_by_this_gateway', { provider: k.prov, served: sirve, hint: `${k.P.nombre} is not in this Gateway yet: gateway_action add_provider adds it, or call install_keys without provider. Nothing was asked or written.` });
     }
     const base = { accion: cambia ? T(ctx.env, 'reemplazar', { antes }) : T(ctx.env, 'usar2'), gw: c.gw.base, cuenta: c.correo ?? T(ctx.env, 'cuenta_aqui'), carpeta: carpetaVisible(ctx.cwd) };
-    const pregunta = k ? T(ctx.env, 'install_keys_prov', { ...base, prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen }) : T(ctx.env, 'install_keys', base);
+    // (0.2.5, segunda revisión) This folder already has its app: reconnecting ROTATES its key. Never in silence: the question says so.
+    const yaTenia = leerAppDe(ctx.env, c.gw, ctx.cwd);
+    const pregunta = [k ? T(ctx.env, 'install_keys_prov', { ...base, prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen }) : T(ctx.env, 'install_keys', base),
+      yaTenia ? T(ctx.env, 'install_keys_rota', { nombre: yaTenia.nombre || yaTenia.id }) : null].filter(Boolean).join(' ');
     const conf = await confirmar(ctx, 'install_keys', args, pregunta,
-      { gw: c.gw.base, op: 'conectar', ...(k ? { p: k.prov, v: k.huella, enProyecto: k.origen !== 'environment' } : {}) }, (o, e) => h.res(ctx, o, e));
+      { gw: c.gw.base, op: 'conectar', ...(k ? { p: k.prov, v: k.huella, enProyecto: k.origen !== 'environment' } : {}), ...(yaTenia ? { rota: yaTenia.id } : {}) }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'install_keys')) return h.mal(ctx, 'rate_limited_here');
     // (0.2.5, B-05) A panel key this computer already keeps for THIS Gateway (a second project, or the same one again): no `claves` call,
@@ -455,12 +460,15 @@ export const H_MAS = {
     // (0.2.5, revisión) The SAME folder again (reconnecting, keys rotated…): its app is ROTATED, not a new one (the Gateway allows 50).
     // A new app: named after the folder, with « (2)»… when another live app already has that name.
     const pa = panel(c.gw, pk);
-    let claveApp = null; let porQueNoApp = null; let nombreApp = null; let rotada = false;
+    let claveApp = null; let porQueNoApp = null; let nombreApp = null; let rotada = false; let anteriorHasta = null;
     const claveDeLaRespuesta = (ap) => { const x = String(ap.json?.clave ?? ''); ctx.secretos.apuntar(x); return /^nmo_[0-9a-f]{40}$/.test(x) ? x : null; };
-    const yaTenia = leerAppDe(ctx.env, c.gw, ctx.cwd);
     if (yaTenia) {
       const ro = await pa.post('/api/aplicaciones', { accion: 'rotar', id: yaTenia.id, confirmar: true });
-      if (ro.codigo === 200 && claveDeLaRespuesta(ro)) { claveApp = claveDeLaRespuesta(ro); nombreApp = String(ro.json?.nombre ?? yaTenia.nombre); rotada = true; }
+      if (ro.codigo === 200 && claveDeLaRespuesta(ro)) {
+        claveApp = claveDeLaRespuesta(ro); nombreApp = String(ro.json?.nombre ?? yaTenia.nombre); rotada = true;
+        const t = Date.parse(String(ro.json?.anterior_hasta ?? ''));
+        anteriorHasta = Number.isFinite(t) && t > Date.now() ? t : null;
+      }
       else olvidarAppDe(ctx.env, c.gw, ctx.cwd);   // revoked in the panel, or gone: a new one
     }
     if (!claveApp) {
@@ -482,7 +490,9 @@ export const H_MAS = {
     if (deNonimo) await c.w('claves_guardadas');
     // (0.2.5, B-02) No «step 1 done» on the Nonimo page for the NONIMO_ keys: step 1 is the provider key in the Gateway (below, or conectar).
     const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(clave)})`], gitignore: gi, panel_key_saved_in: donde,
-      app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' } };
+      app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true, previous_key_works_until: anteriorHasta ? new Date(anteriorHasta).toISOString() : null } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' },
+      // (0.2.5, segunda revisión) After a rotation, when the previous key of this project stops working (local time), for a server or a deployment.
+      ...(rotada ? { tell_the_person: paraLaPersona(ctx, anteriorHasta ? 'rot_reconexion' : 'rot_reconexion_ya', { hora: horaLocal(anteriorHasta) }) } : {}) };
     if (!k) return h.res(ctx, { ...hecho, next: 'set_provider_key if the project has the provider key, then test. If it does not: open_panel (the person pastes the key in step 1 of their panel; never in the chat), then wait with status until provider_key_in_gateway says true. The app is changed only after the test passes.' });
     // The provider key, already confirmed in the same window. The keys above are saved whatever happens here.
     const p = panel(c.gw, pk);

@@ -37,7 +37,8 @@ before(async () => {
       if (q.url === '/v1/gwagente') {
         if (c.accion === 'iniciar') { G.iniciar.push(c); return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000 }); }
         if (c.accion === 'recoger') return G.aprobado ? j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar' }) : j(409, { ok: false, error: 'pendiente' });
-        if (c.accion === 'avance') return G.avanceViejo && (c.motivo || c.proveedor) ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true });
+        // The deployed Worker refuses any field it does not know (CLAVES_DEL_CUERPO): `espera` too, until the Workers piece adds it.
+        if (c.accion === 'avance') return (G.avanceViejo && (c.motivo || c.proveedor)) || (G.sinEspera && 'espera' in c) ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true });
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: `http://${host}/#entrada=${'E'.repeat(32)}` });
         if (c.accion === 'estado') return j(200, { ok: true, estado: 'en_uso', url_base: `http://${host}/v1` });
@@ -266,7 +267,7 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/);
   assert.equal(G.recibido.find((x) => x.url === '/api/aplicaciones' && x.cuerpo?.accion === 'crear')?.cuerpo.nombre, 'mi-app');
   // B-02: «your turn», never a false ✓ (no hechos:1 without the key in the Gateway).
-  assert.deepEqual(avances().map((x) => [x.hechos, x.motivo ?? null, x.proveedor ?? null]), [[0, 'sin_clave', 'openai']]);
+  assert.deepEqual(avances().map((x) => [x.hechos, x.motivo ?? null, x.proveedor ?? null, x.espera ?? null]), [[0, 'sin_clave', 'openai', true]], '«I am waiting» (espera) only here');
   // Still not saved: the next run keeps waiting, without opening the panel again or repeating the message.
   const c = await correr(['--esperar', '0', '--idioma', 'es'], { h, cwd: d, extra: ABRE });
   assert.equal(c.codigo, 2, c.salida);
@@ -493,4 +494,45 @@ test('revisión 5: an empty folder never assumes OpenAI — the Gateway\'s provi
   const e = await correr(['--esperar', '0', '--idioma', 'en'], { h: h2, cwd: d2, extra: ABRE });
   assert.match(e.salida, /✓ Your Claude \(Anthropic\) key is in your Gateway\./);
   assert.ok(!/Your OpenAI key/.test(e.salida));
+});
+
+// ── 0.2.5 (segunda revisión) ───────────────────────────────────────────────────────────────────────────────────────────────────────
+test('segunda revisión 4: `espera:true` goes ONLY with conectar\'s «no key» notice; a Worker that does not know the field still gets the notice', { timeout: 60000 }, async () => {
+  reiniciar(); G.sinEspera = true;
+  const p = proyectoSinClave();
+  await hastaLaEspera(p, 'en');
+  const av = G.recibido.filter((x) => x.cuerpo?.accion === 'avance').map((x) => x.cuerpo);
+  assert.deepEqual(av.map((x) => [x.hechos, x.motivo, 'espera' in x]), [[0, 'sin_clave', true], [0, 'sin_clave', false]], 'refused with espera → the same notice again without it');
+  G.sinEspera = false;
+  // Never from anywhere else: the only `espera: true` in the package is conectar's wait.
+  for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) {
+    const s = fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+    const n = (s.match(/espera: true/g) ?? []).length;
+    if (f === 'conectar.mjs') assert.equal(n, 1, f); else if (f === 'confirmar.mjs') assert.equal(n, 1, `${f}: only the sender itself`); else assert.equal(n, 0, f);
+  }
+  assert.match(fs.readFileSync(new URL('../src/conectar.mjs', import.meta.url), 'utf8'), /motivo: 'sin_clave', proveedor: prov, espera: true/);
+});
+
+test('segunda revisión 2: a provider this Gateway does not have → the Gateway keys still go in, a clear message (which one, two ways to add it), exit 4', { timeout: 60000 }, async () => {
+  for (const conClave of [true, false]) {
+    reiniciar();
+    const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-mistral-')));
+    const d = path.join(h, 'app-mistral'); fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, 'app.py'), 'from mistralai import Mistral\nclient = Mistral()\n');
+    if (conClave) fs.writeFileSync(path.join(d, '.env'), `MISTRAL_API_KEY=${'m'.repeat(32)}\n`);
+    const a = await correr(['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'es', '--proveedor', 'mistral'], { h, cwd: d });
+    assert.equal(a.codigo, 2, a.salida);
+    G.aprobado = true;
+    const b = await correr(['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'es', '--proveedor', 'mistral', '--json'], { h, cwd: d });
+    assert.equal(b.codigo, 4, b.salida);
+    const j = JSON.parse(b.salida.trim().split('\n').at(-1));
+    assert.equal(j.status, 'provider_not_in_this_gateway'); assert.deepEqual(j.add_with, { tool: 'gateway_action', action: 'add_provider', provider: 'mistral' });
+    const t = await correr(['--esperar', '0', '--idioma', 'es', '--proveedor', 'mistral'], { h, cwd: d });
+    assert.equal(t.codigo, 4);
+    assert.match(t.salida, /Tu Gateway aún no tiene Mistral, así que esa clave no puede entrar\. Añade Mistral en la página «Tu Gateway» \(proveedores de IA\) o pídeme que lo añada yo/);
+    assert.match(t.salida, /tool gateway_action '\{"action":"add_provider","provider":"mistral"\}'/);
+    assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/, `${conClave}: the Gateway keys are in, nothing left half done`);
+    assert.ok(!G.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel'), 'no wait for a key that cannot go in');
+    sinSecretos(t.salida);
+  }
 });

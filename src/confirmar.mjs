@@ -101,15 +101,20 @@ const carpetaParaLaPagina = (d) => { let r = String(d ?? ''); try { r = fs.realp
  * `motivo`/`proveedor` still accepts the call.
  * Best effort: a Worker that does not know `avance` (or an approval without a device) changes nothing.
  */
-export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, proveedor = null }) {
+export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, proveedor = null, espera = false }) {
   const gwId = gw?.id;
   const a = Object.values(vivos(leerJ(fAprobadas(ctx.env)))).filter((x) => x.gw === gwId && /^[0-9a-f]{64}$/.test(String(x.dispositivo))).at(-1);
   if (!a) return { reported: false };
   const base = a.api ?? apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, gw));
   if (!base) return { reported: false };
   ctx.secretos?.apuntar?.(a.dispositivo);
-  const r = await api(base).post('/v1/gwagente', { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}),
-    ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}) }).catch(() => ({ codigo: 0 }));
+  const cuerpo = { accion: 'avance', dispositivo: a.dispositivo, hechos, ...(tapados != null ? { tapados } : {}), ...(motivo ? { motivo } : {}),
+    ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}) };
+  // (0.2.5, segunda revisión) `espera: true` = the connector IS waiting on its own for the key (only from conectar's wait, never from `test`),
+  // so the Nonimo page may say «your assistant will carry on by itself». The Workers deployed today refuse an unknown field (400
+  // campo_desconocido): then the same notice goes again without it, as before.
+  let r = await api(base).post('/v1/gwagente', espera ? { ...cuerpo, espera: true } : cuerpo).catch(() => ({ codigo: 0 }));
+  if (espera && r.codigo === 400 && String(r.json?.error ?? '') === 'campo_desconocido') r = await api(base).post('/v1/gwagente', cuerpo).catch(() => ({ codigo: 0 }));
   const e = String(r.json?.error ?? '');
   // (AG-10 F03) The provider key is still on its way to the Gateway: the Worker says so and when to try again.
   const aplicando = r.codigo === 200 && r.json?.aplicando === true;
@@ -134,13 +139,16 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, proveedor, clave
   // (0.2.5, B-03) The Worker no longer names `pagina` (gwagente.js:287, ARR-1A), so `abierta` is always false and the connector cannot
   // know which way the person will confirm: ONE sentence covers both («Tu Gateway» open → compare and click; closed → the email, type
   // it), with the REAL page title, button and email subject of their market, in their language.
-  const nombres = nombresDelMercado(env, ctx.idioma);
+  const nombresDeLaPersona = nombresDelMercado(env, ctx.idioma);
+  // (0.2.5, segunda revisión) With the holder's `lengua` the page, its button and the email are all in THAT language (the email opens the page).
+  const nombresPara = (p) => (p.mercado ? nombresDelMercado({}, p.mercado) : nombresDeLaPersona);
+  const nombres = nombresDeLaPersona;
   const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
     summary: resumen ? limpio(resumen) : undefined,
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
-    tell_the_person: T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombres, ...(p.mercado ? { asunto: nombresDelMercado({}, p.mercado).asunto } : {}) }),
+    tell_the_person: T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) }),
     next: esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
       : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
