@@ -9,6 +9,10 @@
   (`panel_key_rejected`), a Gateway that does not answer (`gateway_unreachable`) and a provider the Gateway does not serve
   (`provider_not_served_by_this_gateway`, with how to add it: one email link to the account holder) are said at once, never waited
   for, and nothing is opened.
+- Replacing a key names the panel's real places: the provider's section by its title (the host, or «name · host» with several
+  outputs), and a key set on the Gateway's server is changed on the «Your Gateway» page (the panel has no «Replace key» for it).
+- A hosted Gateway from 0.1.13 can also turn on Gemini, Mistral or Azure OpenAI from step 1 of its panel («Turn on {p}»): said as the
+  second way. Claude not served → `gateway_action set_providers` with `claude=anthropic` (never `add_provider anthropic`).
 - README: Claude Desktop installs the extension from
   https://github.com/nonimoai/nonimo-mcp/releases/latest/download/nonimo.mcpb.
 

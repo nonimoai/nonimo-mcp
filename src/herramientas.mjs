@@ -17,13 +17,13 @@ import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
 import { guardarCopia } from './deshacer.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
-import { texto as T, paraLaPersona, catalogo } from './textos.mjs';
+import { texto as T, paraLaPersona, catalogo, lenguaDe } from './textos.mjs';
 import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
 import { avance } from './confirmar.mjs';
-import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
+import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, versionAlMenos, OPCION_DEL_PANEL, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -679,6 +679,14 @@ Object.assign(H, H2, H3);
  * Otherwise: the panel opened, «your turn» on the Nonimo page, a mark for `status` (step 1 when the key appears, «I stopped waiting» after
  * MINUTOS_ESPERANDO_LA_CLAVE) and the guided message for the person. → the fields to add to the answer.
  */
+/** The title of this provider's section in the panel's Settings, as the panel writes it (panel.js: h3 = the host; «name · host» with several
+ *  OpenAI-style outputs; Claude: its host). Data from /api/ajustes, so only plain host-like text. */
+function apartadoDelPanel(A, prov, salidas) {
+  const ok = (x) => (typeof x === 'string' && /^[A-Za-z0-9 ._:()-]{1,80}$/.test(x) ? x : null);
+  if (prov === 'anthropic') return ok(A.proveedor?.anthropic);
+  if (salidas > 1) { const x = Array.isArray(A.proveedores) ? A.proveedores.find((p) => p?.id === prov && p?.puerta !== 'anthropic') : null; return x && ok(x.nombre) && ok(x.host) ? `${x.nombre} · ${x.host}` : null; }
+  return ok(A.proveedor?.openai);
+}
 async function esperarLaClave(ctx, gw, pk, prov, variable, op = 'poner_clave') {
   // (0.2.6, Antigravity 6) The panel first: a refused panel key, a Gateway that does not answer or a provider it does not serve are SAID,
   // never waited for (and nothing is opened). `{fallo}` → the caller turns it into its error.
@@ -687,21 +695,34 @@ async function esperarLaClave(ctx, gw, pk, prov, variable, op = 'poner_clave') {
   if (aj.codigo !== 200) return { fallo: 'gateway_unreachable' };
   const A = aj.json ?? {};
   const provs = proveedoresDe(A);
-  if (!servidos(A).includes(prov)) return { fallo: 'provider_not_served_by_this_gateway', served: servidos(A),
-    tell_the_person: paraLaPersona(ctx, 'c_prov_no_servido', { prov: nombreDe(prov) }),
-    hint: `${nombreDe(prov)} is not in this Gateway yet, so its key cannot go in (on any panel version). If the person asks you to add it: gateway_action add_provider ${prov} (no code: the account holder confirms it from the one-time email link; then the Gateway takes a few minutes; status shows it in providers_served). Then call this tool again.` };
+  if (!servidos(A).includes(prov)) {
+    // (revisión de 094a5cc) A hosted Gateway from 0.1.13 also has «Turn on {p}» in step 1 of its panel (Gemini, Mistral, Azure OpenAI):
+    // the second way, said too. Claude is not an add_provider: it is gateway_action set_providers with claude=anthropic.
+    const activable = A.alojado === true && versionAlMenos(A.version_gateway, '0.1.13') && ['gemini', 'mistral', 'azure-openai'].includes(prov);
+    const opcion = OPCION_DEL_PANEL[prov] ?? nombreDe(prov);
+    const como = prov === 'anthropic'
+      ? 'gateway_action with action set_providers, providers = the OpenAI-style providers it has now (status: providers_served, main first) and claude=anthropic'
+      : `gateway_action add_provider with provider ${prov}`;
+    return { fallo: 'provider_not_served_by_this_gateway', served: servidos(A),
+      tell_the_person: [paraLaPersona(ctx, 'c_prov_no_servido', { prov: nombreDe(prov) }), ...(activable ? [T(lenguaDe(ctx), 'c_prov_activar', { opcion, activar: T(lenguaDe(ctx), 'pn_activar', { opcion }) })] : [])].join(' '),
+      hint: `${nombreDe(prov)} is not in this Gateway yet, so its key cannot go in (on any panel version). If the person asks you to add it: ${como} (no code: the account holder confirms it from the one-time email link; then the Gateway takes a few minutes; status shows it in providers_served). Then call this tool again.` };
+  }
   const salidas = provs.filter((x) => x.puerta === 'openai').length;
+  // (revisión de 094a5cc) The panel's own facts for this provider: a key set on the server (no «Replace key» there) and its section's title.
+  const servidor = prov === 'anthropic' ? A.proveedor?.clave_anthropic_del_entorno === true
+    : (salidas > 1 ? (Array.isArray(A.proveedores) && A.proveedores.some((x) => x?.id === prov && x?.clave_del_entorno === true)) : A.proveedor?.clave_openai_del_entorno === true);
+  const tieneClave = servidor || provs.some((x) => x.id === prov && x.clave);
   // (0.2.6, Antigravity 6) Replacing: the OLD key in the panel is not the new one. Open the panel and say where to replace it; no wait
   // (the panel cannot tell old from new) and no «step 1» (it was already done).
-  if (op === 'cambiar_clave' && provs.some((x) => x.id === prov && x.clave)) {
+  if (op === 'cambiar_clave' && tieneClave) {
     const abierto = await abrirElPanel(ctx);
-    const guia = guiaCambiarClave(ctx, { prov, panel: abierto, salidas });
-    return { provider_key: { provider: prov, variable, in_project: false, old_key_in_gateway: true }, waiting_for_the_new_key: true,
+    const guia = guiaCambiarClave(ctx, { prov, panel: abierto, salidas, apartado: apartadoDelPanel(A, prov, salidas), servidor });
+    return { provider_key: { provider: prov, variable, in_project: false, old_key_in_gateway: true, ...(servidor ? { set_on_the_server: true } : {}) }, waiting_for_the_new_key: true,
       panel_opened: abierto.opened === true, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
       tell_the_person: guia.lineas.join('\n'),
       next: `Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it. Do not call status in a loop: the panel cannot tell the old key from the new one. When the person says they have replaced it, test with provider ${prov}.` };
   }
-  if (provs.some((x) => x.id === prov && x.clave)) {
+  if (tieneClave) {
     await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
     return { provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` };
   }

@@ -1330,7 +1330,11 @@ const NUEVOS_026 = {
     "pn_varios": "Several AI providers on this Gateway",
     "pn_cambiar": "Replace key",
     "sk_crear_nueva": "First create the new key on your AI provider’s page and copy it:",
-    "sk_cambiar": "Your {prov} key is already saved in your Gateway. To replace it, go to “{ajustes}” → “{seccion}”, paste the new key in the {prov} section and click “{boton}”. Tell me when it is done and I will run the test."
+    "sk_cambiar": "Then go to “{ajustes}” → “{seccion}”, paste the new key in the “{apartado}” section and click “{boton}”. Tell me when it is done and I will run the test.",
+    "sk_cambiar_ya": "Your {prov} key is already saved in your Gateway: replace it with a new one.",
+    "sk_cambiar_servidor": "Your {prov} key is set on your Gateway’s server, so it can’t be replaced from the dashboard: change it on the “{pagina}” page (the dashboard can email you the link). Tell me when it is done and I will run the test.",
+    "pn_activar": "Turn on {opcion}",
+    "c_prov_activar": "Or, in step 1 of “Get started” in your dashboard, choose “{opcion}” under “AI provider” and click “{activar}”: the account holder confirms it from an email too."
   },
   "es": {
     "pn_ajustes": "Ajustes",
@@ -1338,7 +1342,11 @@ const NUEVOS_026 = {
     "pn_varios": "Varios proveedores de IA en este Gateway",
     "pn_cambiar": "Cambiar clave",
     "sk_crear_nueva": "Primero crea la clave nueva en la página de tu proveedor de IA y cópiala:",
-    "sk_cambiar": "Tu clave de {prov} ya está guardada en tu Gateway. Para cambiarla, ve a «{ajustes}» → «{seccion}», pega la clave nueva en el apartado de {prov} y haz clic en «{boton}». Avísame cuando lo hayas hecho y hago la prueba."
+    "sk_cambiar": "Después ve a «{ajustes}» → «{seccion}», pega la clave nueva en el apartado «{apartado}» y haz clic en «{boton}». Avísame cuando lo hayas hecho y hago la prueba.",
+    "sk_cambiar_ya": "Tu clave de {prov} ya está guardada en tu Gateway: vas a sustituirla por una nueva.",
+    "sk_cambiar_servidor": "Tu clave de {prov} está puesta en el servidor de tu Gateway, así que no se puede cambiar desde el panel: se cambia en la página «{pagina}» (el panel te manda el enlace por correo). Avísame cuando lo hayas hecho y hago la prueba.",
+    "pn_activar": "Activar {opcion}",
+    "c_prov_activar": "O bien, en el paso 1 de «Primeros pasos» de tu panel, elige «{opcion}» en «Proveedor de IA» y haz clic en «{activar}»: el titular de la cuenta también lo confirma desde un correo."
   },
   "es-vos": {
     "pn_ajustes": "Configuración",
@@ -1346,7 +1354,11 @@ const NUEVOS_026 = {
     "pn_varios": "Varios proveedores de IA en este Gateway",
     "pn_cambiar": "Cambiar clave",
     "sk_crear_nueva": "Primero creá la clave nueva en la página de tu proveedor de IA y copiala:",
-    "sk_cambiar": "Tu clave de {prov} ya está guardada en tu Gateway. Para cambiarla, andá a «{ajustes}» → «{seccion}», pegá la clave nueva en la sección de {prov} y hacé clic en «{boton}». Avisame cuando lo hayas hecho y hago la prueba."
+    "sk_cambiar": "Después andá a «{ajustes}» → «{seccion}», pegá la clave nueva en la sección «{apartado}» y hacé clic en «{boton}». Avisame cuando lo hayas hecho y hago la prueba.",
+    "sk_cambiar_ya": "Tu clave de {prov} ya está guardada en tu Gateway: la vas a reemplazar por una nueva.",
+    "sk_cambiar_servidor": "Tu clave de {prov} está configurada en el servidor de tu Gateway, así que no se puede cambiar desde el panel: se cambia en la página «{pagina}» (el panel te manda el enlace por correo). Avisame cuando lo hayas hecho y hago la prueba.",
+    "pn_activar": "Activar {opcion}",
+    "c_prov_activar": "O, en el paso 1 de «Primeros pasos» de tu panel, elegí «{opcion}» en «Proveedor de IA» y hacé clic en «{activar}»: el titular de la cuenta también lo confirma desde un correo."
   },
   "de": {
     "pn_ajustes": "Einstellungen",
@@ -1354,7 +1366,11 @@ const NUEVOS_026 = {
     "pn_varios": "Mehrere KI-Anbieter in diesem Gateway",
     "pn_cambiar": "Schlüssel ersetzen",
     "sk_crear_nueva": "Erstellen Sie zuerst auf der Seite Ihres KI-Anbieters den neuen Schlüssel und kopieren Sie ihn:",
-    "sk_cambiar": "Ihr Schlüssel für {prov} ist bereits in Ihrem Gateway gespeichert. Um ihn zu ersetzen, gehen Sie zu „{ajustes}“ → „{seccion}“, fügen Sie den neuen Schlüssel im Abschnitt {prov} ein und klicken Sie auf „{boton}“. Sagen Sie mir Bescheid, wenn das erledigt ist, dann starte ich den Test."
+    "sk_cambiar": "Gehen Sie dann zu „{ajustes}“ → „{seccion}“, fügen Sie den neuen Schlüssel im Abschnitt „{apartado}“ ein und klicken Sie auf „{boton}“. Sagen Sie mir Bescheid, wenn das erledigt ist, dann starte ich den Test.",
+    "sk_cambiar_ya": "Ihr Schlüssel für {prov} ist bereits in Ihrem Gateway gespeichert: Sie ersetzen ihn durch einen neuen.",
+    "sk_cambiar_servidor": "Ihr Schlüssel für {prov} ist auf dem Server Ihres Gateways hinterlegt und lässt sich daher nicht im Dashboard ersetzen: Er wird auf der Seite „{pagina}“ geändert (das Dashboard schickt Ihnen den Link per E-Mail). Sagen Sie mir Bescheid, wenn das erledigt ist, dann starte ich den Test.",
+    "pn_activar": "{opcion} aktivieren",
+    "c_prov_activar": "Oder wählen Sie in Ihrem Dashboard in Schritt 1 unter „Erste Schritte“ bei „KI-Anbieter“ die Option „{opcion}“ und klicken Sie auf „{activar}“: Auch in diesem Fall bestätigt der Kontoinhaber dies per E-Mail."
   },
   "fr": {
     "pn_ajustes": "Réglages",
@@ -1362,7 +1378,11 @@ const NUEVOS_026 = {
     "pn_varios": "Plusieurs fournisseurs d’IA sur ce Gateway",
     "pn_cambiar": "Remplacer la clé",
     "sk_crear_nueva": "Créez d’abord la nouvelle clé sur la page de votre fournisseur d’IA et copiez-la :",
-    "sk_cambiar": "Votre clé {prov} est déjà enregistrée dans votre Gateway. Pour la remplacer, allez dans « {ajustes} » → « {seccion} », collez la nouvelle clé dans la section {prov} et cliquez sur « {boton} ». Dites-moi quand c’est fait et je lance le test."
+    "sk_cambiar": "Allez ensuite dans « {ajustes} » → « {seccion} », collez la nouvelle clé dans la section « {apartado} » et cliquez sur « {boton} ». Dites-moi quand c’est fait et je lance le test.",
+    "sk_cambiar_ya": "Votre clé {prov} est déjà enregistrée dans votre Gateway : vous allez la remplacer par une nouvelle.",
+    "sk_cambiar_servidor": "Votre clé {prov} est définie sur le serveur de votre Gateway, elle ne peut donc pas être remplacée depuis le tableau de bord : elle se change sur la page « {pagina} » (le tableau de bord vous envoie le lien par e-mail). Dites-moi quand c’est fait et je lance le test.",
+    "pn_activar": "Activer {opcion}",
+    "c_prov_activar": "Ou bien, à l’étape 1 de « Démarrer » dans votre tableau de bord, choisissez « {opcion} » dans « Fournisseur d’IA » et cliquez sur « {activar} » : le titulaire du compte le confirme là aussi par e-mail."
   },
   "it": {
     "pn_ajustes": "Impostazioni",
@@ -1370,7 +1390,11 @@ const NUEVOS_026 = {
     "pn_varios": "Più fornitori di IA su questo Gateway",
     "pn_cambiar": "Sostituisci la chiave",
     "sk_crear_nueva": "Prima crea la nuova chiave nella pagina del tuo fornitore di IA e copiala:",
-    "sk_cambiar": "La tua chiave di {prov} è già salvata nel tuo Gateway. Per sostituirla, vai in «{ajustes}» → «{seccion}», incolla la nuova chiave nella sezione {prov} e fai clic su «{boton}». Dimmi quando hai finito e avvio il test."
+    "sk_cambiar": "Poi vai in «{ajustes}» → «{seccion}», incolla la nuova chiave nella sezione «{apartado}» e fai clic su «{boton}». Dimmi quando hai finito e avvio il test.",
+    "sk_cambiar_ya": "La tua chiave di {prov} è già salvata nel tuo Gateway: la sostituirai con una nuova.",
+    "sk_cambiar_servidor": "La tua chiave di {prov} è impostata sul server del tuo Gateway, quindi non si può sostituire dal pannello: si cambia nella pagina «{pagina}» (il pannello ti manda il link via email). Dimmi quando hai finito e avvio il test.",
+    "pn_activar": "Attiva {opcion}",
+    "c_prov_activar": "Oppure, al passo 1 di «Per iniziare» nel tuo pannello, scegli «{opcion}» in «Fornitore di IA» e fai clic su «{activar}»: anche così il titolare dell’account lo conferma tramite email."
   },
   "pt": {
     "pn_ajustes": "Definições",
@@ -1378,7 +1402,11 @@ const NUEVOS_026 = {
     "pn_varios": "Vários fornecedores de IA neste Gateway",
     "pn_cambiar": "Substituir chave",
     "sk_crear_nueva": "Primeiro crie a nova chave na página do seu fornecedor de IA e copie-a:",
-    "sk_cambiar": "A sua chave de {prov} já está guardada no seu Gateway. Para a substituir, vá a «{ajustes}» → «{seccion}», cole a nova chave na secção {prov} e clique em «{boton}». Diga-me quando tiver terminado e eu faço o teste."
+    "sk_cambiar": "Depois vá a «{ajustes}» → «{seccion}», cole a nova chave na secção «{apartado}» e clique em «{boton}». Diga-me quando tiver terminado e eu faço o teste.",
+    "sk_cambiar_ya": "A sua chave de {prov} já está guardada no seu Gateway: vai substituí-la por uma nova.",
+    "sk_cambiar_servidor": "A sua chave de {prov} está definida no servidor do seu Gateway, por isso não pode ser substituída no painel: muda-se na página «{pagina}» (o painel envia-lhe a ligação por e-mail). Diga-me quando tiver terminado e eu faço o teste.",
+    "pn_activar": "Ativar {opcion}",
+    "c_prov_activar": "Ou, no passo 1 de «Primeiros passos» do seu painel, escolha «{opcion}» em «Fornecedor de IA» e clique em «{activar}»: o titular da conta também confirma por e-mail."
   },
   "pt-br": {
     "pn_ajustes": "Configurações",
@@ -1386,9 +1414,14 @@ const NUEVOS_026 = {
     "pn_varios": "Vários fornecedores de IA neste Gateway",
     "pn_cambiar": "Substituir chave",
     "sk_crear_nueva": "Primeiro crie a nova chave na página do seu provedor de IA e copie a chave:",
-    "sk_cambiar": "Sua chave de {prov} já está salva no seu Gateway. Para substituí-la, vá em “{ajustes}” → “{seccion}”, cole a nova chave na seção {prov} e clique em “{boton}”. Me avise quando terminar e eu faço o teste."
+    "sk_cambiar": "Depois vá em “{ajustes}” → “{seccion}”, cole a nova chave na seção “{apartado}” e clique em “{boton}”. Me avise quando terminar e eu faço o teste.",
+    "sk_cambiar_ya": "Sua chave de {prov} já está salva no seu Gateway: você vai substituí-la por uma nova.",
+    "sk_cambiar_servidor": "Sua chave de {prov} está configurada no servidor do seu Gateway, então não dá para substituí-la pelo painel: ela é trocada na página “{pagina}” (o painel envia o link por e-mail). Me avise quando terminar e eu faço o teste.",
+    "pn_activar": "Ativar {opcion}",
+    "c_prov_activar": "Ou, no passo 1 de “Primeiros passos” do seu painel, escolha “{opcion}” em “Provedor de IA” e clique em “{activar}”: o titular da conta também confirma por e-mail."
   }
 };
+
 for (const [l, t] of Object.entries(NUEVOS_026)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):

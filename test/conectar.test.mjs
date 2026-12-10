@@ -24,7 +24,7 @@ const G = {};
 // (0.2.5) appKeys: the app keys the fake Gateway made (POST /api/aplicaciones crear); appsViejo: a Gateway older than 0.1.11 (404);
 // avanceViejo: a Worker that refuses `motivo`/`proveedor` in `avance` (the 0.2.5 connector must not care); version: the Gateway's.
 const reiniciar = () => Object.assign(G, { aprobado: false, vistas: false, claveOpenai: false, pruebaMal: false, recibido: [], iniciar: [], acceso: ACCESO, panel: PANEL,
-  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false, proveedores: null, ajustesCodigo: 0 });
+  appKeys: new Set(), nApps: 0, appsViejo: false, avanceViejo: false, version: '0.1.12', claveAnthropic: false, proveedores: null, ajustesCodigo: 0, alojado: false, proveedorExtra: null });
 reiniciar();
 
 before(async () => {
@@ -50,7 +50,7 @@ before(async () => {
         if (q.headers.authorization !== `Bearer ${G.panel}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
         if (q.url === '/api/ajustes' && G.ajustesCodigo) return j(G.ajustesCodigo, { error: 'x' });
-        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, ...(G.proveedores ? { proveedores: G.proveedores } : {}), proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true } });
+        if (q.url === '/api/ajustes') return j(200, { version_gateway: G.version, ...(G.alojado ? { alojado: true } : {}), ...(G.proveedores ? { proveedores: G.proveedores } : {}), proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: G.claveAnthropic === true, ...(G.proveedorExtra ?? {}) } });
         if (q.url === '/api/aplicaciones' && c?.accion === 'crear') {
           if (G.appsViejo) return j(404, { error: 'not_found' });
           G.nApps += 1; const clave = `nmo_${String(G.nApps).padStart(40, '0')}`; G.appKeys.add(clave);
@@ -717,7 +717,7 @@ test('0.2.5 Antigravity 2 planted reds: the dead end of 3800973, no «your turn�
     ['sin avisar a la página', 'src/herramientas.mjs', "  await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
     ['sin marca para status', 'src/herramientas.mjs', '  marcarEspera(ctx.env, gw.id, prov);', ''],
     ['sin abrir el panel', 'src/herramientas.mjs', '  const pa = await abrirElPanel(ctx);', '  const pa = {};'],
-    ['clave ya en el panel ignorada', 'src/herramientas.mjs', 'if (provs.some((x) => x.id === prov && x.clave)) {', 'if (false) {'],
+    ['clave ya en el panel ignorada', 'src/herramientas.mjs', '  if (tieneClave) {', '  if (false) {'],
     ['set_provider_key otra vez callejón', 'src/herramientas.mjs', '    if (k.sinClave) {', '    if (false) {'],
     ['sin «he dejado de esperar»', 'src/herramientas.mjs', '    else if (esperaAgotada(marca)) {', '    else if (false) {'],
     ['«he dejado de esperar» cada vez', 'src/herramientas.mjs', '      agotarEspera(ctx.env, gw.id);', ''],
@@ -842,9 +842,22 @@ async function comprobarRevision6(bin) {
   const c1 = await herramienta('change_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
   ok(c1.provider_key?.from !== 'the_panel' && !/^test with provider/.test(String(c1.next)), `change_provider_key does not take the OLD key for the new one (${String(c1._crudo).slice(0, 160)})`);
   ok(nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel') && c1.panel_opened === true, 'change_provider_key opens the panel');
-  ok(/go to “Settings” → “AI providers”, paste the new key in the Claude \(Anthropic\) section and click “Replace key”/.test(String(c1.tell_the_person)), `change_provider_key says where to replace it (${String(c1.tell_the_person).slice(0, 300)})`);
+  ok(/Then go to “Settings” → “AI providers”, paste the new key in the “api\.anthropic\.com” section and click “Replace key”/.test(String(c1.tell_the_person)), `change_provider_key says where to replace it, by the section's real title (${String(c1.tell_the_person).slice(0, 400)})`);
+  ok(/^[^]*Your Claude \(Anthropic\) key is already saved in your Gateway: replace it with a new one\.\nFirst create the new key/.test(String(c1.tell_the_person)), 'the context first, then where to create the new key');
   ok(!nuevo().some((x) => x.cuerpo?.accion === 'avance' && (x.cuerpo.hechos === 1 || x.cuerpo.espera === true)), 'no false «step 1 done», no wait for a key that is already there');
   ok(c1.waiting_for_the_new_key === true && /when the person says .*replaced/i.test(String(c1.next)), 'next: test when the person says it is replaced');
+  // (revisión de 094a5cc) The key set on the server: no «Replace key» in the panel → «Your Gateway».
+  G.proveedorExtra = { clave_anthropic_del_entorno: true }; G.claveAnthropic = false;
+  const c1s = await herramienta('change_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(/set on your Gateway’s server, so it can’t be replaced from the dashboard: change it on the “Your Gateway” page/.test(String(c1s.tell_the_person)) && !/Replace key/.test(String(c1s.tell_the_person)) && c1s.provider_key?.set_on_the_server === true, `server key → «Your Gateway» (${String(c1s.tell_the_person).slice(-300)})`);
+  const c1p = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(c1p.provider_key?.in_gateway === true && /^test with provider anthropic/.test(String(c1p.next)), 'a key set on the server counts as a key in the Gateway (step 1)');
+  G.proveedorExtra = null; G.claveAnthropic = true;
+  // Several OpenAI-style outputs: «Several AI providers on this Gateway» and «name · host».
+  G.proveedores = [{ id: 'openai', nombre: 'OpenAI', host: 'api.openai.com', puerta: 'openai', principal: true, clave: true }, { id: 'gemini', nombre: 'Gemini', host: 'generativelanguage.googleapis.com', puerta: 'openai', clave: true }, { id: 'anthropic', nombre: 'Anthropic', host: 'api.anthropic.com', puerta: 'anthropic', clave: true }];
+  const c1m = await herramienta('change_provider_key', { provider: 'gemini', variable: 'GEMINI_API_KEY' }, o);
+  ok(/“Settings” → “Several AI providers on this Gateway”, paste the new key in the “Gemini · generativelanguage\.googleapis\.com” section/.test(String(c1m.tell_the_person)), `several outputs → its card and «name · host» (${String(c1m.tell_the_person).slice(-300)})`);
+  G.proveedores = null;
   // IMPORTANTE-2 a: the panel key is refused (rotated) → panel_key_rejected, nothing opened, no wait.
   G.claveAnthropic = false;
   const panelBueno = G.panel; G.panel = 'z'.repeat(64); nuevo = desde();
@@ -861,6 +874,14 @@ async function comprobarRevision6(bin) {
   const r2b = await herramienta('install_keys', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
   ok(r2b.provider_key?.error === 'gateway_unreachable' && r2b.waiting_for_the_provider_key === undefined, `install_keys: 503 → said, not waited for (${String(r2b._crudo).slice(0, 160)})`);
   G.ajustesCodigo = 0;
+  // b2 (revisión de 094a5cc): the Gateway really off (connection refused, codigo 0), not a 503.
+  {
+    const puerto = servidor.address().port;
+    await new Promise((r) => { servidor.close(r); servidor.closeAllConnections(); });
+    const r0 = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+    await new Promise((r) => servidor.listen(puerto, '127.0.0.1', r));
+    ok(r0.error === 'gateway_unreachable', `connection refused → gateway_unreachable (${String(r0._crudo).slice(0, 160)})`);
+  }
   // c: a provider this Gateway does not serve (0.1.12 and 0.1.13): first add it (one email to the account holder), never «paste it there».
   for (const v of ['0.1.12', '0.1.13']) {
     G.version = v; nuevo = desde();
@@ -868,7 +889,19 @@ async function comprobarRevision6(bin) {
     ok(r3.error === 'provider_not_served_by_this_gateway' && /gateway_action add_provider/.test(String(r3.hint)), `${v} gemini not served → add it first (${String(r3._crudo).slice(0, 160)})`);
     ok(/Your Gateway does not have Google Gemini yet, so that key cannot go in\. .*you confirm it once from the email Nonimo sends you/.test(String(r3.tell_the_person)), `${v}: the person reads why and how (${r3.tell_the_person})`);
     ok(!nuevo().some((x) => x.cuerpo?.accion === 'entrada_panel' || x.cuerpo?.espera === true), `${v} not served → no panel, no wait`);
+    ok(!/Turn on/.test(String(r3.tell_the_person)), `${v} self-hosted: no «Turn on» (the panel has none there)`);
+    // (revisión de 094a5cc) Hosted, from 0.1.13: the panel's second way, «Turn on Gemini» in step 1.
+    G.alojado = true;
+    const r4 = await herramienta('set_provider_key', { provider: 'gemini', variable: 'GEMINI_API_KEY' }, o);
+    const segunda = /Or, in step 1 of “Get started” in your dashboard, choose “Gemini” under “AI provider” and click “Turn on Gemini”: the account holder confirms it from an email too\./.test(String(r4.tell_the_person));
+    ok(v === '0.1.13' ? segunda : !segunda, `${v} hosted: «Turn on Gemini» only from 0.1.13 (${r4.tell_the_person})`);
+    G.alojado = false;
   }
+  // (revisión de 094a5cc) Claude not served: never «add_provider anthropic» (the tool does not take it): set_providers with claude=anthropic.
+  G.proveedores = [{ id: 'openai', nombre: 'OpenAI', host: 'api.openai.com', puerta: 'openai', principal: true, clave: true }];
+  const r5 = await herramienta('set_provider_key', { provider: 'anthropic', variable: 'ANTHROPIC_API_KEY' }, o);
+  ok(r5.error === 'provider_not_served_by_this_gateway' && /set_providers.*claude=anthropic/.test(String(r5.hint)) && !/add_provider/.test(String(r5.hint)), `Claude not served → set_providers claude=anthropic (${r5.hint})`);
+  G.proveedores = null;
   return mal;
 }
 test('0.2.6 Antigravity 6 (IMPORTANTE-1, 2): change_provider_key never takes the old key; 401, a dead Gateway and a provider not served are said, not waited for', { timeout: 60000 }, async () => {
@@ -884,17 +917,23 @@ test('0.2.6 Antigravity 6 planted reds: the published 0.2.5 (e0c6e15) fails thes
       spawnSync('tar', ['-x', '-C', t0], { input: tar.stdout });
       fs.mkdirSync(path.join(t0, 'test'));
       const m = await comprobarRevision6(path.join(t0, 'bin', 'nonimo-mcp.mjs'));
-      for (const x of [/does not take the OLD key/, /401 → panel_key_rejected/, /503 → gateway_unreachable/, /0\.1\.12 gemini not served/, /0\.1\.13 gemini not served/]) assert.ok(m.some((y) => x.test(y)), `🌱 0.2.5 → ${x} NOT reproduced: ${m.join(' | ')}`);
+      for (const x of [/does not take the OLD key/, /401 → panel_key_rejected/, /503 → gateway_unreachable/, /connection refused → gateway_unreachable/, /0\.1\.12 gemini not served/, /0\.1\.13 gemini not served/]) assert.ok(m.some((y) => x.test(y)), `🌱 0.2.5 → ${x} NOT reproduced: ${m.join(' | ')}`);
     }
   } finally { fs.rmSync(t0, { recursive: true, force: true }); }
   const muta = [
-    ['cambiar toma la clave vieja', 'src/herramientas.mjs', "if (op === 'cambiar_clave' && provs.some((x) => x.id === prov && x.clave)) {", 'if (false) {'],
+    ['cambiar toma la clave vieja', 'src/herramientas.mjs', "if (op === 'cambiar_clave' && tieneClave) {", 'if (false) {'],
     ['cambiar_clave no llega a la espera', 'src/herramientas.mjs', 'await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre, op);', 'await esperarLaClave(ctx, gw, panelKey, k.prov, k.nombre);'],
     ['401 tragado', 'src/herramientas.mjs', "  if (aj.codigo === 401) return { fallo: 'panel_key_rejected' };", ''],
     ['caído tragado', 'src/herramientas.mjs', "  if (aj.codigo !== 200) return { fallo: 'gateway_unreachable' };", ''],
-    ['no servido tragado', 'src/herramientas.mjs', '  if (!servidos(A).includes(prov)) return {', '  if (false) return {'],
+    ['no servido tragado', 'src/herramientas.mjs', '  if (!servidos(A).includes(prov)) {', '  if (false) {'],
     ['install_keys se traga el fallo', 'src/mas.mjs', '      if (w.fallo) return h.res(', '      if (false) return h.res('],
     ['cambiar sin decir dónde', 'src/guia.mjs', "P('sk_cambiar', ", "P('sk_crear', "],
+    ['apartado con el nombre y no el título', 'src/guia.mjs', 'apartado: apartado ?? nombreDe(prov)', 'apartado: nombreDe(prov)'],
+    ['clave del servidor ignorada', 'src/guia.mjs', '  if (servidor) return {', '  if (false) return {'],
+    ['sin «Activar»', 'src/herramientas.mjs', "const activable = A.alojado === true &&", 'const activable = false &&'],
+    ['«Activar» también en 0.1.12', 'src/herramientas.mjs', "versionAlMenos(A.version_gateway, '0.1.13') && ['gemini'", "versionAlMenos(A.version_gateway, '0.1.0') && ['gemini'"],
+    ['Claude con add_provider', 'src/herramientas.mjs', "const como = prov === 'anthropic'", 'const como = false'],
+    ['apagado de verdad tragado', 'src/herramientas.mjs', '  if (aj.codigo !== 200) return { fallo:', '  if (aj.codigo >= 500) return { fallo:'],
   ];
   for (const [que, f, de, a] of muta) {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-r6-'));

@@ -51,12 +51,15 @@ export function guiaSinClave(ctx, { prov = null, panel = {}, version = null, pri
  * it (Settings → AI providers → Replace key, the same in panels 0.1.12 and 0.1.13). Nothing to wait for: the panel cannot tell an old
  * key from a new one, so the person says when it is done. → { lineas, orden }.
  */
-export function guiaCambiarClave(ctx, { prov, panel = {}, salidas = 0 } = {}) {
+export function guiaCambiarClave(ctx, { prov, panel = {}, salidas = 0, apartado = null, servidor = false } = {}) {
   const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
   const orden = [prov, ...Object.keys(PAGINAS_DE_CLAVES).filter((x) => x !== prov)];
-  const lineas = [P(panel.opened ? 'sk_abierto' : 'sk_no_abierto'), ...(!panel.opened && panel.tell_the_person ? [panel.tell_the_person] : []), '',
-    P('sk_crear_nueva'), ...orden.map(lineaDeProveedor), '',
-    P('sk_cambiar', { prov: nombreDe(prov), ajustes: P('pn_ajustes'), seccion: P(Number(salidas) > 1 ? 'pn_varios' : 'pn_proveedores'), boton: P('pn_cambiar') })];
+  const abierto = [P(panel.opened ? 'sk_abierto' : 'sk_no_abierto'), ...(!panel.opened && panel.tell_the_person ? [panel.tell_the_person] : []), ''];
+  // (revisión de 094a5cc) A key set on the Gateway's server has no «Replace key» in the panel (clave.del_entorno): it is changed on «Your
+  // Gateway». Otherwise the section is named as the panel titles it: the provider's host (one output, and Claude), «name · host» (several).
+  if (servidor) return { lineas: [...abierto, P('sk_crear_nueva'), ...orden.map(lineaDeProveedor), '', paraLaPersona(ctx, 'sk_cambiar_servidor', { prov: nombreDe(prov) })], orden };
+  const lineas = [...abierto, P('sk_cambiar_ya', { prov: nombreDe(prov) }), P('sk_crear_nueva'), ...orden.map(lineaDeProveedor), '',
+    P('sk_cambiar', { ajustes: P('pn_ajustes'), seccion: P(Number(salidas) > 1 ? 'pn_varios' : 'pn_proveedores'), apartado: apartado ?? nombreDe(prov), boton: P('pn_cambiar') })];
   return { lineas, orden };
 }
 
