@@ -124,7 +124,7 @@ async function comprobarElFlujo(bin) {
   ok(!G.recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo.motivo === 'sin_clave'), 'key in .env → no sin_clave');
   ok(G.recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo.hechos === 1), 'step 1 reported once the key is in the Gateway');
   ok(nmoEn(b.salida) === 0 && !b.salida.includes('#entrada='), 'no app key printed');
-  const iTest = b.salida.indexOf('✓ Test through the Gateway'); const iApp = b.salida.indexOf('Now change the app');
+  const iTest = b.salida.indexOf('✓ Test through your Gateway'); const iApp = b.salida.indexOf('Now change the app');
   ok(iTest >= 0 && iApp > iTest, 'F04: test first, the app afterwards');
   ok(fs.readFileSync(path.join(d, 'app.py'), 'utf8') === app, 'the command never edits the app');
   ok(/conectar --terminar/.test(b.salida), 'says how to finish');
@@ -145,7 +145,7 @@ async function comprobarElFlujo(bin) {
   ok(G.iniciar.length === antes + 1, 'one new confirmation');
   G.aprobado = true;
   const r2 = await correr(['--gateway', `http://${host}`], { h, cwd: d, bin });
-  ok(r2.codigo === 0 && /✓ Test through the Gateway/.test(r2.salida), `rotated keys → fetched again and tested (got ${r2.codigo}): ${r2.salida}`);
+  ok(r2.codigo === 0 && /✓ Test through your Gateway/.test(r2.salida), `rotated keys → fetched again and tested (got ${r2.codigo}): ${r2.salida}`);
   const env2 = fs.readFileSync(path.join(d, '.env'), 'utf8');
   ok(/NONIMO_GATEWAY_KEY=nmo_/.test(env2) && leerApp(d) !== appAntes && !env2.includes(appAntes) && env2.split('NONIMO_GATEWAY_KEY=').length === 2, 'the old NONIMO_ lines overwritten, once (a new app key)');
   ok(env2.includes(`OPENAI_API_KEY=${OPENAI}`), 'the provider key in .env untouched');
@@ -251,14 +251,14 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   // B-01 (1): the provider is ALWAYS named when linking (the Nonimo page knows which key the person will need).
   assert.equal(G.iniciar[0].proveedor, 'openai'); assert.equal(G.iniciar[0].clave_en_proyecto, undefined);
   // B-03: the code, both ways, in Spanish, with the real names.
-  assert.match(a.salida, /Tell the person \(already in their language\): Código de seguridad: KVNCXW\. Si tienes abierta la página «Tu Gateway», comprueba .* pulsa «Sí, conectar»\. Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y escríbelo allí\./);
+  assert.match(a.salida, /Tell the person \(already in their language\): Código de seguridad: KVNCXW\. Si tienes abierta la página «Tu Gateway», comprueba .* haz clic en «Sí, conectar»\. Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y escríbelo allí\./);
   // Waiting for the key: exit 2, never «edit .env», never «paste it here».
   assert.equal(b.codigo, 2, b.salida);
   assert.doesNotMatch(b.salida, /puts it in \.env|OPENAI_API_KEY=|in \.env themselves/);
-  assert.match(b.salida, /Te he abierto tu panel de Nonimo en el navegador, ya con tu sesión iniciada\. Nunca pegues claves en este chat\./);
+  assert.match(b.salida, /He abierto tu panel de Nonimo en el navegador, con tu sesión ya iniciada\. Nunca pegues claves en este chat\./);
   for (const u of ['https://platform.openai.com/api-keys', 'https://platform.claude.com/settings/keys', 'https://aistudio.google.com/apikey', 'https://console.mistral.ai/api-keys', 'https://ai.azure.com/']) assert.ok(b.salida.includes(u), `link ${u}`);
   assert.ok(b.salida.indexOf('OpenAI: https://platform.openai.com') < b.salida.indexOf('Claude (Anthropic)'), 'the project\'s provider first');
-  assert.match(b.salida, /Pégala en el paso 1 de «Primeros pasos» de tu panel y pulsa «Guardar clave»\./);
+  assert.match(b.salida, /Pégala en el paso 1 de «Primeros pasos» de tu panel y haz clic en «Guardar clave»\./);
   assert.doesNotMatch(b.salida, /añade los demás allí mismo/, 'Gateway 0.1.12: no «+ add another provider» promise');
   assert.match(b.salida, /Then run this same command again right away: it waits for the key \(up to 30 minutes in all\)/);
   assert.equal(JSON.parse((await correr(['--esperar', '0', '--idioma', 'es', '--json'], { h, cwd: d, extra: ABRE })).salida.trim().split('\n').at(-1)).first_time, false, 'only the first run is the first');
@@ -280,7 +280,7 @@ test('0.2.5 B-01: no key in the project → app key, panel opened signed in, «y
   const e = await correr(['--esperar', '5', '--idioma', 'es'], { h, cwd: d, extra: ABRE });
   assert.equal(e.codigo, 0, e.salida);
   assert.match(e.salida, /✓ Tu clave de OpenAI está en tu Gateway\./);
-  assert.match(e.salida, /✓ Prueba a través del Gateway: 3 datos tapados a la salida y 3 devueltos\./);
+  assert.match(e.salida, /✓ Prueba a través del Gateway: 3 datos tapados a la salida y 3 restaurados en la respuesta\./);
   assert.match(e.salida, /Now change the app/); assert.match(e.salida, /conectar --terminar --idioma es/);
   assert.deepEqual(avances().slice(1).map((x) => [x.hechos, x.tapados ?? null, x.clave_puesta ?? null]), [[1, null, true], [2, 3, null]], 'clave_puesta only with step 1, once the key IS in the Gateway');
   assert.ok(!fs.existsSync(path.join(h, 'conf', 'provider-key-wait.json')) || !Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'conf', 'provider-key-wait.json'), 'utf8'))).length, 'the wait is forgotten');
@@ -307,7 +307,7 @@ test('0.2.5 B-01: 30 minutes without the key → exit 3, «tell me and I carry o
   w[k].desde = Date.now() - 31 * 60000; fs.writeFileSync(f, JSON.stringify(w));
   const t = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
   assert.equal(t.codigo, 3, t.salida);
-  assert.match(t.salida, /After 30 minutes your OpenAI key is still not in your Gateway, so I have stopped waiting\. Once you have saved it in your panel, tell me and I will carry on\./);
+  assert.match(t.salida, /After 30 minutes your OpenAI key is still not in your Gateway, so I have stopped waiting\. Once you have saved it in your dashboard, tell me and I will carry on\./);
   assert.match(t.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(t.salida, /again right away/);
   assert.equal(JSON.parse(fs.readFileSync(f, 'utf8'))[k].agotada, true, 'the «stopped» mark');
   const avisos = avances().length;
@@ -316,7 +316,7 @@ test('0.2.5 B-01: 30 minutes without the key → exit 3, «tell me and I carry o
     assert.equal(j.codigo, 3); assert.equal(JSON.parse(j.salida.trim().split('\n').at(-1)).status, 'provider_key_wait_timed_out');
   }
   const s = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
-  assert.match(s.salida, /Your OpenAI key is still not in your Gateway\. Save it in your panel and tell me when it is done; I will check again then\./);
+  assert.match(s.salida, /Your OpenAI key is still not in your Gateway\. Save it in your dashboard and tell me when it is done; I will check again then\./);
   assert.equal(abiertos(p.h).length, 1, 'the panel is never opened again'); assert.equal(avances().length, avisos, 'no notice sent again');
   // The person saves it and says so: the next run finds it and goes on.
   G.claveOpenai = true;
@@ -331,10 +331,10 @@ test('0.2.5 compatibility: an old Gateway (no app keys) gets the main key; a Wor
   assert.equal(b.codigo, 2, b.salida);
   assert.match(fs.readFileSync(path.join(p.d, '.env'), 'utf8'), new RegExp(`NONIMO_GATEWAY_KEY=${ACCESO}\\n`), 'the main access key, as 0.2.4');
   assert.doesNotMatch(b.salida, /as the app/);
-  assert.match(b.salida, /I have opened your Nonimo panel/);
+  assert.match(b.salida, /I have opened your Gateway dashboard/);
   G.claveOpenai = true;
   const e = await correr(['--esperar', '0', '--idioma', 'en'], { h: p.h, cwd: p.d, extra: ABRE });
-  assert.equal(e.codigo, 0, e.salida); assert.match(e.salida, /✓ Test through the Gateway: 3 items covered/);
+  assert.equal(e.codigo, 0, e.salida); assert.match(e.salida, /✓ Test through your Gateway: 3 items masked/);
   sinSecretos(b.salida); sinSecretos(e.salida);
 });
 
@@ -488,7 +488,7 @@ test('revisión 5: an empty folder never assumes OpenAI — the Gateway\'s provi
   assert.equal(b.codigo, 2, b.salida);
   assert.deepEqual(avances().map((x) => [x.hechos, x.motivo, x.proveedor]), [[0, 'sin_clave', undefined]]);
   const r = await correr(['--esperar', '0', '--idioma', 'en'], { h: h2, cwd: d2, extra: ABRE });
-  assert.match(r.salida, /Still waiting for your AI provider key in your panel\./); assert.doesNotMatch(r.salida, /OpenAI key/);
+  assert.match(r.salida, /Still waiting for your AI provider key in your dashboard\./); assert.doesNotMatch(r.salida, /OpenAI key/);
   // The person saves a CLAUDE key: that is the one.
   G.claveAnthropic = true;
   const e = await correr(['--esperar', '0', '--idioma', 'en'], { h: h2, cwd: d2, extra: ABRE });

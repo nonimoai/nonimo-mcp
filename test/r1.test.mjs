@@ -300,7 +300,7 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
   assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort());
   assert.deepEqual(S.rutas, ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'], 'the learned list first, then the document (the save empties the review)');
-  assert.match(r.tell_the_person, /Added 3 names .* tick the ones to keep in your panel/);
+  assert.match(r.tell_the_person, /Added 3 names .* choose which to keep in your dashboard/);
   // No path: this project, only files whose names look like lists.
   fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
   const p = await c.llamar('import_custom_terms', {});
@@ -329,7 +329,7 @@ test('ORQ-52 install_extension: one seat, the store page opened, ONE line for th
   assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /microsoftedge\.microsoft\.com\/addons\/detail\/ajbalfgdnbcmippjhnhlkgehhhnolaca/);
   S.lleno = true;
   const f = await c.llamar('install_extension', { name: 'Ana' });
-  assert.equal(f.error, 'seats_full'); assert.match(f.tell_the_person, /All the seats/);
+  assert.equal(f.error, 'seats_full'); assert.match(f.tell_the_person, /All seats on your plan are taken\. Free one up in your dashboard/);
   c.p.kill(); nadaSecreto(c);
 });
 

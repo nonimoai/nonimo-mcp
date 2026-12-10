@@ -119,7 +119,7 @@ test('«Gateway down» and other failures reach the person in plain words, with 
   const r = JSON.parse(mal(ctx, 'gateway_unreachable').content[0].text);
   assert.equal(r.error, 'gateway_unreachable');
   assert.equal(r.tell_the_person, PARA_LA_PERSONA.gateway_unreachable);
-  assert.match(r.tell_the_person, /sends nothing to the AI, so no data goes out uncovered.*try again shortly.*support@nonimo\.ai/);
+  assert.match(r.tell_the_person, /sends nothing to the AI, so no unmasked data leaves.*try again shortly.*support@nonimo\.ai/);
   assert.equal(JSON.parse(mal(ctx, 'gateway_unreachable', { tell_the_person: 'x' }).content[0].text).tell_the_person, 'x', 'a site that says more wins');
   for (const [k, v] of Object.entries(PARA_LA_PERSONA)) assert.ok(!/[a-z]+_[a-z]+/.test(v) && !PROHIBIDO.test(v), k);
 });
