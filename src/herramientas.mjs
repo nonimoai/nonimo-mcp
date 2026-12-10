@@ -17,7 +17,7 @@ import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
 import { guardarCopia } from './deshacer.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
-import { texto as T } from './textos.mjs';
+import { texto as T, paraLaPersona, catalogo } from './textos.mjs';
 import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
@@ -188,14 +188,10 @@ const res = (ctx, obj, error = false) => ({ content: [{ type: 'text', text: ctx.
  * (ORQ-52) What the PERSON reads when something fails: plain words and what to do, never a code. Added to any error that has none.
  * «Gateway down»: the app sends nothing to the AI while it is down, so nothing leaves uncovered.
  */
-export const PARA_LA_PERSONA = Object.freeze({
-  gateway_unreachable: 'Your Gateway is not answering right now. While it is down, your app sends nothing to the AI, so no data goes out uncovered. It usually comes back within minutes: try again shortly. If it lasts, write to support@nonimo.ai.',
-  panel_key_rejected: 'This computer\'s access to your Gateway no longer works (the keys were changed). Ask me to connect again: you only need to confirm once on the Nonimo page.',
-  trial_ended: 'Your trial has ended. To keep going, add a payment method on the "Your Gateway" page.',
-  rate_limited_here: 'Try again tomorrow, or do it on the "Your Gateway" page.',
-  internal_error: 'Something went wrong on this computer. Nothing was changed. Try again; if it happens again, write to support@nonimo.ai.',
-});
-export const mal = (ctx, error, mas = {}) => res(ctx, { ok: false, error, ...mas, ...(mas.tell_the_person === undefined && PARA_LA_PERSONA[error] ? { tell_the_person: PARA_LA_PERSONA[error] } : {}) }, true);
+// (0.2.5) The sentences live in the catalogue (`err_<error>`, 8 languages); this English copy is for the hint to the assistant and the tests.
+const ERRORES_CON_FRASE = ['gateway_unreachable', 'panel_key_rejected', 'trial_ended', 'rate_limited_here', 'internal_error'];
+export const PARA_LA_PERSONA = Object.freeze(Object.fromEntries(ERRORES_CON_FRASE.map((e) => [e, catalogo('en')[`err_${e}`].replace('{pagina}', 'Your Gateway')])));
+export const mal = (ctx, error, mas = {}) => res(ctx, { ok: false, error, ...mas, ...(mas.tell_the_person === undefined && PARA_LA_PERSONA[error] ? { tell_the_person: paraLaPersona(ctx, `err_${error}`) } : {}) }, true);
 const huellaDe = (v) => crypto.createHash('sha256').update(String(v)).digest('hex').slice(0, 16);
 
 function proyecto(ctx) {
@@ -605,7 +601,7 @@ export function leerClaveDeProveedor(ctx, args) {
   }
   // (N1) Not a dead end: the Gateway keys can go in without it, and the provider key follows when the person has put it in the project.
   if (!valor) return { r: mal(ctx, 'variable_not_found', { variable: nombre, hint: `${nombre} is not in this project's .env nor in the environment. Never ask for the key in the chat. Call install_keys WITHOUT provider and variable (the Gateway keys go in); then the person puts the provider key in this project's .env as ${nombre} themselves, and you call set_provider_key with provider and variable ${nombre}.`,
-    tell_the_person: `I can't find ${nombre} in this project. Add your AI provider key to the project's .env file as ${nombre}=… (never in the chat), and tell me when it's there.` }) };
+    tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre }) }) };
   ctx.secretos.apuntar(valor);
   if (!P.clave.test(valor)) return { r: mal(ctx, 'does_not_look_like_a_key', { provider: prov, variable: nombre }) };
   return { prov, P, nombre, valor, origen, huella: huellaDe(valor) };

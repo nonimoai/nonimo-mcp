@@ -19,7 +19,7 @@ import path from 'node:path';
 import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
-import { texto as T, idiomaDe } from './textos.mjs';
+import { texto as T, idiomaDe, paraLaPersona } from './textos.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
@@ -141,11 +141,11 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
 export function errorDeCuenta(ctx, h, gw, r) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
-  if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: 'This is not available yet. Use the "Your Gateway" page.' });
-  if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: 'Too many tries in a short time. Try again later, or use the "Your Gateway" page.' });
+  if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: paraLaPersona(ctx, 'err_not_available_yet') });
+  if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited') });
   // (0.2.3, hallazgo b) A hosted Gateway created without saved state cannot be updated in place (nor have its providers changed): say so, not «other».
   if (e === 'sin_estado_persistente') return h.mal(ctx, 'gateway_without_saved_state', { http: r.codigo, nothing_changed: true,
-    tell_the_person: 'To change this, create your Gateway again on the "Your Gateway" page. The current one keeps working until then.' });
+    tell_the_person: paraLaPersona(ctx, 'err_sin_estado') });
   return h.mal(ctx, e, { http: r.codigo });
 }
 
@@ -158,10 +158,10 @@ function local(m) {
   return cod && Number.isFinite(k) && k > 0.3 && k < 3 ? { currency: cod, per_usd: k } : null;
 }
 /** (Joaquín: in Europe only €, in Australia only AUD) The amount the PERSON should hear: in their market's currency when known. */
-function gastoVisible(usd, L) {
-  // Converted from the raw USD (rounding twice would move the cents).
+function gastoVisible(ctx, usd, L) {
+  // Converted from the raw USD (rounding twice would move the cents). `say` is for the person: the catalogue, in their language.
   if (!Number.isFinite(usd) || usd < 0) return null;
-  return L ? { amount: importe(usd * L.per_usd), currency: L.currency, approximate: true, say: `about ${importe(usd * L.per_usd)} ${L.currency}` } : { amount: importe(usd), currency: 'USD', approximate: true };
+  return L ? { amount: importe(usd * L.per_usd), currency: L.currency, approximate: true, say: paraLaPersona(ctx, 'gasto_aprox', { importe: importe(usd * L.per_usd), moneda: L.currency }) } : { amount: importe(usd), currency: 'USD', approximate: true };
 }
 
 function vistaDelAlojado(c) {
@@ -191,10 +191,10 @@ function vistaDelAlojado(c) {
 export async function abrirOMandar(ctx, h, c, url, tipo, pedido) {
   const a = await abrirEnlace(ctx.env, url, tipo, tipo);
   if (!a.needs_email) return a;
-  if (!c?.w) return { opened: false, tell_the_person: 'No browser could be opened on this computer. Open "Your Gateway" from your Nonimo email and do it there.' };
+  if (!c?.w) return { opened: false, tell_the_person: paraLaPersona(ctx, 'ab_sin_navegador') };
   const r = await c.w('mandar_enlace', pedido);
-  if (r.codigo === 200) return { opened: false, emailed_to: 'the account holder', tell_the_person: 'No browser could be opened on this computer, so Nonimo has emailed the link to the account holder.' };
-  return { opened: false, error: W(r.json?.error ?? r.json?.motivo) === 'tope' ? 'rate_limited' : 'could_not_email_the_link', tell_the_person: 'Open "Your Gateway" from your Nonimo email and do it there.' };
+  if (r.codigo === 200) return { opened: false, emailed_to: 'the account holder', tell_the_person: paraLaPersona(ctx, 'ab_enviado') };
+  return { opened: false, error: W(r.json?.error ?? r.json?.motivo) === 'tope' ? 'rate_limited' : 'could_not_email_the_link', tell_the_person: paraLaPersona(ctx, 'ab_correo') };
 }
 /** The folder as the person may see it in a question: its real path, cleaned, the last 80 characters. */
 /** (prueba real, 1-dic) The last two folders, whole («…/clientes/facturas-app»): a cut in the middle of a word means nothing to a person. */
@@ -344,10 +344,10 @@ export const H_MAS = {
       if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return h.mal(ctx, 'email_invalid');
     } else if (gw) correo = leerCorreoDeLaCuenta(ctx.env, gw);
     if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, 'link:none')) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
-      tell_the_person: 'Which Gateway do I connect? Paste its address here: it is in your Nonimo email and looks like https://….gw.nonimo.ai.' });
+      tell_the_person: paraLaPersona(ctx, 'la_que_gateway') });
     const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
     if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
-    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
+    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     let k = null;
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
     const p = await porLaPagina({ ...ctx, env }, { clave: `link:${gw?.id ?? 'none'}`, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
@@ -576,7 +576,7 @@ export const H_MAS = {
     else return h.mal(ctx, 'bad_action');
     const conf = await confirmar(ctx, 'gateway_action', args, texto, { gw: c.gw.base, destino }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
-    if (!cabe(ctx.env, c.gw.id, 'gateway_action')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
+    if (!cabe(ctx.env, c.gw.id, 'gateway_action')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     const r = await c.w(accion === 'activate' ? 'activar' : 'actualizar', destino ? { destino } : {});
     // Activate during a card-less trial: the Worker answers 402 with the Paddle link (url_pago); open it, never show it.
     const urlPago = r.json?.url_pago ?? (r.codigo === 402 ? r.json?.url : null);
@@ -606,7 +606,7 @@ export const H_MAS = {
     const conf = await confirmar(ctx, 'rotate_access_key', args, T(ctx.env, 'rotate', { gw: k.gw.base, final: final(k.clave ?? '') }),
       { gw: k.gw.base, a: k.clave ? final(k.clave) : null }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
-    if (!cabe(ctx.env, k.gw.id, 'rotate_access_key')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: 'Try again tomorrow, or do it on the "Your Gateway" page.' });
+    if (!cabe(ctx.env, k.gw.id, 'rotate_access_key')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     const r = await k.p.post('/api/clave-de-entrada/nueva', { confirmar: true, ...(args.immediate === 'yes' ? { corte_inmediato: true } : {}) });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     const nueva = String(r.json?.clave ?? '');
@@ -617,9 +617,7 @@ export const H_MAS = {
     const hasta = Date.parse(String(r.json?.anterior_hasta ?? '')) || (Number.isFinite(r.json?.anterior_hasta) ? Number(r.json.anterior_hasta) : NaN);
     const minutos = args.immediate !== 'yes' && r.json?.corte_inmediato !== true && Number.isFinite(hasta) && hasta > Date.now() ? Math.max(1, Math.round((hasta - Date.now()) / 60000)) : null;
     return h.res(ctx, { ok: true, confirmed_by: conf.via, wrote: [`NONIMO_GATEWAY_KEY (${final(nueva)})`], ...(minutos ? { previous_key_works_for_minutes: minutos } : {}),
-      tell_the_person: minutos
-        ? `Done: this project already uses the new access key. The previous one keeps working for ${minutos} more minutes, so you have time to give the new one to any other app that uses it.`
-        : 'Done: this project already uses the new access key. Any other app that used the previous one needs the new one.' });
+      tell_the_person: paraLaPersona(ctx, minutos ? 'rot_hecho_min' : 'rot_hecho', { min: minutos }) });
   },
 
   async remove_provider_key(ctx, args, h) {
@@ -657,7 +655,7 @@ export const H_MAS = {
         return { app_id: idApp(x?.id), name: nombreApp(x?.nombre), key_ends_with: /^[0-9a-f]{4}$/.test(String(x?.fin)) ? x.fin : null, created: fechaDia(x?.creada), ...(fechaDia(x?.anulada) ? { revoked: fechaDia(x.anulada) } : {}),
           ...(u ? { last_30_days: { requests: n0(u.peticiones), items_covered: n0(u.tapados),
             by_provider: (Array.isArray(u.por_proveedor) ? u.por_proveedor : []).slice(0, 8).map((y) => ({ provider: idEstricto(String(y?.nombre ?? y?.host ?? '').toLowerCase().replace(/ /g, '-')) ?? 'other', requests: n0(y?.peticiones) })),
-            estimated_spend: gastoVisible(usd, L) } } : {}) };
+            estimated_spend: gastoVisible(ctx, usd, L) } } : {}) };
       }).filter((x) => x.app_id);
       const R = J.resumen_30 && typeof J.resumen_30 === 'object' ? J.resumen_30 : null;
       return h.res(ctx, { ok: true, apps, audit_log_on: J.auditoria_activa === true, ...(R ? { last_30_days: { requests: n0(R.peticiones), with_the_usual_key: n0(R.de_la_clave_de_siempre) } } : {}),
@@ -741,7 +739,7 @@ export const H_MAS = {
     const lista = (o) => (Array.isArray(o) ? o : Object.entries(o && typeof o === 'object' ? o : {}).map(([kk, v]) => ({ k: kk, ...(v && typeof v === 'object' ? v : {}) })));
     const fila = (x) => { const id = idEstricto(String(x?.k ?? x?.id ?? x?.modelo ?? x?.proveedor ?? '').toLowerCase()); return id ? { id, usd: importe(x.usd), requests: Number.isFinite(x.peticiones) ? x.peticiones : null } : null; };
     const L = local(J.moneda_local);
-    return h.res(ctx, { ok: true, month: mes, estimated: true, total_usd: importe(total.usd), ...(L ? { total_for_the_person: gastoVisible(Number(total.usd), L), currency_note: `Tell the person amounts in ${L.currency} only (approximate, from the USD list prices); USD fields are for reference.` } : {}), requests: Number.isFinite(total.peticiones) ? total.peticiones : null,
+    return h.res(ctx, { ok: true, month: mes, estimated: true, total_usd: importe(total.usd), ...(L ? { total_for_the_person: gastoVisible(ctx, Number(total.usd), L), currency_note: `Tell the person amounts in ${L.currency} only (approximate, from the USD list prices); USD fields are for reference.` } : {}), requests: Number.isFinite(total.peticiones) ? total.peticiones : null,
       by_provider: lista(J.por_proveedor).map(fila).filter(Boolean).slice(0, 12), by_model: lista(J.por_modelo).map(fila).filter(Boolean).slice(0, 12),
       last_12_months: (Array.isArray(J.meses) ? J.meses : []).slice(-12).map((m) => ({ month: /^\d{4}-\d{2}$/.test(String(m?.mes)) ? m.mes : null, usd: importe(m?.usd) })).filter((m) => m.month) });
   },
@@ -847,7 +845,7 @@ export const H_MAS = {
       const c = String(r.json.codigo);
       if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
       return h.res(ctx, { ok: true, action: accion, code_to_give: c, for: accion === 'office_code' ? 'the people in this office' : (alias ?? id),
-        tell_the_person: limpio(accion === 'office_code' ? T(ctx.env, 'code_office', { codigo: c }) : T(ctx.env, 'code_team', { codigo: c, nombre: alias ?? id })),
+        tell_the_person: limpio(T(ctx.env, accion === 'office_code' ? 'code_office' : 'code_team', { codigo: c, nombre: alias ?? id })),
         never: 'Show it only to the person in this chat. Do not paste it into any file, ticket, email or other tool.' });
     }
     return h.res(ctx, { ok: true, action: accion });
@@ -939,7 +937,7 @@ async function invitar(ctx, args, h, k) {
   const L3 = await k.p.get('/api/personas');
   const seats = Number.isFinite(L3.json?.tope) ? { used: (Array.isArray(L3.json?.personas) ? L3.json.personas : []).filter((q) => q?.estado !== 'waiting').length, of: L3.json.tope } : null;
   return h.res(ctx, { ok: enviados.length > 0, invited: enviados, skipped, ...(seats ? { seats } : {}), summary_to_account_holder: env.json?.resumen_al_titular === true,
-    tell_the_person: enviados.length ? 'Each person got an email with the extension and their own line to connect (valid 7 days). You got a summary.' : 'Nobody was invited.' });
+    tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });
 }
 
 /**
@@ -973,5 +971,5 @@ async function ficheroParaInformatica(ctx, args, h, k) {
   const lee = `LEEME-${args.system}.txt`;
   escribirSeguro(path.join(carpeta, lee), leeme(args.system, idiomaDe(ctx.env), { gateway: k.gw.base, taparSiempre }), 0o644);
   return h.res(ctx, { ok: true, file: `nonimo-deploy/${nombre}`, readme: `nonimo-deploy/${lee}`, gitignore: gi, cover_always: taparSiempre, strict: sinAppNoSeEnvia,
-    tell_the_person: 'Give these two files to whoever manages the office computers. The file holds your office code: share it only with them. A new office code replaces this one; computers already connected keep working.' });
+    tell_the_person: paraLaPersona(ctx, 'eq_despliegue') });
 }

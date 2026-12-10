@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, esProyecto, dentro, gatewayDelProyecto } from './config.mjs';
 import { escanear } from './escanear.mjs';
+import { paraLaPersona } from './textos.mjs';
 
 const MARCA_NONIMO = /NONIMO_GATEWAY_(URL|KEY)|\.gw\.nonimo\.ai/;
 /** The variables an app reads its provider key from (as `conectar` looks for them). */
@@ -153,11 +154,12 @@ export async function desconectar(ctx, args, h) {
   const p = plan(ctx);
   const { gw } = gatewayDelProyecto(ctx.cwd, ctx.env);
   if (!p.nonimo.length && !p.restaurar.length && !p.aMano.length && !p.base.length) {
-    return h.res(ctx, { ok: true, already_disconnected: true, tell_the_person: 'This app is not connected to Nonimo: there is nothing to undo.' });
+    return h.res(ctx, { ok: true, already_disconnected: true, tell_the_person: paraLaPersona(ctx, 'des_nada') });
   }
   if (p.aMano.length || p.faltan.length) {
     return h.res(ctx, { ok: false, status: 'nothing_changed', still_connected: true, files_without_a_copy: p.aMano, provider_keys_missing: p.faltan,
-      tell_the_person: `Nothing has changed: your app keeps working through Nonimo.${p.faltan.length ? ` To disconnect it, your provider key has to be back in this project first: put it in the .env file as ${p.faltan.join(' or ')} yourself (never in the chat), then ask me again.` : ''}${p.aMano.length ? ` I have no copy of ${p.aMano.join(', ')} from before Nonimo, so I will put the AI address and key back there myself first.` : ''}`,
+      tell_the_person: [paraLaPersona(ctx, 'des_sin_cambios'), p.faltan.length ? paraLaPersona(ctx, 'des_falta_clave', { variables: p.faltan.join(' / ') }) : null,
+        p.aMano.length ? paraLaPersona(ctx, 'des_sin_copia', { ficheros: p.aMano.join(', ') }) : null].filter(Boolean).join(' '),
       next: p.aMano.length ? `Edit ${p.aMano.join(', ')} so the AI client uses the provider's own address and key variable again (only the base URL and the key; show the person the diff), then call disconnect again.` : 'Wait for the person to put the key in .env, then call disconnect again.' }, true);
   }
   const huella = crypto.createHash('sha256').update(JSON.stringify([p.raiz, p.restaurar, p.claves, p.base, p.nonimo]));
@@ -167,7 +169,8 @@ export async function desconectar(ctx, args, h) {
   if (args.confirmation_code !== cod) {
     return h.res(ctx, { ok: false, status: 'confirmation_needed', changed: false, will: resumen, confirmation_code: cod,
       ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'Something changed since: ask again with this new code.' } : {}),
-      tell_the_person: `Disconnect Nonimo from this app? I will put back how it was before${p.restaurar.length ? ` (${p.restaurar.join(', ')})` : ''}${p.claves.length ? `, return your ${p.claves.join(', ')} to the .env` : ''}, and then remove the Nonimo lines. Your Gateway and your subscription stay as they are.`,
+      tell_the_person: paraLaPersona(ctx, 'des_pregunta', { ficheros: p.restaurar.length ? ` (${p.restaurar.join(', ')})` : '',
+        claves: p.claves.length ? paraLaPersona(ctx, 'des_pregunta_claves', { variables: p.claves.join(', ') }) : '' }),
       next: 'Ask the person. Only after a yes, call disconnect again with this confirmation_code.' });
   }
   // 1 · The app's files, as they were.
@@ -186,5 +189,5 @@ export async function desconectar(ctx, args, h) {
   escribirSeguro(p.fEnv, lineas.join('\n') + '\n', 0o600);
   olvidarCopia(ctx.env, p.raiz);
   return h.res(ctx, { ok: true, disconnected: true, ...resumen, gateway_untouched: gw?.base ?? null,
-    tell_the_person: 'Done: your app is back to how it was before Nonimo and talks to your AI provider directly again. Your Gateway and your subscription are untouched; to connect again, just ask me.' });
+    tell_the_person: paraLaPersona(ctx, 'des_hecho') });
 }
