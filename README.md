@@ -28,6 +28,22 @@ opened in the store with the person's line), `open_panel` (the Gateway panel, al
 `finish_connection` ends every connection with ONE numbered list of next options, in the person's language (src/final.mjs).
 
 **Install.** `npx -y @nonimo/mcp@0.2` (one line per assistant in `llms.txt`; the 0.2.x line, never `latest`). Published only from GitHub Actions, with npm provenance.
+It is a plain MCP server over stdio, so any assistant that runs local MCP servers can use it; nothing in it depends on one assistant.
+- Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2`
+- Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2`
+- Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2`
+- Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2`, or for one project `.agents/mcp_config.json` →
+  `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`
+- Mistral Vibe: in `.vibe/config.toml` (or `~/.vibe/config.toml`):
+  `[[mcp_servers]]` / `name = "nonimo"` / `transport = "stdio"` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2"]`
+- Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`
+- VS Code with GitHub Copilot: `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`
+- Windsurf: `~/.codeium/windsurf/mcp_config.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
+- Any other MCP client with local (stdio) servers: command `npx`, arguments `-y @nonimo/mcp@0.2`. If `status` shows the wrong
+  project folder, add the environment variable `NONIMO_PROJECT_DIR=/path/to/project`.
+- An agent that has a shell but no MCP: `npx -y @nonimo/mcp@0.2 conectar --gateway https://<id>.gw.nonimo.ai` (below).
+- Chat apps that only take remote MCP servers by URL (ChatGPT, Claude.ai, Gemini, Mistral Le Chat) cannot run it: the person signs up
+  on https://nonimo.eu or https://nonimo.com.au and connects the app later from a coding assistant.
 
 **From the terminal, without installing the connector** (0.2.3): `npx -y @nonimo/mcp@0.2 conectar --gateway <https://<id>.gw.nonimo.ai or id>
 [--proyecto <folder>]`. The same tools in the same order: a 6-letter code that the account holder confirms once on the Nonimo page (run
