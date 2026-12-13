@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, despacio: undefined,
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -48,6 +48,7 @@ before(async () => {
         }
         if (c.accion === 'recoger') {
           G.recogidas += 1;
+          if (G.recogerCuelga) return undefined;   // a network that hangs: no answer at all
           if (G.recogerFalla) return j(G.recogerFalla, { ok: false, error: G.recogerFalla >= 500 ? 'interno' : 'peticion_rara' });
           if (G.estado === 'aprobado') return j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar', ...(G.pegarClave !== undefined ? { pegar_clave: G.pegarClave } : {}) });
           if (G.estado === 'rechazado') return j(403, { ok: false, error: 'rechazado' });
@@ -449,6 +450,21 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   const q = proyecto();
   const t = await conectar([], { h: q.h, cwd: q.d });
   assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
+});
+
+test('segunda revisión M-c: un recoger colgado no alarga la vuelta (tiempo corto), y la petición sigue viva', { timeout: 30000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+  G.recogerCuelga = true;
+  const t0 = Date.now();
+  const a = await conectar([], { h, cwd: d, extra: { NONIMO_TEST_PICKUP_S: '1' } });
+  assert.equal(a.codigo, 2, a.salida); assert.ok(Date.now() - t0 < 6000, `tardó ${Date.now() - t0} ms`);
+  assert.deepEqual(sinCodigoNiPagina(a.salida), []);
+  G.recogerCuelga = false; G.estado = 'aprobado';
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2); assert.equal(G.iniciar.length, 1, 'la misma petición');
+  const fuente = fs.readFileSync(fileURLToPath(new URL('../src/confirmar.mjs', import.meta.url)), 'utf8');
+  assert.match(fuente, /accion: 'recoger'[^\n]*\n[^\n]*: 10 \}\);/, 'el recoger de la espera lleva 10 s de tope');
 });
 
 test('revisión M1: --esperar 540 solo se ofrece a Claude Code; M7: «1 second», en singular', { timeout: 30000 }, async () => {

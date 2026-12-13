@@ -304,6 +304,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // Worker's queue after about 2 minutes (H3); a pick-up only tells that it went out (`correo_respaldo: true`).
     const hueco = () => (env.NODE_TEST_CONTEXT && Number(env.NONIMO_PICKUP_MS) > 0 ? Number(env.NONIMO_PICKUP_MS)
       : (env.NODE_TEST_CONTEXT ? 50 : Math.min(60, Math.max(5, Number(ya.intervalo) || 5)) * 1000 + 500));
+    // (revisión M-c) A short timeout: a network that hangs never stretches one run far past its wait.
+    const recoger = () => api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo },
+      { segundos: env.NODE_TEST_CONTEXT && Number(env.NONIMO_TEST_PICKUP_S) > 0 ? Number(env.NONIMO_TEST_PICKUP_S) : 10 });
     const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
     if (falta > 0) {
       if (Date.now() + falta > hasta) return { si: false, r: mostrar(ya, true) };   // no room in this run: still waiting, nothing asked
@@ -311,7 +314,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     }
     let r;
     for (;;) {
-      r = await api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo });   // eslint-disable-line no-await-in-loop
+      r = await recoger();   // eslint-disable-line no-await-in-loop
       const e = String(r.json?.error ?? r.json?.motivo ?? '');
       ya.ultima = Date.now();
       if (Number(r.json?.intervalo) > 0) ya.intervalo = Number(r.json.intervalo);

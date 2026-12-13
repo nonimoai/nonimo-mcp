@@ -59,4 +59,4 @@ export function porElGateway(gw, claveDeAcceso, proveedor, cuerpo, proveedorNomb
 export const modelosDelGateway = (gw, claveDeAcceso) => pedir(`${gw.openai}/models`, { cabeceras: { authorization: `Bearer ${claveDeAcceso}` }, segundos: 15 });
 
 const origenDe = (base) => (base === 'https://api.nonimo.eu' ? 'https://nonimo.eu' : base === 'https://api.nonimo.com.au' ? 'https://nonimo.com.au' : 'https://nonimo.ai');
-export const api = (base) => ({ post: (ruta, cuerpo) => pedir(`${base}${ruta}`, { metodo: 'POST', cuerpo, cabeceras: { origin: origenDe(base) } }) });
+export const api = (base) => ({ post: (ruta, cuerpo, o = {}) => pedir(`${base}${ruta}`, { ...o, metodo: 'POST', cuerpo, cabeceras: { origin: origenDe(base) } }) });
