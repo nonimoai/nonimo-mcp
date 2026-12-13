@@ -16,7 +16,7 @@ const ACCESO = 'a'.repeat(30) + 'ACCESO' + '1'.repeat(28);
 const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
 const OPENAI = 'sk-proj-' + 'z'.repeat(40);
 const DISP = 'd'.repeat(64);
-const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}.1765000000000.1.${'e'.repeat(32)}`;
+const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}.1765000000000.1c.${'e'.repeat(32)}`;   // (ensayo en los gemelos) el testigo de un clic lleva `c` tras la marca de prueba
 const SECRETOS = [ACCESO, PANEL, OPENAI, DISP, TESTIGO];
 const BIN = fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url));
 let servidor, host;
@@ -773,4 +773,14 @@ test('cuarta revisión M-3: la descripción de classic y el CHANGELOG dicen que 
   const { DEFS_MAS } = await import('../src/mas.mjs');
   assert.match(DEFS_MAS.find((x) => x.name === 'link_account').inputSchema.properties.classic.description, /Linking again later WITHOUT classic replaces this full link with the quick one, which only connects and tests/);
   assert.match(fs.readFileSync(fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)), 'utf8'), /Linking again later without `classic` replaces that full agent token with the quick one again/);
+});
+
+test('0.2.7 ensayo en los gemelos: la cuenta se guarda con el testigo de un clic (`…1c.…`) y con el clásico (`…1.…`); nada más', async () => {
+  const { guardarCuenta } = await import('../src/apoyo.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-testigo-'));
+  const env = { NONIMO_CONFIG_DIR: dir };
+  const gw = { id: 'abcdef1234', base: 'https://abcdef1234.gw.nonimo.ai' };
+  const n = `NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}`;
+  for (const t of [`ag.${n}.1765000000000.0c.${'e'.repeat(32)}`, `ag.${n}.1765000000000.1.${'e'.repeat(32)}`]) assert.ok(guardarCuenta(env, gw, t, Date.now() + 1000), t.slice(-40));
+  for (const t of [`ag.${n}.1765000000000.0x.${'e'.repeat(32)}`, `ag.${n}.1765000000000.0cc.${'e'.repeat(32)}`, 'basura']) assert.equal(guardarCuenta(env, gw, t, Date.now() + 1000), null, t.slice(-40));
 });

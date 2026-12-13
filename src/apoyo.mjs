@@ -110,7 +110,8 @@ export function cabe(env, gwId, accion, ahora = Date.now()) {
 
 // ── the account link (agent token), one per Gateway ──────────────────────────────────────────────────────────────
 
-const RE_TESTIGO = /^ag\.NLG-[0-9a-f-]{36}\.[0-9]{13}\.[01]\.[0-9a-f]{32}$/;
+// (0.2.7, ensayo en los gemelos) The Worker marks a one-click (limited) agent token with `c` after the test flag: `ag.<n>.<until>.<0|1>c.<sig>`.
+const RE_TESTIGO = /^ag\.NLG-[0-9a-f-]{36}\.[0-9]{13}\.[01]c?\.[0-9a-f]{32}$/;
 const dirCuentas = (env) => path.join(carpetaDeConfig(env), 'accounts');
 
 export function guardarCuenta(env, gw, testigo, caduca, correo = null, api = null, { sinCodigo = false, mercado = null } = {}) {
