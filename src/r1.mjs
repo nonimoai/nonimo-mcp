@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { carpetaDeConfig, dentro, esProyecto, quitarDelEnv, gatewayDelProyecto, noEsFicheroNormal } from './config.mjs';
-import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } from './apoyo.mjs';
+import { leerCuenta, marcasDeLaCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } from './apoyo.mjs';
 import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
 import { texto as T, lenguaDe, nombresDelMercado } from './textos.mjs';
@@ -357,13 +357,14 @@ async function terminarConexion(ctx, args, h) {
     quitada = quitarDelEnv(path.join(ctx.cwd, '.env'), [v]) > 0 ? v : null;
   }
   const { l, traducir } = idiomaFinal(args.language, ctx.env);
+  const { sinCodigo } = marcasDeLaCuenta(ctx.env, gw);   // (cuarta revisión M-2) linked with one click: the team option says who invites
   return h.res(ctx, { ok: true, working: true, covered_in_test: t.covered, shown_on_the_nonimo_page: a.reported === true,
     ...(quitada ? { removed_from_env: quitada, note: 'The provider key is now only in the Gateway.' } : {}),
-    message_for_the_person: mensajeFinal(l, t.covered), language: l,
-    options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o })),
+    message_for_the_person: mensajeFinal(l, t.covered, { sinCodigo }), language: l,
+    options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o, ...(sinCodigo && o.id === 'team' ? { needs: 'link_account with classic "true" first, only if the person asks to invite' } : {}) })),
     // (0.2.7, decisión 27) The question before the list offers the two next steps in plain words: a yes = options 1 and 2, in that order.
     if_the_person_says_yes: SI_A_LA_OFERTA.map((id) => OPCIONES_FINALES.find((o) => o.id === id).tool),
-    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer. If they answer yes to its question: import_custom_terms first (ask which folder holds their lists of clients, projects or products), then install_extension.` });
+    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer. If they answer yes to its question: import_custom_terms first (ask which folder holds their lists of clients, projects or products), then install_extension.${sinCodigo ? ' Option 3 (the team): this assistant was linked with one click, which cannot invite; only if the person asks to invite, offer the classic link (link_account with classic "true", show its code), then team invite.' : ''}` });
 }
 
 // ── install_extension ────────────────────────────────────────────────────────────────────────────────────────────────

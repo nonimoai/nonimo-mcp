@@ -258,7 +258,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // (tercera revisión I-C) A wait longer than 5 minutes: said with its minutes, and nothing asked until it is over (exit 3, no relaunch).
   const despacioLargo = (p, extra = {}) => responder({ ok: false, status: 'asking_again_later', ...(p.sc ? { no_code: true } : {}), waiting: false, stopped: true, nothing_changed: true, ...extra,
     retry_in_minutes: Math.max(1, Math.ceil((Number(p.reintentar) - Date.now()) / 60000)),
-    tell_the_person: T(tl, 'un_despacio_largo', { minutos: Math.max(1, Math.ceil((Number(p.reintentar) - Date.now()) / 60000)) }),
+    tell_the_person: T(tl, Math.ceil((Number(p.reintentar) - Date.now()) / 60000) <= 1 ? 'un_despacio_largo_1' : 'un_despacio_largo', { minutos: Math.max(1, Math.ceil((Number(p.reintentar) - Date.now()) / 60000)) }),
     next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: call it again (same arguments) only when the person says so. ${SIN_ABRIR}` });
   if (ya?.despacio && ya.largo && Date.now() < Number(ya.reintentar)) return { si: false, r: despacioLargo(ya) };
   if (ya?.despacio) {

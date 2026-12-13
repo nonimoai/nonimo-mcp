@@ -177,6 +177,9 @@ test('0.2.7 el camino nuevo entero: sin código, espera sola con la frase en cad
   assert.equal(t.codigo, 0, t.salida);
   assert.match(t.salida, /¿Quieres que también tape los nombres propios de tu empresa \(clientes, proyectos, productos\) y te instale la extensión de Nonimo en el navegador\? Dime «sí» y me pongo\./);
   assert.match(t.salida, /If they answer yes to its question: .*tool import_custom_terms .*tool install_extension/);
+  // (cuarta revisión M-2) Enlazado con un clic: la opción del equipo no promete lo que no se puede; dice quién invita.
+  assert.ok(t.salida.includes('3. Invitar a tu equipo: lo hace el titular de la cuenta, o yo con el enlace clásico si me lo pides.'), t.salida);
+  assert.doesNotMatch(t.salida, /3\. Invitar a tu equipo a la extensión\./);
   for (const x of [a, b, c, e, f, g, t]) { sinSecretos(x.salida); assert.doesNotMatch(x.salida, /rm -rf/); }
   if (process.env.NONIMO_VER_SALIDA) for (const [n, x] of Object.entries({ a, b, c, e, f, g, t })) console.log(`\n===== ${n} (salida ${x.codigo}) =====\n${x.salida}`);
 });
@@ -341,7 +344,7 @@ test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --a
 test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
   const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
-  assert.equal(nuevas.length, 15, nuevas.join(','));
+  assert.equal(nuevas.length, 16, nuevas.join(','));
   for (const l of IDIOMAS) for (const k of nuevas) {
     const t = catalogo(l)[k];
     assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
@@ -459,7 +462,7 @@ test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5
   const p = proyecto();
   const l1 = await conectar([], { h: p.h, cwd: p.d });
   assert.equal(l1.codigo, 3, l1.salida);
-  assert.ok(l1.salida.includes('Nonimo me pide esperar unos 25 minutos antes de volver a pedirlo. Dímelo cuando quieras y sigo.'), l1.salida);
+  assert.ok(l1.salida.includes('Nonimo me pide esperar unos 25 minutos antes de volver a pedirlo. Cuando pasen, dímelo y sigo.'), l1.salida);
   assert.match(l1.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(l1.salida, /in silence/);
   assert.deepEqual(sinCodigoNiPagina(l1.salida), []);
   G.despacio = undefined;
@@ -467,6 +470,13 @@ test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5
   const l2 = await conectar(['--json'], { h: p.h, cwd: p.d });
   assert.equal(l2.codigo, 3, l2.salida); assert.equal(ultimaJson(l2).retry_in_minutes, 25);
   assert.equal(G.iniciar.length, 1, 'antes de tiempo, ni pregunta: no adivina milisegundos por el tamaño');
+  // (cuarta revisión M-1) Queda un minuto: en singular.
+  const fp = path.join(p.h, 'conf', 'pending-confirmations.json');
+  const pend = JSON.parse(fs.readFileSync(fp, 'utf8')); for (const x of Object.values(pend)) x.reintentar = Date.now() + 40000; fs.writeFileSync(fp, JSON.stringify(pend));
+  const l3 = await conectar([], { h: p.h, cwd: p.d });
+  assert.equal(l3.codigo, 3, l3.salida); assert.ok(l3.salida.includes('Nonimo me pide esperar un minuto antes de volver a pedirlo. Cuando pase, dímelo y sigo.'), l3.salida);
+  const { catalogo, IDIOMAS } = await import('../src/textos.mjs');
+  for (const l of IDIOMAS) { assert.ok(catalogo(l).un_despacio_largo.includes('{minutos}'), l); assert.ok(!catalogo(l).un_despacio_largo_1.includes('{minutos}'), l); }
   const { msDelIntervalo } = await import('../src/confirmar.mjs');
   assert.deepEqual([5, 30, 0.2, 1500, 5000, 0, -3, 'x', undefined].map(msDelIntervalo), [5000, 30000, 1000, 1500000, 3600000, 0, 0, 0, 0]);
   // 5 minutos justos: todavía la espera callada.
@@ -741,4 +751,26 @@ test('tercera revisión M-a: classic como booleano → el error dice exactamente
     assert.match(tras, /asking_again_soon'\) return dentroDeUnRato/, `${t}: espera callada`); assert.match(tras, /asking_again_later'\) return masTarde/, `${t}: la larga`);
     assert.ok(tras.indexOf('dentroDeUnRato') < tras.indexOf('fallo('), `${t}: antes de fallo`);
   }
+});
+
+test('cuarta revisión M-2: el mensaje final con la marca sin_codigo: la opción 3 dice quién invita; las 7 opciones, en su orden y sin nombres de herramientas', async () => {
+  const { IDIOMAS_FINALES, mensajeFinal, opcionesDe } = await import('../src/final.mjs');
+  const lineas = (m) => m.split('\n').filter((x) => /^[1-7]\. /.test(x));
+  for (const l of IDIOMAS_FINALES) {
+    const normal = lineas(mensajeFinal(l, 3)); const sc = lineas(mensajeFinal(l, 3, { sinCodigo: true }));
+    assert.equal(sc.length, 7, l);
+    for (const i of [0, 1, 3, 4, 5, 6]) assert.equal(sc[i], normal[i], `${l}: la opción ${i + 1} no cambia`);
+    assert.notEqual(sc[2], normal[2], `${l}: la 3 cambia`); assert.ok(!sc[2].includes(opcionesDe(l)[2]), l);
+    assert.ok(!/_[a-z]+_|\b[a-z]+_[a-z]+\b|\bkey\b|clave|Schlüssel|\.env|link_account|"true"/i.test(sc[2]), `${l}: ${sc[2]}`);
+    assert.ok(mensajeFinal(l, 3, { sinCodigo: true }).length < 1000, `${l}: corto`);
+  }
+  const { readFileSync } = await import('node:fs');
+  const r1 = readFileSync(fileURLToPath(new URL('../src/r1.mjs', import.meta.url)), 'utf8');
+  assert.match(r1, /mensajeFinal\(l, t\.covered, \{ sinCodigo \}\)/); assert.match(r1, /only if the person asks to invite, offer the classic link/);
+});
+
+test('cuarta revisión M-3: la descripción de classic y el CHANGELOG dicen que volver a enlazar sin código cambia el testigo completo por el recortado', async () => {
+  const { DEFS_MAS } = await import('../src/mas.mjs');
+  assert.match(DEFS_MAS.find((x) => x.name === 'link_account').inputSchema.properties.classic.description, /Linking again later WITHOUT classic replaces this full link with the quick one, which only connects and tests/);
+  assert.match(fs.readFileSync(fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)), 'utf8'), /Linking again later without `classic` replaces that full agent token with the quick one again/);
 });

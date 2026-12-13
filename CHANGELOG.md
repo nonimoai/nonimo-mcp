@@ -26,9 +26,13 @@
   the website's subscription page follows the account holder's market (in German: «Verträge hier kündigen» in Germany and Austria,
   «Abo verwalten oder kündigen» in Switzerland and Luxembourg).
 - `link_account` with `classic: "true"` asks for the classic link with a 6-letter code, as in 0.2.6: offered only when the person asks
-  to invite their team.
+  to invite their team. Linking again later without `classic` replaces that full agent token with the quick one again (connect and
+  test only).
 - The code's way waits quietly too on a 429 `despacio` with `intervalo` (exit 2, run it again); without `intervalo`, «in an hour».
-  A 429 wait is kept up to 60 minutes: over 5 minutes it stops (exit 3) and says how many minutes, and nothing is asked before then.
+  A 429 wait is kept up to 60 minutes: over 5 minutes it stops (exit 3) and says how many minutes («when they have passed, tell me»,
+  «a minute» when only one is left), and nothing is asked before then.
+- Linked with one click, the final message's team option says who invites (the account holder, or the assistant with the classic link
+  if the person asks) instead of promising it; the 7 options stay.
   `install_keys` inside `conectar` waits the same way. A true/false given for a text argument is told exactly how to pass it.
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
   pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
