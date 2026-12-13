@@ -1673,7 +1673,7 @@ const ENSAYO_027 = {
     "cf_otro": "La prueba a través de tu Gateway no salió bien, así que no cambié nada en tu app. Decímelo en unos minutos y lo pruebo de nuevo.",
     "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otra computadora o para otra conexión), así que Nonimo no puede volver a mostrarlas acá. Donde ya está conectado, todo sigue funcionando. Para conectar acá: si tenés el archivo de claves que se descargó en ese momento, decime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, decímelo y sigo. Ojo: con claves nuevas, las anteriores dejan de funcionar en unos minutos, también donde ya estaba conectado.",
     "cf_licencia": "La suscripción de tu Gateway está cancelada o venció, así que no cambié nada en tu app. Para reactivarla, entrá en «{pagina}» (o pedíselo al titular de la cuenta) y después decímelo y lo pruebo de nuevo.",
-    "cm_aplicando": "Tu clave de {prov} ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no cambié nada en tu app. La vuelvo a probar solo en un momento; no tenés que hacer nada."
+    "cm_aplicando": "Tu clave de {prov} ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no cambié nada en tu app. La vuelvo a probar yo solo en un momento; no tenés que hacer nada."
   },
   "de": {
     "cm_proyecto": "{prov} hat den Schlüssel aus Ihrem Projekt nicht akzeptiert, deshalb habe ich an Ihrer App nichts geändert.",
