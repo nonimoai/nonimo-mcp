@@ -9,6 +9,8 @@
   account Nonimo places in the US (`api` in its answer) is kept there. The time zone and the language never pick the US region: the
   country the account signed up from does.
 - Requests to any API but Australia's speak for nonimo.ai (`Origin`).
+- The README on npm and `llms.txt` link the GitHub release of this version (`releases/tag/v0.2.8`), not `releases/latest`, which
+  redirects and may describe a newer version. The websites keep the stable `releases/latest` link.
 
 ## 0.2.7
 

@@ -42,7 +42,7 @@ Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.8 t
    - Mistral Vibe: `.vibe/config.toml` (or ~/.vibe/config.toml) → `[[mcp_servers]]` / `name = "nonimo"` / `transport = "stdio"` /
      `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.8"]`
    - Any other assistant that runs local (stdio) MCP servers: command `npx`, arguments `-y @nonimo/mcp@0.2.8`.
-   - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/latest (double-click it)
+   - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/tag/v0.2.8 (double-click it)
    If `status` shows the wrong `project_folder`, add `"env": {"NONIMO_PROJECT_DIR": "/path/to/your/project"}` to that config.
 2. Run the connector's command "connect" with the Gateway (Claude Code: `/mcp__nonimo__connect gateway=https://<id>.gw.nonimo.ai`;
    Gemini CLI: `/connect --gateway=https://<id>.gw.nonimo.ai`; VS Code: `/mcp.nonimo.connect`, which asks for it).

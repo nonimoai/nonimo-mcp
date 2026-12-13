@@ -33,9 +33,9 @@ opened in the store with the person's line), `open_panel` (the Gateway panel, al
 **Install.** `npx -y @nonimo/mcp@0.2.8` (one line per assistant in `llms.txt`; always the exact version, never `latest`). Published only from GitHub Actions, with npm provenance.
 It is a plain MCP server over stdio, so any assistant that runs local MCP servers can use it; nothing in it depends on one assistant.
 - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2.8`
-- Claude Desktop: download the extension https://github.com/nonimoai/nonimo-mcp/releases/latest/download/nonimo.mcpb and
+- Claude Desktop: download the extension https://github.com/nonimoai/nonimo-mcp/releases/download/v0.2.8/nonimo.mcpb and
   double-click it (Claude Desktop installs it; the same connector, built by GitHub Actions from the release tag, with its sha256 and
-  signed build provenance on the release page https://github.com/nonimoai/nonimo-mcp/releases/latest).
+  signed build provenance on the release page https://github.com/nonimoai/nonimo-mcp/releases/tag/v0.2.8).
 - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2.8`
 - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2.8`
 - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2.8`, or for one project `.agents/mcp_config.json` →

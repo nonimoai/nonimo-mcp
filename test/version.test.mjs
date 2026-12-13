@@ -57,3 +57,14 @@ test('the code builds its lines from the constant (no literal pin in src/ or ins
     assert.ok(!/@nonimo\/mcp@/.test(t), `${d}/${f} writes the pin itself instead of using src/version.mjs`);
   }
 });
+
+// (0.2.8) The README that npm shows and llms.txt link the release of THIS version (a tag page answers 200; releases/latest is a 302 and
+// would also point at a newer version than the README describes). The websites keep the stable releases/latest link (instalar/paginas.mjs).
+test('README and llms.txt link the GitHub release of this exact version', () => {
+  for (const f of ['README.md', 'llms.txt']) {
+    const t = fs.readFileSync(path.join(RAIZ, f), 'utf8');
+    const enlaces = t.match(/https:\/\/github\.com\/nonimoai\/nonimo-mcp\/releases\/[^\s)]+/g) ?? [];
+    assert.ok(enlaces.length > 0, `${f} has no release link`);
+    for (const e of enlaces) assert.match(e, new RegExp(`/releases/(tag|download)/v${VERSION.replace(/\./g, '\\.')}(/|$)`), `${f}: ${e} is not the v${VERSION} release`);
+  }
+});
