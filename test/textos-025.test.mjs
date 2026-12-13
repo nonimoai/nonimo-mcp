@@ -131,9 +131,9 @@ test('0.2.5 the code sentence: both ways, the market\'s REAL page, button and em
     assert.ok(pagina && boton && asunto, m);
     assert.equal(lenguaDelServidor({}, m), m, `${m} is a market the Worker knows`);
   }
-  assert.deepEqual(nombresDelMercado({}, 'es'), { pagina: 'Tu Gateway', boton: 'Sí, conectar', asunto: 'Conecta tu asistente de IA a tu Gateway', actualizar: 'Actualizar' });
-  assert.deepEqual(nombresDelMercado({ LANG: 'es_MX.UTF-8' }), { pagina: 'Tu Gateway', boton: 'Sí, conéctalo', asunto: 'Vincula tu asistente de IA con tu Gateway', actualizar: 'Actualizar' });
-  assert.deepEqual(nombresDelMercado({}, 'en-AU'), { pagina: 'Your Nonimo Gateway', boton: 'Yep, connect it', asunto: 'Connect your AI assistant to your Gateway', actualizar: 'Update' });
+  assert.deepEqual(nombresDelMercado({}, 'es'), { pagina: 'Tu Gateway', boton: 'Sí, conectar', asunto: 'Conecta tu asistente de IA a tu Gateway', actualizar: 'Actualizar', regenerar: 'Generar claves nuevas' });
+  assert.deepEqual(nombresDelMercado({ LANG: 'es_MX.UTF-8' }), { pagina: 'Tu Gateway', boton: 'Sí, conéctalo', asunto: 'Vincula tu asistente de IA con tu Gateway', actualizar: 'Actualizar', regenerar: 'Generar claves nuevas' });
+  assert.deepEqual(nombresDelMercado({}, 'en-AU'), { pagina: 'Your Nonimo Gateway', boton: 'Yep, connect it', asunto: 'Connect your AI assistant to your Gateway', actualizar: 'Update', regenerar: 'Generate new keys' });
   assert.equal(nombresDelMercado({}, 'en-gb').actualizar, 'Update now', 'the en-gb page says «Update now»');
   assert.deepEqual(nombresDelMercado({}, 'nl'), nombresDelMercado({}, 'en'), 'unknown → English');
   for (const l of IDIOMAS) {

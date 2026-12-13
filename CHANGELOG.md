@@ -41,6 +41,11 @@
 - Every way out says what happens next in plain words: the Gateway still being created (`gateway_no_listo`: it waits for the
   Gateway's `/health` and asks Nonimo again only when it is worth one of its starts; after 30 minutes, «tell me when the email
   arrives»), «It wasn't me», an expired request (asked again by itself on the next run), limits.
+- Keys already handed over (`keys_already_shown_once`: another computer, or a new setup on the same Gateway) are no longer an English
+  dead end: the person reads, in their language, that wherever it is already connected everything keeps working, and the real way on
+  here: the keys file from back then (the assistant uses `save_keys`), or the account holder clicks the real button of their page
+  («Generate new keys», «Generar claves nuevas», «Neue Schlüssel erstellen»… as each of the 22 markets names it) and then runs it
+  again; with new keys the old ones stop working in a few minutes, there too. `conectar` exits 3 and never deletes anything.
 - A Nonimo server from before decision 27 (400 `campo_desconocido`) gets the same request again without the field: the 6-letter code,
   exactly as 0.2.6. Other sensitive steps keep the code.
 - The final message opens with one plain question offering the two most useful next steps (the company's own names and the browser

@@ -1623,6 +1623,36 @@ const TITULAR_027 = {
 };
 for (const [l, t] of Object.entries(TITULAR_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+// (0.2.7, ensayo en los gemelos) The keys already handed over (`claves_ya_vistas`: another computer, or a new setup on the same
+// Gateway), in plain words with the real way on: the keys file, or the real «regenerar» button of «Tu Gateway».
+const ENSAYO_027 = {
+  "en": {
+    "kv_ya_vistas": "Your Gateway’s keys were already handed over (on another computer or for another connection), so Nonimo cannot show them here again. Wherever it is already connected, everything keeps working. To connect here: if you have the keys file that was downloaded back then, tell me where it is and I will use it; if not, the account holder can click “{regenerar}” on “{pagina}”, and once that is done, tell me and I will carry on. Note: with new keys, the old ones stop working within a few minutes, including where it was already connected."
+  },
+  "es": {
+    "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otro equipo o para otra conexión), así que Nonimo no puede volver a mostrarlas aquí. Donde ya está conectado, todo sigue funcionando. Para conectar aquí: si tienes el archivo de claves que se descargó entonces, dime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, dímelo y sigo. Ojo: con claves nuevas, las de antes dejan de funcionar en unos minutos, también donde ya estaba conectado."
+  },
+  "es-vos": {
+    "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otra computadora o para otra conexión), así que Nonimo no puede volver a mostrarlas acá. Donde ya está conectado, todo sigue funcionando. Para conectar acá: si tenés el archivo de claves que se descargó en ese momento, decime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, decímelo y sigo. Ojo: con claves nuevas, las anteriores dejan de funcionar en unos minutos, también donde ya estaba conectado."
+  },
+  "de": {
+    "kv_ya_vistas": "Die Schlüssel Ihres Gateways wurden bereits ausgegeben (auf einem anderen Computer oder für eine andere Verbindung), deshalb kann Nonimo sie hier nicht noch einmal anzeigen. Wo schon verbunden ist, funktioniert alles weiter. Um hier zu verbinden: Wenn Sie die Schlüsseldatei von damals haben, sagen Sie mir, wo sie liegt, dann verwende ich sie; andernfalls kann der Kontoinhaber auf der Seite „{pagina}“ auf „{regenerar}“ klicken, und sobald das erledigt ist, sagen Sie mir Bescheid und ich mache weiter. Hinweis: Mit neuen Schlüsseln funktionieren die alten nach wenigen Minuten nicht mehr, auch dort, wo schon verbunden war."
+  },
+  "fr": {
+    "kv_ya_vistas": "Les clés de votre Gateway ont déjà été remises (sur un autre ordinateur ou pour une autre connexion), donc Nonimo ne peut pas les afficher à nouveau ici. Là où c’est déjà connecté, tout continue de fonctionner. Pour connecter ici : si vous avez le fichier de clés téléchargé à ce moment-là, dites-moi où il se trouve et je l’utiliserai ; sinon, le titulaire du compte peut cliquer sur « {regenerar} » dans « {pagina} », puis dites-le-moi et je continuerai. Attention : avec de nouvelles clés, les anciennes cessent de fonctionner au bout de quelques minutes, y compris là où c’était déjà connecté."
+  },
+  "it": {
+    "kv_ya_vistas": "Le chiavi del tuo Gateway sono già state consegnate (su un altro computer o per un altro collegamento), quindi Nonimo non può mostrarle di nuovo qui. Dove è già collegato, tutto continua a funzionare. Per collegarlo qui: se hai il file delle chiavi scaricato allora, dimmi dov’è e lo uso; altrimenti il titolare dell’account può premere «{regenerar}» in «{pagina}» e, quando l’ha fatto, dimmelo e vado avanti. Attenzione: con le chiavi nuove, quelle vecchie smettono di funzionare dopo pochi minuti, anche dove era già collegato."
+  },
+  "pt": {
+    "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (noutro computador ou para outra ligação), por isso o Nonimo não as pode mostrar outra vez aqui. Onde já está ligado, tudo continua a funcionar. Para ligar aqui: se tem o ficheiro de chaves que foi descarregado na altura, diga-me onde está e eu uso-o; se não, o titular da conta pode clicar em «{regenerar}» em «{pagina}» e, quando o tiver feito, diga-me e eu continuo. Atenção: com chaves novas, as antigas deixam de funcionar em poucos minutos, também onde já estava ligado."
+  },
+  "pt-br": {
+    "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (em outro computador ou para outra conexão), então o Nonimo não pode mostrá-las de novo aqui. Onde já está conectado, tudo continua funcionando. Para conectar aqui: se você tem o arquivo de chaves que foi baixado na época, me diga onde ele está que eu uso; se não, o titular da conta pode clicar em “{regenerar}” em “{pagina}” e, depois disso, me avise que eu sigo. Atenção: com chaves novas, as antigas param de funcionar em poucos minutos, inclusive onde já estava conectado."
+  }
+};
+for (const [l, t] of Object.entries(ENSAYO_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** (0.2.7, tercera revisión I-B) The link to the website's subscription page as each market's footer names it (nonimo-web
  *  src/textos/<idioma>.ts footer.subscription and the market exceptions in src/textos/index.ts: pt-br, de-ch, de-lu). Germany (and
  *  Austria, and an unknown German market) «Verträge hier kündigen» (§312k BGB); Switzerland and Luxembourg the neutral label. */
@@ -1771,10 +1801,14 @@ export const lenguaDe = (ctx) => (ctx?.idioma ? { NONIMO_LANG: String(ctx.idioma
 /** The «update» button of «Tu Gateway» (nonimo-web alojado-textos-gestionar.js `actualizar`, fc037a170): the same in every market of a
  *  language except en-gb. */
 export const BOTON_ACTUALIZAR = Object.freeze({ en: 'Update', 'en-gb': 'Update now', es: 'Actualizar', de: 'Aktualisieren', fr: 'Mettre à jour', it: 'Aggiorna', pt: 'Atualizar' });
+/** (0.2.7, ensayo) The «regenerar» button of «Tu Gateway» as each market reads it (nonimo-web reportes/src/alojado-textos-mercados.js,
+ *  key `regenerar`, 22 markets, checked 13-dic). */
+export const BOTON_REGENERAR = Object.freeze({"de-ch": "Neue Schlüssel anlegen", "de-lu": "Schlüssel neu erzeugen", "de": "Neue Schlüssel erstellen", "en-au": "Generate new keys", "en-gb": "Generate new keys", "en-ie": "Get new keys", "en-us": "Generate new keys", "en": "Generate new keys", "es-ar": "Generar claves nuevas", "es-cl": "Generar nuevas claves", "es-co": "Generar claves nuevas", "es-mx": "Generar claves nuevas", "es-pa": "Generar claves nuevas", "es-pe": "Generar claves nuevas", "es-uy": "Generar claves nuevas", "es": "Generar claves nuevas", "fr-ch": "Créer de nouvelles clés", "fr-lu": "Renouveler les clés", "fr": "Générer de nouvelles clés", "it": "Genera nuove chiavi", "pt-br": "Gerar novas chaves", "pt": "Gerar chaves novas"});
 export function nombresDelMercado(env = process.env, explicita = null) {
   const m = lenguaDelServidor(env, explicita);
   const [pagina, boton, asunto] = NOMBRES_DEL_MERCADO[m] ?? NOMBRES_DEL_MERCADO[m.slice(0, 2)] ?? NOMBRES_DEL_MERCADO.en;
-  return { pagina, boton, asunto, actualizar: BOTON_ACTUALIZAR[m] ?? BOTON_ACTUALIZAR[m.slice(0, 2)] ?? BOTON_ACTUALIZAR.en };
+  return { pagina, boton, asunto, actualizar: BOTON_ACTUALIZAR[m] ?? BOTON_ACTUALIZAR[m.slice(0, 2)] ?? BOTON_ACTUALIZAR.en,
+    regenerar: BOTON_REGENERAR[m] ?? BOTON_REGENERAR[m.slice(0, 2)] ?? BOTON_REGENERAR.en };
 }
 
 /** (0.2.5) What the PERSON reads, from any tool: the catalogue, in their language (`--idioma` or the environment), with the real name of

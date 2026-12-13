@@ -467,7 +467,12 @@ export const H_MAS = {
       const r = await c.w('claves');
       if (r.codigo !== 200) {
         const e = W(r.json?.error ?? r.json?.motivo);
-        if (e === 'claves_ya_vistas') return h.mal(ctx, 'keys_already_shown_once', { hint: 'Nonimo shows the keys once. If they were saved elsewhere, use save_keys with that file; if they are lost, the account holder generates new keys from "Your Gateway".' });
+        // (0.2.7, ensayo) Another computer, or a new setup on the same Gateway: the person reads the real way on, in their language.
+        if (e === 'claves_ya_vistas') {
+          return h.mal(ctx, 'keys_already_shown_once', { tell_the_person: paraLaPersona(ctx, 'kv_ya_vistas'),
+            hint: 'Nonimo shows the keys once. Where they were already installed, everything keeps working: never delete anything there or here.',
+            next: 'Show the person tell_the_person exactly as it is. If they have the keys file (.txt) from back then, call save_keys with its path, then this tool again. Otherwise wait until they say the account holder generated new keys on their Gateway page, then call this tool again.' });
+        }
         if (e === 'no_listo') return h.mal(ctx, 'gateway_not_ready', { next: 'account shows the creation step; try again when it says ready.' });
         return errorDeCuenta(ctx, h, c.gw, r);
       }

@@ -787,3 +787,36 @@ test('0.2.7 ensayo en los gemelos: la cuenta se guarda con el testigo de un clic
   for (const t of [`ag.${n}.1765000000000.0c.${'e'.repeat(32)}`, `ag.${n}.1765000000000.1.${'e'.repeat(32)}`]) assert.ok(guardarCuenta(env, gw, t, Date.now() + 1000), t.slice(-40));
   for (const t of [`ag.${n}.1765000000000.0x.${'e'.repeat(32)}`, `ag.${n}.1765000000000.0cc.${'e'.repeat(32)}`, 'basura']) assert.equal(guardarCuenta(env, gw, t, Date.now() + 1000), null, t.slice(-40));
 });
+
+// ───────── Ensayo en los gemelos (Worker real, Gateway real): cada fallo con un siguiente paso en llano ─────────
+
+/** Code-free link with the key in the project: the click, then the run that installs the keys and tests. */
+async function hastaLaPrueba(o = {}) {
+  G.estado = 'pendiente';   // a new computer: a new link (and, unless the test says so, keys not handed over yet)
+  const q = proyecto({ conClave: true });
+  const a = await conectar([], { h: q.h, cwd: q.d, ...o });
+  assert.equal(a.codigo, 2, a.salida);
+  G.estado = 'aprobado';
+  return { ...q, b: await conectar([], { h: q.h, cwd: q.d, ...o }) };
+}
+
+test('ensayo 2: claves ya entregadas (otro equipo) → frase llana con el botón REAL de «Tu Gateway», save_keys o regenerar, salida 3; nada de rm -rf', { timeout: 60000 }, async () => {
+  reiniciar(); G.vistas = true;
+  const { h, d, b } = await hastaLaPrueba();
+  assert.equal(b.codigo, 3, b.salida);
+  assert.ok(b.salida.includes('Las claves de tu Gateway ya se entregaron (en otro equipo o para otra conexión), así que Nonimo no puede volver a mostrarlas aquí. Donde ya está conectado, todo sigue funcionando.'), b.salida);
+  assert.ok(b.salida.includes('el titular de la cuenta puede hacer clic en «Generar claves nuevas» en «Tu Gateway»'), b.salida);
+  assert.match(b.salida, /las de antes dejan de funcionar en unos minutos, también donde ya estaba conectado/);
+  assert.match(b.salida, /tool save_keys '\{"keys_file":"<its path>"\}', then run this same command again/);
+  assert.doesNotMatch(b.salida, /rm -rf|Nonimo shows the keys once/); sinSecretos(b.salida);
+  const k = JSON.parse((await correr('tool', ['install_keys', '{}'], { h, cwd: d })).salida);
+  assert.equal(k.error, 'keys_already_shown_once'); assert.match(k.tell_the_person, /«Generar claves nuevas» en «Tu Gateway»/); assert.match(k.next, /save_keys/);
+  const { IDIOMAS, catalogo, BOTON_REGENERAR, NOMBRES_DEL_MERCADO, nombresDelMercado } = await import('../src/textos.mjs');
+  assert.deepEqual(Object.keys(BOTON_REGENERAR).sort(), Object.keys(NOMBRES_DEL_MERCADO).sort(), 'los 22 mercados');
+  assert.equal(nombresDelMercado({}, 'de-ch').regenerar, 'Neue Schlüssel anlegen'); assert.equal(nombresDelMercado({}, 'en-ie').regenerar, 'Get new keys');
+  for (const l of IDIOMAS) {
+    assert.match(catalogo(l).kv_ya_vistas, /\{regenerar\}[\s\S]*\{pagina\}|\{pagina\}[\s\S]*\{regenerar\}/, `${l}: el botón y la página reales`);
+    if (l !== 'en') assert.notEqual(catalogo(l).kv_ya_vistas, catalogo('en').kv_ya_vistas, `${l} traducida`);
+    assert.doesNotMatch(catalogo(l).kv_ya_vistas, /[—–]|rm -rf/, l);
+  }
+});

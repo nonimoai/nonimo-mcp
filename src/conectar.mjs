@@ -203,6 +203,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     // (0.2.5, segunda revisión) The project's provider is not in this Gateway: the Gateway keys still go in, then a clear way on.
     const sinEseProveedor = !k.ok && k.error === 'provider_not_served_by_this_gateway';
     if (sinEseProveedor) k = await llamar('install_keys', {});
+    if (!k.ok && k.error === 'keys_already_shown_once') return clavesYaEntregadas(k);
     if (!k.ok) return fallo('install_keys', k);
     decir(P('c_claves'));
     if (k.app_key?.name) decir(P('c_app', { nombre: k.app_key.name }));
@@ -287,6 +288,16 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   alAsistente(`Then: ${terminar}${variable ? ` (add --quitar-clave ${variable} only if the person wants the key out of .env)` : ''}`);
   alAsistente('Never delete Nonimo\'s configuration.');
   return fin(0, { ok: true, step: 'tested', provider: prov, variable, files_to_change: ficheros, change: cambio });
+
+  /** (0.2.7, ensayo) install_keys answered `keys_already_shown_once` (another computer, or a new setup on this Gateway): the real way on. */
+  function clavesYaEntregadas(k) {
+    alAsistente('Show the person the message below exactly as it is (it is already in their language). Never delete anything, here or where it was already connected.');
+    decir(k.tell_the_person);
+    alAsistente(`If the person has the keys file (.txt) from back then: ${NPX} tool save_keys '{"keys_file":"<its path>"}', then run this same command again.`);
+    alAsistente('Otherwise do NOT run this command again on your own: run it again only when the person says new keys were generated on their Gateway page.');
+    return fin(3, { ok: false, status: 'keys_already_shown_once', tell_the_person: k.tell_the_person,
+      next: 'save_keys with the keys file, or run this same command again once new keys were generated' });
+  }
 
   /** (0.2.7) Waiting for the ONE click on the «Tu Gateway» card (no code). Exit 2: the assistant shows the sentence and runs it again. */
   function esperaSinCodigo(l) {
