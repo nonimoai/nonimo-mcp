@@ -1,5 +1,30 @@
 # Changelog · @nonimo/mcp
 
+## 0.2.7
+
+- Connecting the assistant is ONE click on the «Your Gateway» page the person already has open (decision 27): `link_account` and
+  `conectar` ask Nonimo with `sin_codigo: true` and show no 6-letter code. The person reads, in their language and with their market's
+  real page and button names, «go back to the Nonimo tab where you copied this and click “Yes, connect”; if you closed it, a Nonimo
+  email with a button reaches you in a few minutes», and, once Nonimo says the backup email went out (`correo_respaldo: true`), «open
+  the email “Connect your AI assistant…” and click its button». The sentence is repeated in every run (some assistants clear what they
+  showed before), and the assistant is told in every run: «No browser tab was opened. Do NOT say you opened any page.»
+- The wait goes on by itself: the first run comes back at once (exit 2); the next ones keep picking up (`recoger`, which also lets
+  Nonimo send the backup email) for up to 90 s per run (`--esperar`; `--esperar 540` is offered for shell tools that allow 10 minutes).
+  The no-code request lives as long as Nonimo says (`caduca_ms`, at most 60 minutes); the code keeps its 15 minutes.
+- After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
+  pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
+  The key is detected by itself, then the test, and only then what to change in the app.
+- Every way out says what happens next in plain words: the Gateway still being created (`gateway_no_listo`: it waits for the
+  Gateway's `/health` and asks Nonimo again only when it is worth one of its starts; after 30 minutes, «tell me when the email
+  arrives»), «It wasn't me», an expired request (asked again by itself on the next run), limits.
+- A Nonimo server from before decision 27 (400 `campo_desconocido`) gets the same request again without the field: the 6-letter code,
+  exactly as 0.2.6. Other sensitive steps keep the code.
+- The final message opens with one plain question offering the two most useful next steps (the company's own names and the browser
+  extension); a yes = options 1 and 2. The 7 options stay.
+- The assistant is named on the card from its shell's variables when the copied text has no `--asistente` (Claude Code, Cursor,
+  Gemini CLI, Codex, Antigravity, GitHub Copilot, or `AI_AGENT`: only variables checked in code).
+- Install lines pin the exact version, `@nonimo/mcp@0.2.7`, everywhere (the «Your Gateway» page copies that same pin).
+
 ## 0.2.6
 
 - `change_provider_key` when the new key is not in the project and the Gateway already has the old one: it no longer takes the old

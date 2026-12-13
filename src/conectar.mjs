@@ -4,16 +4,18 @@
 //   npx -y @nonimo/mcp@0.2.7 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
 //
 // The assistant runs it with its own shell tool, so nothing has to be installed, restarted or pasted twice. It runs the SAME tools as
-// the MCP server (herramientas.mjs · ejecutar), in the safe order: link_account (a 6-letter code; the account holder confirms ONCE on the
-// Nonimo page) → install_keys (the Gateway keys into the project's .env, the provider key into the Gateway) → test through the Gateway.
+// the MCP server (herramientas.mjs · ejecutar), in the safe order: link_account (0.2.7: ONE click by the account holder on the «Tu Gateway»
+// card, no code; an older Worker: a 6-letter code confirmed ONCE on the Nonimo page) → install_keys (the Gateway keys into the project's .env, the provider key into the Gateway) → test through the Gateway.
 // It never changes the app's code: it prints what to change, and only after a passing test. `--terminar` = finish_connection once the
 // app is changed. Keys are never printed (every result goes through Secretos.tapar, and only chosen fields are printed).
-// Exit codes: 0 done · 2 waiting for the account holder to confirm on the Nonimo page (run the SAME command again: same code), or (0.2.5)
+// Exit codes: 0 done · 2 waiting for the account holder to confirm on the Nonimo page (run the SAME command again; 0.2.7: the same sentence
+// for the person in every run), or the Gateway still being created (0.2.7), or (0.2.5)
 // for the person to save their provider key in the panel it opened (run it again right away) · 3 (0.2.5) it waited 30 minutes for that
-// key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again) · 4 (0.2.5)
+// key and stopped: run it again ONLY when the person says the key is saved (it then checks once, without opening anything again); 0.2.7:
+// also a no-code request that expired, or a Gateway not ready after 30 minutes · 4 (0.2.5)
 // the project's provider is not in this Gateway yet: the person adds it (their page, or the assistant with gateway_action add_provider,
 // confirmed only from the holder's one-time email link, then status until it is served), then run it again · 1 error.
-// (0.2.5, revisión) ONE deadline per run, from the start (--esperar, 50 s by default): the wait for the confirmation and the wait for the
+// (0.2.5, revisión) ONE deadline per run, from the start (--esperar, 90 s by default since 0.2.7): the wait for the confirmation and the wait for the
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
 import path from 'node:path';

@@ -13,8 +13,11 @@ three are chosen at `signup` with `provider`, Azure with `azure_resource` and an
 connector checks what the Gateway serves and sends nothing otherwise).
 
 **The account holder confirms ONCE, on the Nonimo page** (0.2.3): linking, the keys, a provider key, new access
-keys and team access (0.2.5: provider changes have no code; the account holder confirms them from the one-time link Nonimo emails). The tool returns a 6-letter code that the assistant shows in the chat; Nonimo emails the account holder a button
-(or their open "Your Gateway" page shows the request: which assistant, which folder, what changes), they type the code and confirm.
+keys and team access (0.2.5: provider changes have no code; the account holder confirms them from the one-time link Nonimo emails).
+(0.2.7) Connecting has NO code: the "Your Gateway" page the person already has open shows a card (which assistant, which folder) and
+they click "Yes, connect" once; if they closed it, Nonimo emails them a button to open it after about two minutes. The same card asks
+for the AI provider key when the project does not have it. The connector opens no page for it and says so to the assistant. An older
+Nonimo server, and the other sensitive steps, still use a 6-letter code that the assistant shows in the chat and the holder confirms.
 One confirmation covers the whole setup for 45 minutes. **The connector never opens a window of its own.** Sign-up, payment and
 cancellation are confirmed on their own pages (the email button, Paddle, the email links). Reading tools never ask.
 
@@ -49,15 +52,16 @@ It is a plain MCP server over stdio, so any assistant that runs local MCP server
   on https://nonimo.eu or https://nonimo.com.au and connects the app later from a coding assistant.
 
 **From the terminal, without installing the connector** (0.2.3): `npx -y @nonimo/mcp@0.2.7 conectar --gateway <https://<id>.gw.nonimo.ai or id>
-[--proyecto <folder>]`. The same tools in the same order: a 6-letter code that the account holder confirms once on the Nonimo page (run
-the same command again after confirming; exit code 2 = still waiting), the keys into the project's `.env`, the provider key into the
+[--proyecto <folder>]`. The same tools in the same order: one click by the account holder on the "Your Gateway" card (0.2.7, no code;
+an older Nonimo server gives a 6-letter code instead), with the command run again until then (exit code 2 = still waiting; it says the
+same sentence for the person every time), the keys into the project's `.env`, the provider key into the
 Gateway, a test through the Gateway. It never edits the app: after the test passes it prints what to change; then
 `npx -y @nonimo/mcp@0.2.7 conectar --terminar [--quitar-clave <VARIABLE>]`. Options: `--proveedor`, `--variable`, `--region eu|au`,
 `--asistente`, `--esperar <seconds>`, `--json`. No key is ever printed.
 (0.2.5) Each project gets its own app key in the Gateway, named after its folder (older Gateways: the main access key). If the
-provider key is not in the project, it opens the person's Nonimo panel (signed in), prints where to create the key and comes back at
-once (exit code 2 = run it again: each run waits for the key until one deadline, `--esperar`, 50 s by default, shared with the wait for
-the confirmation). After 30 minutes in all: exit code 3, run it again only when the person says the key is saved. A reconnection rotates
+provider key is not in the project, the person pastes it in the same "Your Gateway" card (0.2.7, when the Nonimo server says the card
+asks for it; otherwise it opens the person's Nonimo panel, signed in), it prints where to create the key and comes back at once (exit
+code 2 = run it again: each run waits until one deadline, `--esperar`, 90 s by default, shared with the wait for the click). After 30 minutes in all: exit code 3, run it again only when the person says the key is saved. A reconnection rotates
 the folder's app key instead of making another; `rotate_access_key` rotates that app; `disconnect` revokes it. Every sentence for the
 person comes from `src/textos.mjs`.
 
