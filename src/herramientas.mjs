@@ -433,15 +433,19 @@ export const motivoDelFallo = (reason) => ({ provider_key: 'sin_clave', nonimo_p
   provider_down: 'proveedor_caido', provider_error: 'proveedor_caido', nonimo_provider_unavailable: 'proveedor_caido', overloaded_error: 'proveedor_caido', api_error: 'proveedor_caido' })[reason] ?? 'otro';
 /** (AG-10 F03) At most this long, in all, waiting for a provider key that is still on its way to the Gateway. */
 export const SEGUNDOS_APLICANDO = 60;
+/** (quinta revisión B-5) Over MCP (no run deadline), at most this long inside ONE call: the assistant calls test again. */
+export const SEGUNDOS_APLICANDO_POR_LLAMADA = 45;
 
 /**
  * (AG-10 F03, POSPAGO) The test, patient with a provider key that is still being applied: when it fails because of the key, the Worker is
- * told (`avance` with the reason); if it answers `aplicando`, this waits `reintentar_s` (at most 60 s in all) and tests again. The key is
- * NOT «wrong» then. Still applying after that → the same plain words as a Gateway that does not answer. The person sees nothing new.
+ * told (`avance` with the reason); if it answers `aplicando`, this waits `reintentar_s` and tests again. The key is NOT «wrong» then.
+ * (quinta revisión B-5) Never past the run's deadline (`ctx.plazo`, conectar) or 45 s per call (MCP), 60 s in all; still applying after
+ * that → its own state, `still_applying_the_provider_key` («I keep waiting»), never «the Gateway does not answer».
  */
 async function probarEsperando(ctx, args) {
   const { gw } = proyecto(ctx);
   const ms = Number(ctx.env.NONIMO_RETRY_MS) > 0 && ctx.env.NODE_TEST_CONTEXT ? Number(ctx.env.NONIMO_RETRY_MS) : 1000;
+  const limite = Number.isFinite(ctx.plazo) ? ctx.plazo : Date.now() + SEGUNDOS_APLICANDO_POR_LLAMADA * ms;
   let esperado = 0;
   for (;;) {
     const t = await probarCrudo(ctx, args);
@@ -449,8 +453,13 @@ async function probarEsperando(ctx, args) {
     if (t.ok || !gw || !['clave_mal', 'sin_clave'].includes(motivo)) return t;
     const a = await avance(ctx, gw, { hechos: 2, motivo });
     if (!a.aplicando) return { ...t, reportado: true };
-    if (esperado >= SEGUNDOS_APLICANDO) return { ok: false, reason: 'gateway_unreachable', reportado: true, r: mal(ctx, 'gateway_unreachable', { provider: args.provider, still_applying_the_provider_key: true, next: 'Nothing changed. Try test again in a few minutes.' }) };
-    const s = Math.min(a.reintentar_s, SEGUNDOS_APLICANDO - esperado);
+    const s = Math.min(a.reintentar_s, SEGUNDOS_APLICANDO - esperado, Math.floor((limite - Date.now()) / ms));
+    if (s <= 0) {
+      const prov = t.prov ?? null;
+      return { ok: false, reason: 'still_applying_the_provider_key', reportado: true, r: mal(ctx, 'still_applying_the_provider_key', { provider: prov, app_changed: false,
+        tell_the_person: T(lenguaDe(ctx), 'cm_aplicando', { prov: prov ? nombreDe(prov) : '' }),
+        next: `Nothing is wrong: the provider key is saved and the Gateway is still putting it in place. Do NOT change the app. Call this same tool again in about ${a.reintentar_s} seconds, without asking the person anything.` }) };
+    }
     await new Promise((ok) => setTimeout(ok, s * ms));
     esperado += s;
   }
@@ -491,7 +500,7 @@ async function probarCrudo(ctx, args) {
     const cab = (k) => { const v = Number(r.cabeceras?.get?.(k)); return Number.isFinite(v) ? v : null; };
     if (r.codigo !== 200) {
       const tipo = codigo(r.json?.error?.type ?? r.json?.error?.legacy_type ?? r.json?.error ?? r.error, CODIGOS);
-      return R(mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo), ...frasesDelFallo(ctx, gw, prov, r.codigo, tipo) }), { reason: tipo, hint: pista(r.codigo, tipo) });
+      return R(mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo), ...frasesDelFallo(ctx, gw, prov, r.codigo, tipo) }), { reason: tipo, hint: pista(r.codigo, tipo), prov });
     }
     const texto = anth ? (Array.isArray(r.json?.content) ? r.json.content : []).map((b) => (typeof b?.text === 'string' ? b.text : '')).join(' ') : String(r.json?.choices?.[0]?.message?.content ?? '');
     const plano = texto.replace(/\s+/g, ' ');

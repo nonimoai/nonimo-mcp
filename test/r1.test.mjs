@@ -537,13 +537,15 @@ test('F03: a provider key still on its way is waited for (aplicando → ok ends 
   assert.deepEqual(S.avances.map((x) => x.motivo ?? x.hechos), ['clave_mal', 'clave_mal', 3], 'the page was told, then «done»');
   assert.ok(Date.now() - t0 >= 2 * 20 * 5, 'it waited reintentar_s each time (scaled in the test)');
   assert.ok(!/clave_mal|wrong key|rejected the key/i.test(JSON.stringify(r)));
-  // Forever: 20 + 20 + 20 = the 60 s cap, then the plain words of a Gateway that does not answer.
+  // Forever: (quinta revisión B-5) at most 45 s inside one MCP call, then its own state, «still applying» (never «the Gateway does not
+  // answer», which the person would read as broken while the good key is already saved).
   S.claveEnCamino = 99; S.aplicando = 99; S.reintentar = 500; S.recibido = []; S.avances = [];
   const f = await c.llamar('finish_connection', { provider: 'openai' });
-  assert.equal(f.error, 'gateway_unreachable', JSON.stringify(f));
-  assert.match(f.tell_the_person, /^Your Gateway is not answering right now\. While it is down, your app sends nothing to the AI/);
+  assert.equal(f.error, 'still_applying_the_provider_key', JSON.stringify(f)); assert.equal(f.app_changed, false);
+  assert.match(f.tell_the_person, /^Your OpenAI key is saved and your Gateway is still putting it in place/);
+  assert.match(f.next, /Call this same tool again in about 60 seconds/); assert.doesNotMatch(JSON.stringify(f), /gateway_unreachable|not answering/);
   assert.ok(!/clave_mal|wrong key|rejected the key|set_provider_key/i.test(JSON.stringify(f)), 'never «wrong key»');
-  assert.equal(S.recibido.filter((x) => x.url === '/v1/chat/completions').length, 2, 'reintentar_s capped at 60: one wait of 60, then one more test');
+  assert.equal(S.recibido.filter((x) => x.url === '/v1/chat/completions').length, 2, 'reintentar_s capped at 45 per call: one wait, then one more test');
   assert.ok(S.avances.every((x) => x.hechos === 2), 'never «done» while it is still applying');
   // The plain `test` tool waits the same way.
   S.claveEnCamino = 1; S.aplicando = 1; S.reintentar = 20;

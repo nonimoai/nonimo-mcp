@@ -1640,7 +1640,8 @@ const ENSAYO_027 = {
     "cf_plan": "Your trial has ended, so I have not changed anything in your app. To keep going, add a payment method on the “{pagina}” page, then tell me and I will test again.",
     "cf_otro": "The test through your Gateway did not pass, so I have not changed anything in your app. Tell me in a few minutes and I will test again.",
     "kv_ya_vistas": "Your Gateway’s keys were already handed over (on another computer or for another connection), so Nonimo cannot show them here again. Wherever it is already connected, everything keeps working. To connect here: if you have the keys file that was downloaded back then, tell me where it is and I will use it; if not, the account holder can click “{regenerar}” on “{pagina}”, and once that is done, tell me and I will carry on. Note: with new keys, the old ones stop working within a few minutes, including where it was already connected.",
-    "cf_licencia": "Your Gateway’s subscription is cancelled or has expired, so I have not changed anything in your app. To reactivate it, go to “{pagina}” (or ask the account holder), then tell me and I will test again."
+    "cf_licencia": "Your Gateway’s subscription is cancelled or has expired, so I have not changed anything in your app. To reactivate it, go to “{pagina}” (or ask the account holder), then tell me and I will test again.",
+    "cm_aplicando": "Your {prov} key is saved and your Gateway is still putting it in place, so I have not changed anything in your app yet. I will test it again by myself in a moment; you do not need to do anything."
   },
   "es": {
     "cm_proyecto": "{prov} no ha aceptado la clave que había en tu proyecto, así que no he cambiado nada en tu app.",
@@ -1655,7 +1656,8 @@ const ENSAYO_027 = {
     "cf_plan": "Tu periodo de prueba ha terminado, así que no he cambiado nada en tu app. Para seguir, añade una forma de pago en la página «{pagina}» y luego dímelo y lo vuelvo a probar.",
     "cf_otro": "La prueba a través de tu Gateway no ha salido bien, así que no he cambiado nada en tu app. Dímelo dentro de unos minutos y lo vuelvo a probar.",
     "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otro equipo o para otra conexión), así que Nonimo no puede volver a mostrarlas aquí. Donde ya está conectado, todo sigue funcionando. Para conectar aquí: si tienes el archivo de claves que se descargó entonces, dime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, dímelo y sigo. Ojo: con claves nuevas, las de antes dejan de funcionar en unos minutos, también donde ya estaba conectado.",
-    "cf_licencia": "La suscripción de tu Gateway está cancelada o ha caducado, así que no he cambiado nada en tu app. Para reactivarla, entra en «{pagina}» (o pídeselo al titular de la cuenta) y luego dímelo y lo vuelvo a probar."
+    "cf_licencia": "La suscripción de tu Gateway está cancelada o ha caducado, así que no he cambiado nada en tu app. Para reactivarla, entra en «{pagina}» (o pídeselo al titular de la cuenta) y luego dímelo y lo vuelvo a probar.",
+    "cm_aplicando": "Tu clave de {prov} ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no he cambiado nada en tu app. La vuelvo a probar yo solo en un momento; no tienes que hacer nada."
   },
   "es-vos": {
     "cm_proyecto": "{prov} no aceptó la clave que había en tu proyecto, así que no cambié nada en tu app.",
@@ -1670,7 +1672,8 @@ const ENSAYO_027 = {
     "cf_plan": "Tu período de prueba terminó, así que no cambié nada en tu app. Para seguir, agregá una forma de pago en la página «{pagina}» y después decímelo y lo pruebo de nuevo.",
     "cf_otro": "La prueba a través de tu Gateway no salió bien, así que no cambié nada en tu app. Decímelo en unos minutos y lo pruebo de nuevo.",
     "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otra computadora o para otra conexión), así que Nonimo no puede volver a mostrarlas acá. Donde ya está conectado, todo sigue funcionando. Para conectar acá: si tenés el archivo de claves que se descargó en ese momento, decime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, decímelo y sigo. Ojo: con claves nuevas, las anteriores dejan de funcionar en unos minutos, también donde ya estaba conectado.",
-    "cf_licencia": "La suscripción de tu Gateway está cancelada o venció, así que no cambié nada en tu app. Para reactivarla, entrá en «{pagina}» (o pedíselo al titular de la cuenta) y después decímelo y lo pruebo de nuevo."
+    "cf_licencia": "La suscripción de tu Gateway está cancelada o venció, así que no cambié nada en tu app. Para reactivarla, entrá en «{pagina}» (o pedíselo al titular de la cuenta) y después decímelo y lo pruebo de nuevo.",
+    "cm_aplicando": "Tu clave de {prov} ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no cambié nada en tu app. La vuelvo a probar solo en un momento; no tenés que hacer nada."
   },
   "de": {
     "cm_proyecto": "{prov} hat den Schlüssel aus Ihrem Projekt nicht akzeptiert, deshalb habe ich an Ihrer App nichts geändert.",
@@ -1685,7 +1688,8 @@ const ENSAYO_027 = {
     "cf_plan": "Ihr Testzeitraum ist abgelaufen, deshalb habe ich an Ihrer App nichts geändert. Um weiterzumachen, hinterlegen Sie auf der Seite „{pagina}“ eine Zahlungsmethode und sagen Sie mir dann Bescheid, dann teste ich erneut.",
     "cf_otro": "Der Test über Ihr Gateway hat nicht geklappt, deshalb habe ich an Ihrer App nichts geändert. Sagen Sie mir in ein paar Minuten Bescheid, dann teste ich erneut.",
     "kv_ya_vistas": "Die Schlüssel Ihres Gateways wurden bereits ausgegeben (auf einem anderen Computer oder für eine andere Verbindung), deshalb kann Nonimo sie hier nicht noch einmal anzeigen. Wo schon verbunden ist, funktioniert alles weiter. Um hier zu verbinden: Wenn Sie die Schlüsseldatei von damals haben, sagen Sie mir, wo sie liegt, dann verwende ich sie; andernfalls kann der Kontoinhaber auf der Seite „{pagina}“ auf „{regenerar}“ klicken, und sobald das erledigt ist, sagen Sie mir Bescheid und ich mache weiter. Hinweis: Mit neuen Schlüsseln funktionieren die alten nach wenigen Minuten nicht mehr, auch dort, wo schon verbunden war.",
-    "cf_licencia": "Das Abo Ihres Gateways ist gekündigt oder abgelaufen, deshalb habe ich an Ihrer App nichts geändert. Um es wieder zu aktivieren, öffnen Sie die Seite „{pagina}“ (oder bitten Sie den Kontoinhaber darum) und sagen Sie mir dann Bescheid, dann teste ich erneut."
+    "cf_licencia": "Das Abo Ihres Gateways ist gekündigt oder abgelaufen, deshalb habe ich an Ihrer App nichts geändert. Um es wieder zu aktivieren, öffnen Sie die Seite „{pagina}“ (oder bitten Sie den Kontoinhaber darum) und sagen Sie mir dann Bescheid, dann teste ich erneut.",
+    "cm_aplicando": "Ihr {prov}-Schlüssel ist gespeichert, und Ihr Gateway übernimmt ihn gerade, deshalb habe ich an Ihrer App noch nichts geändert. Ich teste ihn gleich selbst noch einmal; Sie müssen nichts tun."
   },
   "fr": {
     "cm_proyecto": "{prov} n’a pas accepté la clé qui se trouvait dans votre projet, donc je n’ai rien modifié dans votre app.",
@@ -1700,7 +1704,8 @@ const ENSAYO_027 = {
     "cf_plan": "Votre période d’essai est terminée, donc je n’ai rien modifié dans votre app. Pour continuer, ajoutez un moyen de paiement sur la page « {pagina} », puis dites-le-moi et je referai le test.",
     "cf_otro": "Le test via votre Gateway n’a pas abouti, donc je n’ai rien modifié dans votre app. Dites-le-moi dans quelques minutes et je referai le test.",
     "kv_ya_vistas": "Les clés de votre Gateway ont déjà été remises (sur un autre ordinateur ou pour une autre connexion), donc Nonimo ne peut pas les afficher à nouveau ici. Là où c’est déjà connecté, tout continue de fonctionner. Pour connecter ici : si vous avez le fichier de clés téléchargé à ce moment-là, dites-moi où il se trouve et je l’utiliserai ; sinon, le titulaire du compte peut cliquer sur « {regenerar} » dans « {pagina} », puis dites-le-moi et je continuerai. Attention : avec de nouvelles clés, les anciennes cessent de fonctionner au bout de quelques minutes, y compris là où c’était déjà connecté.",
-    "cf_licencia": "L’abonnement de votre Gateway est résilié ou a expiré, donc je n’ai rien modifié dans votre app. Pour le réactiver, allez sur « {pagina} » (ou demandez-le au titulaire du compte), puis dites-le-moi et je referai le test."
+    "cf_licencia": "L’abonnement de votre Gateway est résilié ou a expiré, donc je n’ai rien modifié dans votre app. Pour le réactiver, allez sur « {pagina} » (ou demandez-le au titulaire du compte), puis dites-le-moi et je referai le test.",
+    "cm_aplicando": "Votre clé {prov} est enregistrée et votre Gateway est en train de la prendre en compte, donc je n’ai encore rien modifié dans votre app. Je la reteste moi-même dans un instant ; vous n’avez rien à faire."
   },
   "it": {
     "cm_proyecto": "{prov} non ha accettato la chiave che c’era nel tuo progetto, quindi non ho cambiato nulla nella tua app.",
@@ -1715,7 +1720,8 @@ const ENSAYO_027 = {
     "cf_plan": "Il tuo periodo di prova è terminato, quindi non ho cambiato nulla nella tua app. Per continuare, aggiungi un metodo di pagamento nella pagina «{pagina}», poi dimmelo e riprovo.",
     "cf_otro": "La prova attraverso il tuo Gateway non è andata a buon fine, quindi non ho cambiato nulla nella tua app. Dimmelo tra qualche minuto e riprovo.",
     "kv_ya_vistas": "Le chiavi del tuo Gateway sono già state consegnate (su un altro computer o per un altro collegamento), quindi Nonimo non può mostrarle di nuovo qui. Dove è già collegato, tutto continua a funzionare. Per collegarlo qui: se hai il file delle chiavi scaricato allora, dimmi dov’è e lo uso; altrimenti il titolare dell’account può premere «{regenerar}» in «{pagina}» e, quando l’ha fatto, dimmelo e vado avanti. Attenzione: con le chiavi nuove, quelle vecchie smettono di funzionare dopo pochi minuti, anche dove era già collegato.",
-    "cf_licencia": "L’abbonamento del tuo Gateway è stato disdetto o è scaduto, quindi non ho cambiato nulla nella tua app. Per riattivarlo, vai su «{pagina}» (o chiedilo al titolare dell’account), poi dimmelo e riprovo."
+    "cf_licencia": "L’abbonamento del tuo Gateway è stato disdetto o è scaduto, quindi non ho cambiato nulla nella tua app. Per riattivarlo, vai su «{pagina}» (o chiedilo al titolare dell’account), poi dimmelo e riprovo.",
+    "cm_aplicando": "La tua chiave di {prov} è salvata e il tuo Gateway la sta ancora applicando, quindi non ho ancora cambiato nulla nella tua app. La riprovo da solo tra un momento; non devi fare nulla."
   },
   "pt": {
     "cm_proyecto": "{prov} não aceitou a chave que estava no seu projeto, por isso não alterei nada na sua aplicação.",
@@ -1730,7 +1736,8 @@ const ENSAYO_027 = {
     "cf_plan": "O seu período de teste terminou, por isso não alterei nada na sua aplicação. Para continuar, adicione um método de pagamento na página «{pagina}» e depois diga-me e volto a testar.",
     "cf_otro": "O teste através do seu Gateway não correu bem, por isso não alterei nada na sua aplicação. Diga-me daqui a uns minutos e volto a testar.",
     "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (noutro computador ou para outra ligação), por isso o Nonimo não as pode mostrar outra vez aqui. Onde já está ligado, tudo continua a funcionar. Para ligar aqui: se tem o ficheiro de chaves que foi descarregado na altura, diga-me onde está e eu uso-o; se não, o titular da conta pode clicar em «{regenerar}» em «{pagina}» e, quando o tiver feito, diga-me e eu continuo. Atenção: com chaves novas, as antigas deixam de funcionar em poucos minutos, também onde já estava ligado.",
-    "cf_licencia": "A subscrição do seu Gateway foi cancelada ou expirou, por isso não alterei nada na sua aplicação. Para a reativar, entre em «{pagina}» (ou peça ao titular da conta) e depois diga-me e volto a testar."
+    "cf_licencia": "A subscrição do seu Gateway foi cancelada ou expirou, por isso não alterei nada na sua aplicação. Para a reativar, entre em «{pagina}» (ou peça ao titular da conta) e depois diga-me e volto a testar.",
+    "cm_aplicando": "A sua chave de {prov} está guardada e o seu Gateway ainda a está a aplicar, por isso ainda não alterei nada na sua aplicação. Volto a testá-la sozinho daqui a pouco; não precisa de fazer nada."
   },
   "pt-br": {
     "cm_proyecto": "{prov} não aceitou a chave que estava no seu projeto, então não mudei nada no seu aplicativo.",
@@ -1745,7 +1752,8 @@ const ENSAYO_027 = {
     "cf_plan": "Seu período de teste terminou, então não mudei nada no seu aplicativo. Para continuar, adicione uma forma de pagamento na página “{pagina}” e depois me avise que eu testo de novo.",
     "cf_otro": "O teste pelo seu Gateway não deu certo, então não mudei nada no seu aplicativo. Me avise daqui a alguns minutos que eu testo de novo.",
     "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (em outro computador ou para outra conexão), então o Nonimo não pode mostrá-las de novo aqui. Onde já está conectado, tudo continua funcionando. Para conectar aqui: se você tem o arquivo de chaves que foi baixado na época, me diga onde ele está que eu uso; se não, o titular da conta pode clicar em “{regenerar}” em “{pagina}” e, depois disso, me avise que eu sigo. Atenção: com chaves novas, as antigas param de funcionar em poucos minutos, inclusive onde já estava conectado.",
-    "cf_licencia": "A assinatura do seu Gateway foi cancelada ou expirou, então não mudei nada no seu aplicativo. Para reativar, entre em “{pagina}” (ou peça ao titular da conta) e depois me avise que eu testo de novo."
+    "cf_licencia": "A assinatura do seu Gateway foi cancelada ou expirou, então não mudei nada no seu aplicativo. Para reativar, entre em “{pagina}” (ou peça ao titular da conta) e depois me avise que eu testo de novo.",
+    "cm_aplicando": "Sua chave de {prov} já está salva e o seu Gateway ainda está aplicando, então ainda não mudei nada no seu aplicativo. Eu testo de novo sozinho daqui a pouco; você não precisa fazer nada."
   }
 };
 for (const [l, t] of Object.entries(ENSAYO_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);

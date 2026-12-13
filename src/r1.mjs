@@ -342,7 +342,7 @@ async function terminarConexion(ctx, args, h) {
   if (!gw) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
   const t = await h.probar(ctx, { provider: args.provider, ...(args.model ? { model: args.model } : {}) });
   if (!t.ok) {
-    if (t.reason === 'gateway_unreachable' && t.r) return t.r;   // (F03) the key still on its way: never «wrong key»
+    if (['gateway_unreachable', 'still_applying_the_provider_key'].includes(t.reason) && t.r) return t.r;   // (F03, quinta revisión B-5) the key still on its way: never «wrong key»
     if (!t.reportado) await avance(ctx, gw, { hechos: 2, motivo: motivoDelFallo(t.reason) });
     return h.mal(ctx, 'test_failed', { provider: args.provider, reason: t.reason, hint: t.hint, nothing_changed: 'The provider key stays in the project; fix and call finish_connection again.' });
   }

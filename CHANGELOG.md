@@ -50,7 +50,9 @@
   until the person says a working key is saved); once it passes, «✓ OpenAI accepted the new key.» and on as always. The provider
   down, the Gateway out of reach, an ended trial, a subscription cancelled or expired (reactivate it on «Your Gateway», or the
   account holder; never the trial's words) or anything else: one plain sentence and no retries on its own. Over MCP, `test`
-  brings the same sentence (`tell_the_person`) and what to do next. Claude's `authentication_error` counts as a refused key, and an
+  brings the same sentence (`tell_the_person`) and what to do next. A good key already pasted and still on its way into the Gateway (`aplicando`)
+  is waited for only within the run's own time (45 s per call over MCP, 60 s in all) and then says «saved, the Gateway is still
+  putting it in place, I test again in a moment» (`still_applying_the_provider_key`, exit 2), never «I cannot reach your Gateway». Claude's `authentication_error` counts as a refused key, and an
   unavailable or overloaded provider as a provider that is down.
 - Keys already handed over (`keys_already_shown_once`: another computer, or a new setup on the same Gateway) are no longer an English
   dead end: the person reads, in their language, that wherever it is already connected everything keeps working, and the real way on

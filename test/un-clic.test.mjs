@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [], despacioViejo: undefined, rechazaClave: false, caido: false, pruebas: 0,
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [], despacioViejo: undefined, rechazaClave: false, caido: false, pruebas: 0, aplicando: false,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -56,7 +56,7 @@ before(async () => {
           if (G.estado === 'caducado') return j(410, { ok: false, error: 'caducado' });
           return j(409, { ok: false, error: 'pendiente', ...(G.recogidas >= G.respaldoTras ? { correo_respaldo: true } : {}) });
         }
-        if (c.accion === 'avance') return j(200, { ok: true });
+        if (c.accion === 'avance') return G.aplicando && ['clave_mal', 'sin_clave'].includes(c.motivo) ? j(200, { ok: true, aplicando: true, reintentar_s: 20 }) : j(200, { ok: true });
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
         if (['gestionar', 'pagar', 'pedir_baja', 'invitar'].includes(c.accion)) { G.recortadas.push(c.accion); return j(403, { ok: false, error: 'necesita_correo_del_titular' }); }
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: `http://${host}/#entrada=${'E'.repeat(32)}` });
@@ -926,4 +926,27 @@ test('quinta revisión M-2: una suscripción cancelada o caducada tiene su frase
     assert.match(catalogo(l).cf_licencia, /\{pagina\}/, l);
     assert.doesNotMatch(catalogo(l).cf_licencia, /periodo de prueba|período de prueba|\btrial\b|Testzeitraum|période d’essai|periodo di prova|período de teste|período experimental|\b(pro|business|enterprise|personal)\b/i, `${l}: ni periodo de prueba ni nombres de plan`);
   }
+});
+
+test('quinta revisión B-5: la clave buena ya pegada y todavía «aplicando» → nunca más allá del plazo de la vuelta, «sigo esperando» (salida 2), nunca «no consigo hablar con tu Gateway»', { timeout: 60000 }, async () => {
+  reiniciar(); G.rechazaClave = true;
+  const { h, d, b } = await hastaLaPrueba();
+  assert.equal(b.codigo, 2, b.salida);
+  G.aplicando = true;   // the person pasted a good key in the card: the Worker says it is on its way (reintentar_s 20)
+  const t0 = Date.now();
+  const c = await conectar(['--esperar', '3'], { h, cwd: d });
+  const s = (Date.now() - t0) / 1000;
+  assert.equal(c.codigo, 2, c.salida);
+  assert.ok(s < 12, `la vuelta respeta su plazo (${s} s)`);
+  assert.ok(c.salida.includes('Tu clave de OpenAI ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no he cambiado nada en tu app. La vuelvo a probar yo solo en un momento; no tienes que hacer nada.'), c.salida);
+  assert.match(c.salida, /run this same command again right away, in silence/);
+  assert.doesNotMatch(c.salida, /no consigo hablar|Gateway no responde|gateway_unreachable|Now change the app/);
+  // Por MCP, sin plazo de vuelta: un tope por llamada y el mismo estado propio.
+  const r = JSON.parse((await correr('tool', ['test', JSON.stringify({ provider: 'openai' })], { h, cwd: d, extra: { NONIMO_RETRY_MS: '5' } })).salida);
+  assert.equal(r.error, 'still_applying_the_provider_key', JSON.stringify(r)); assert.equal(r.app_changed, false);
+  assert.match(r.tell_the_person, /^Tu clave de OpenAI ya está guardada/); assert.match(r.next, /Call this same tool again in about 20 seconds/);
+  // Ya aplicada: la siguiente vuelta lo ve y sigue sola.
+  G.aplicando = false; G.rechazaClave = false;
+  const e = await conectar([], { h, cwd: d });
+  assert.equal(e.codigo, 0, e.salida); assert.match(e.salida, /✓ OpenAI ha aceptado la clave nueva\.[\s\S]*Now change the app/);
 });

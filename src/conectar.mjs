@@ -319,6 +319,14 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
    */
   async function laPruebaNoPaso(t1) {
     if (t1.error === 'provider_not_served_by_this_gateway') return { salir: noServido() };
+    // (quinta revisión B-5) The key is saved and still on its way into the Gateway (the test waited up to this run's deadline): not an
+    // error, «I keep waiting». Exit 2 and run it again in silence.
+    if (t1.error === 'still_applying_the_provider_key') {
+      alAsistente('Do NOT change the app yet. Show the person the message below exactly as it is (it is already in their language).');
+      decir(P('cm_aplicando', { prov: nombreDe(prov) }));
+      alAsistente(`${NO_ABRIO} Then run this same command again right away, in silence: it tests again by itself. Do not ask the person anything.`);
+      return { salir: fin(2, { ok: false, step: 'test', status: 'still_applying_the_provider_key', provider: prov, app_changed: false }) };
+    }
     const motivo = motivoDelFallo(t1.reason);
     if (['clave_mal', 'sin_clave'].includes(motivo)) return esperarUnaClaveBuena(t1, motivo);
     alAsistente('Do NOT change the app: the Gateway test did not pass.');
