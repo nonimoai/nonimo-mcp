@@ -341,7 +341,7 @@ test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --a
 test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
   const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
-  assert.equal(nuevas.length, 14, nuevas.join(','));
+  assert.equal(nuevas.length, 15, nuevas.join(','));
   for (const l of IDIOMAS) for (const k of nuevas) {
     const t = catalogo(l)[k];
     assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
@@ -454,16 +454,26 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
 });
 
-test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5 s); `tope` con intervalo se espera en silencio, sin él «una hora»', { timeout: 60000 }, async () => {
-  reiniciar(); G.despacio = 1500;   // 1500 s (con tope de 600 s), nunca 1,5 s
+test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5 s), hasta 60 min; más de 5 min → salida 3 con los minutos (I-C); `tope` con intervalo se espera en silencio, sin él «una hora»', { timeout: 60000 }, async () => {
+  reiniciar(); G.despacio = 1500;   // 1500 s = 25 minutos, nunca 1,5 s
   const p = proyecto();
-  assert.equal((await conectar([], { h: p.h, cwd: p.d })).codigo, 2);
+  const l1 = await conectar([], { h: p.h, cwd: p.d });
+  assert.equal(l1.codigo, 3, l1.salida);
+  assert.ok(l1.salida.includes('Nonimo me pide esperar unos 25 minutos antes de volver a pedirlo. Dímelo cuando quieras y sigo.'), l1.salida);
+  assert.match(l1.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(l1.salida, /in silence/);
+  assert.deepEqual(sinCodigoNiPagina(l1.salida), []);
   G.despacio = undefined;
   await new Promise((ok) => setTimeout(ok, 1700));
-  assert.equal((await conectar([], { h: p.h, cwd: p.d })).codigo, 2);
-  assert.equal(G.iniciar.length, 1, 'sigue esperando: no adivina milisegundos por el tamaño');
+  const l2 = await conectar(['--json'], { h: p.h, cwd: p.d });
+  assert.equal(l2.codigo, 3, l2.salida); assert.equal(ultimaJson(l2).retry_in_minutes, 25);
+  assert.equal(G.iniciar.length, 1, 'antes de tiempo, ni pregunta: no adivina milisegundos por el tamaño');
   const { msDelIntervalo } = await import('../src/confirmar.mjs');
-  assert.deepEqual([5, 30, 0.2, 1500, 0, -3, 'x', undefined].map(msDelIntervalo), [5000, 30000, 1000, 600000, 0, 0, 0, 0]);
+  assert.deepEqual([5, 30, 0.2, 1500, 5000, 0, -3, 'x', undefined].map(msDelIntervalo), [5000, 30000, 1000, 1500000, 3600000, 0, 0, 0, 0]);
+  // 5 minutos justos: todavía la espera callada.
+  reiniciar(); G.despacio = 300;
+  const p5 = proyecto();
+  const c5 = await conectar([], { h: p5.h, cwd: p5.d });
+  assert.equal(c5.codigo, 2, c5.salida); assert.ok(c5.salida.includes('Nonimo me pide esperar un momento'));
   // Un Worker que aún diga `tope` en el camino sin código: con intervalo, la misma espera callada; sin él, la frase de la hora.
   reiniciar(); G.despacio = 1; G.motivo429 = 'tope';
   const q = proyecto();
@@ -710,4 +720,25 @@ test('tercera revisión I-B: el nombre del enlace de la página de la suscripci�
   guardarCuenta(env, gw, TESTIGO, Date.now() + 86400000, null, null, { sinCodigo: true, mercado: 'de' });
   const y = errorDeCuenta({ env, idioma: 'de' }, { mal: (c, e, m) => m }, gw, { codigo: 403, json: { error: 'necesita_correo_del_titular' } }, 'pedir_baja');
   assert.match(y.tell_the_person, /„Verträge hier kündigen“/, y.tell_the_person);
+});
+
+test('tercera revisión M-a: classic como booleano → el error dice exactamente cómo pasarlo; M-b: install_keys y set_provider_key con las esperas del 429', { timeout: 30000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const r = JSON.parse((await correr('tool', ['link_account', JSON.stringify({ gateway: `http://${host}`, classic: true })], { h, cwd: d })).salida);
+  assert.equal(r.error, 'bad_argument_value'); assert.equal(r.argument, 'classic'); assert.equal(r.hint, 'Pass it as text: "classic":"true"');
+  assert.equal(G.iniciar.length, 0, 'nada pedido');
+  // Por MCP (sin la lectura de la terminal), la guarda de argumentos de siempre, con la misma pista.
+  const { ejecutar } = await import('../src/herramientas.mjs');
+  const { Secretos } = await import('../src/secretos.mjs');
+  const crudo = await ejecutar('link_account', { gateway: `http://${host}`, classic: true }, { env: { NONIMO_CONFIG_DIR: path.join(h, 'conf') }, cwd: d, secretos: new Secretos(), pendientes: new Map() });
+  const m = JSON.parse(crudo.content?.[0]?.text ?? JSON.stringify(crudo));
+  assert.equal(m.error, 'arguments_must_be_short_strings', JSON.stringify(m)); assert.equal(m.hint, 'Pass it as text: "classic":"true"');
+  const fuente = fs.readFileSync(fileURLToPath(new URL('../src/conectar.mjs', import.meta.url)), 'utf8');
+  for (const t of ["let k = await llamar('install_keys', conProv);", "const p = await llamar('set_provider_key',"]) {
+    const i = fuente.indexOf(t); assert.ok(i > 0, t);
+    const tras = fuente.slice(i, i + 1500);
+    assert.match(tras, /asking_again_soon'\) return dentroDeUnRato/, `${t}: espera callada`); assert.match(tras, /asking_again_later'\) return masTarde/, `${t}: la larga`);
+    assert.ok(tras.indexOf('dentroDeUnRato') < tras.indexOf('fallo('), `${t}: antes de fallo`);
+  }
 });

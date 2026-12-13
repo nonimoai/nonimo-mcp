@@ -175,6 +175,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       }
       if (l.status === 'request_expired') return caducadaSinCodigo(l);
       if (l.status === 'asking_again_soon') return dentroDeUnRato(l);   // (revisión I2) the Worker said «a bit later»: exit 2, quietly
+      if (l.status === 'asking_again_later') return masTarde(l);   // (tercera revisión I-C) more than 5 minutes: exit 3, said with its minutes
       if (l.status === 'confirmation_failed' && l.no_code) return dentroDeUnRato(l);   // (revisión M-a) a new request next run: exit 2, quietly
       if (l.status !== 'confirm_on_the_nonimo_page') break;
       // (revisión B1) The code's way only with a real 6-letter code: anything else is an error, never «Code: undefined».
@@ -196,6 +197,9 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (!l.linked) return fallo('link_account', l);
     decir(P('c_enlazado', { gw: l.gateway }));
     let k = await llamar('install_keys', conProv);
+    // (tercera revisión M-b) install_keys may ask the Nonimo page too: its 429 waits are the same as everywhere else.
+    if (k.status === 'asking_again_soon') return dentroDeUnRato(k);
+    if (k.status === 'asking_again_later') return masTarde(k);
     // (0.2.5, segunda revisión) The project's provider is not in this Gateway: the Gateway keys still go in, then a clear way on.
     const sinEseProveedor = !k.ok && k.error === 'provider_not_served_by_this_gateway';
     if (sinEseProveedor) k = await llamar('install_keys', {});
@@ -247,6 +251,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (prov && claveEnElProyecto()) {
       const p = await llamar('set_provider_key', { provider: prov, variable });
       if (p.status === 'asking_again_soon') return dentroDeUnRato(p);   // the code's way: 429 `despacio` with `intervalo`, a quiet wait
+      if (p.status === 'asking_again_later') return masTarde(p);
       if (p.status === 'confirm_on_the_nonimo_page' && /^[A-Z]{6}$/.test(String(p.code_to_show_the_person ?? ''))) { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
       if (!p.ok) return fallo('set_provider_key', p);
       decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
@@ -315,6 +320,14 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     alAsistente(NO_ABRIO);
     alAsistente('Run exactly the same command again right away, in silence: it asks Nonimo again by itself when it may. Do not ask the person anything.');
     return fin(2, { ok: false, status: l.status, ...(l.no_code ? { no_code: true } : {}), tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
+  }
+  /** (tercera revisión I-C) Nonimo asked to wait more than 5 minutes: say how long, exit 3, run again only when the person says so. */
+  function masTarde(l) {
+    alAsistente('Tell the person, exactly as it is (already in their language):');
+    decir(l.tell_the_person);
+    alAsistente(NO_ABRIO);
+    alAsistente('Do NOT run this command again on your own: run it again only when the person says so.');
+    return fin(3, { ok: false, status: 'asking_again_later', stopped: true, nothing_changed: true, ...(l.no_code ? { no_code: true } : {}), retry_in_minutes: l.retry_in_minutes, tell_the_person: l.tell_the_person, next: 'run this same command again when the person says so' });
   }
   /** (0.2.7) Nobody clicked before the request expired: nothing changed; exit 3, and the next run asks for a new one by itself. */
   function caducadaSinCodigo(l) {
@@ -440,7 +453,8 @@ export async function herramienta(argv, { env, cwd, escribir = (l) => process.st
   const def = herramientas().find((d) => d.name === nombre);
   for (const [k, v] of Object.entries(args)) {
     const lista = def?.inputSchema.properties[k]?.enum;
-    if (lista && !lista.includes(v)) { escribir(JSON.stringify({ ok: false, error: 'bad_argument_value', argument: k, allowed: lista }, null, 2)); return 1; }
+    // (tercera revisión M-a) A true/false or a number where the list has text: said exactly how to pass it.
+    if (lista && !lista.includes(v)) { escribir(JSON.stringify({ ok: false, error: 'bad_argument_value', argument: k, allowed: lista, ...(['boolean', 'number'].includes(typeof v) && lista.includes(String(v)) ? { hint: `Pass it as text: "${k}":"${String(v)}"` } : {}) }, null, 2)); return 1; }
   }
   const dir = path.resolve(cwd, env.NONIMO_PROJECT_DIR ?? '.');
   const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistenteDelEntorno(env) };

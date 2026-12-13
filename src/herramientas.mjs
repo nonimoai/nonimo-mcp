@@ -755,7 +755,8 @@ export async function ejecutar(nombre, args, ctx) {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return mal(ctx, 'bad_arguments');
   const def = herramientas().find((d) => d.name === nombre);
   for (const k of Object.keys(args)) if (!Object.hasOwn(def.inputSchema.properties, k)) return mal(ctx, 'unknown_argument');
-  for (const v of Object.values(args)) if (typeof v !== 'string' || v.length > 1000) return mal(ctx, 'arguments_must_be_short_strings');
+  // (tercera revisión M-a) Every value stays a short string; a true/false or a number is told exactly how to pass it (the guard does not change).
+  for (const [k, v] of Object.entries(args)) if (typeof v !== 'string' || v.length > 1000) return mal(ctx, 'arguments_must_be_short_strings', ['boolean', 'number'].includes(typeof v) ? { argument: k, hint: `Pass it as text: "${k}":"${String(v)}"` } : {});
   ctx = { ...ctx, cabePregunta: () => cabe(ctx.env, 'any', 'confirm_questions') };
   try { return await f(ctx, args); } catch (e) { return mal(ctx, 'internal_error', { kind: /^[a-z_]{1,40}$/i.test(String(e?.code ?? '')) ? e.code : 'error' }); }
 }

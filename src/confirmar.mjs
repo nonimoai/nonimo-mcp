@@ -45,8 +45,10 @@ const MINUTOS_NO_LISTO = Object.freeze({ trasLaSalud: 2, siempre: 10, tope: 30 }
  *  instead of silently starting a new one. */
 const MS_MARGEN_CADUCADA = 10 * 60000;
 /** The Worker's `intervalo` is ALWAYS in seconds (contract, corrections after the Worker's review: iniciar 5, recoger 5, gateway_no_listo
- *  30, a 429 what it works out). Never guessed by its size: seconds → ms, between 1 and 600 seconds; 0 when there is none. */
-export const msDelIntervalo = (v) => { const n = Number(v); return !(n > 0) ? 0 : Math.min(600, Math.max(1, n)) * 1000; };
+ *  30, a 429 what it works out). Never guessed by its size: seconds → ms, between 1 second and 60 minutes; 0 when there is none. */
+export const msDelIntervalo = (v) => { const n = Number(v); return !(n > 0) ? 0 : Math.min(3600, Math.max(1, n)) * 1000; };
+/** (tercera revisión I-C) Up to 5 minutes, a 429 wait goes on quietly (exit 2, run again); longer, it stops and says how long (exit 3). */
+const MS_ESPERA_CALLADA = 5 * 60000;
 /** (0.2.7, revisión M7) The pending link request belongs to ONE Gateway and folder: run from another folder, it is a new request with
  *  its own card, never the previous folder's. The assistant is checked on the request itself (`cliente`, in porLaPagina): another named
  *  assistant is a new card too, while a run that names none (it dropped --asistente) keeps the request it has. */
@@ -253,6 +255,12 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // (0.2.7) `gateway_no_listo` kept from an earlier call: wait for the Gateway (its /health, free) and ask the Worker again only when it
   // is worth one of its starts, or after the `intervalo` the Worker gave (H4). Then this call goes on as a new request.
   // (revisión I2) `despacio` on `iniciar` (the Worker's 15 an hour, or a live request under 2 minutes, H6a): wait its `intervalo`, quietly.
+  // (tercera revisión I-C) A wait longer than 5 minutes: said with its minutes, and nothing asked until it is over (exit 3, no relaunch).
+  const despacioLargo = (p, extra = {}) => responder({ ok: false, status: 'asking_again_later', ...(p.sc ? { no_code: true } : {}), waiting: false, stopped: true, nothing_changed: true, ...extra,
+    retry_in_minutes: Math.max(1, Math.ceil((Number(p.reintentar) - Date.now()) / 60000)),
+    tell_the_person: T(tl, 'un_despacio_largo', { minutos: Math.max(1, Math.ceil((Number(p.reintentar) - Date.now()) / 60000)) }),
+    next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: call it again (same arguments) only when the person says so. ${SIN_ABRIR}` });
+  if (ya?.despacio && ya.largo && Date.now() < Number(ya.reintentar)) return { si: false, r: despacioLargo(ya) };
   if (ya?.despacio) {
     const hasta = esperaDeEstaLlamada();
     const quedan = Number(ya.reintentar) - Date.now();
@@ -397,8 +405,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // (Worker's answers, 13-dic) The code's way too: its 429 `despacio` with `intervalo` (and `reintentar: true`) is the same quiet wait.
   if (r.codigo === 429 && (sinCodigoPedido ? ['despacio', 'tope'] : ['despacio']).includes(e) && msDelIntervalo(r.json?.intervalo) > 0) {
     const ms = msDelIntervalo(r.json.intervalo);
-    pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000, ...(sinCodigoPedido ? { sc: true } : {}) };
+    pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000, ...(sinCodigoPedido ? { sc: true } : {}), ...(ms > MS_ESPERA_CALLADA ? { largo: true } : {}) };
     escribirJ(fPendientes(env), pend);
+    if (ms > MS_ESPERA_CALLADA) return { si: false, r: despacioLargo(pend[clave]) };
     return { si: false, r: responder({ ok: false, status: 'asking_again_soon', ...(sinCodigoPedido ? { no_code: true } : {}), waiting: false,
       tell_the_person: T(tl, 'un_despacio'),
       next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it asks Nonimo again by itself when it may. ${SIN_ABRIR} Do not ask the person anything.` }) };
