@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [],
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [], despacioViejo: undefined,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -38,6 +38,7 @@ before(async () => {
         if (c.accion === 'iniciar') {
           G.iniciar.push(c);
           if ('sin_codigo' in c && c.sin_codigo !== true) return j(400, { ok: false, error: 'campo_invalido' });
+          if (!('sin_codigo' in c) && G.despacioViejo !== undefined) return j(429, { ok: false, error: 'despacio', reintentar: true, ...(G.despacioViejo ? { intervalo: G.despacioViejo } : {}) });
           if (G.modo === 'viejo') return 'sin_codigo' in c ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (!c.sin_codigo) return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (G.noListo) return j(409, { ok: false, error: 'gateway_no_listo' });
@@ -633,4 +634,24 @@ test('respuestas del Worker: link_account classic "true" pide el enlace clásico
   const { DEFS_MAS } = await import('../src/mas.mjs');
   const def = DEFS_MAS.find((x) => x.name === 'link_account');
   assert.deepEqual(def.inputSchema.properties.classic.enum, ['true']); assert.match(def.inputSchema.properties.classic.description, /Never on your own/);
+});
+
+test('respuestas del Worker: camino viejo con código, 429 despacio con intervalo → espera callada (salida 2) y reintenta; sin intervalo, «una hora»', { timeout: 60000 }, async () => {
+  reiniciar(); G.modo = 'viejo'; G.despacioViejo = 1;
+  const { h, d } = proyecto({ conClave: true });
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.ok(a.salida.includes('Nonimo me pide esperar un momento antes de mandar una nueva solicitud.'), a.salida);
+  assert.match(a.salida, /in silence/); assert.doesNotMatch(a.salida, /una hora|Code: /);
+  assert.equal(G.iniciar.length, 2, 'con sin_codigo (400) y sin él (429)');
+  G.despacioViejo = undefined;
+  const b = await conectar([], { h, cwd: d });
+  assert.equal(b.codigo, 2, b.salida); assert.equal(G.iniciar.length, 2, 'dentro del intervalo no pregunta');
+  await new Promise((ok) => setTimeout(ok, 1100));
+  const c = await conectar([], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida); assert.match(c.salida, /Code: KVNCXW/, 'pasado el intervalo, el código de siempre');
+  reiniciar(); G.modo = 'viejo'; G.despacioViejo = null;
+  const q = proyecto({ conClave: true });
+  const t = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
 });

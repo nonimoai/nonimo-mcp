@@ -256,7 +256,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   if (ya?.despacio) {
     const hasta = esperaDeEstaLlamada();
     const quedan = Number(ya.reintentar) - Date.now();
-    if (quedan > 0 && Date.now() + quedan > hasta) { await dormir(Math.max(0, hasta - Date.now())); return { si: false, r: responder({ ok: false, status: 'asking_again_soon', no_code: true, waiting: true,
+    if (quedan > 0 && Date.now() + quedan > hasta) { await dormir(Math.max(0, hasta - Date.now())); return { si: false, r: responder({ ok: false, status: 'asking_again_soon', ...(ya.sc ? { no_code: true } : {}), waiting: true,
       tell_the_person: T(tl, 'un_despacio'),
       next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it asks Nonimo again by itself when it may. ${SIN_ABRIR} Do not ask the person anything.` }) }; }
     if (quedan > 0) await dormir(quedan);
@@ -394,11 +394,12 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   }
   // (revisión I2) The no-code way's `despacio` with an `intervalo` (H6a): not «an hour», a short wait, quietly, then the same request.
   // An older Worker may still say `tope` here: with an `intervalo` it is the same quiet wait; with none, «an hour» (below).
-  if (sinCodigoPedido && r.codigo === 429 && ['despacio', 'tope'].includes(e) && msDelIntervalo(r.json?.intervalo) > 0) {
+  // (Worker's answers, 13-dic) The code's way too: its 429 `despacio` with `intervalo` (and `reintentar: true`) is the same quiet wait.
+  if (r.codigo === 429 && (sinCodigoPedido ? ['despacio', 'tope'] : ['despacio']).includes(e) && msDelIntervalo(r.json?.intervalo) > 0) {
     const ms = msDelIntervalo(r.json.intervalo);
-    pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000 };
+    pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000, ...(sinCodigoPedido ? { sc: true } : {}) };
     escribirJ(fPendientes(env), pend);
-    return { si: false, r: responder({ ok: false, status: 'asking_again_soon', no_code: true, waiting: false,
+    return { si: false, r: responder({ ok: false, status: 'asking_again_soon', ...(sinCodigoPedido ? { no_code: true } : {}), waiting: false,
       tell_the_person: T(tl, 'un_despacio'),
       next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it asks Nonimo again by itself when it may. ${SIN_ABRIR} Do not ask the person anything.` }) };
   }

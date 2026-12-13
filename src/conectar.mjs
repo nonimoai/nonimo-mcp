@@ -246,6 +246,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   if (s1.provider_key_in_gateway && (prov ? s1.provider_key_in_gateway[prov] === false : true)) {
     if (prov && claveEnElProyecto()) {
       const p = await llamar('set_provider_key', { provider: prov, variable });
+      if (p.status === 'asking_again_soon') return dentroDeUnRato(p);   // the code's way: 429 `despacio` with `intervalo`, a quiet wait
       if (p.status === 'confirm_on_the_nonimo_page' && /^[A-Z]{6}$/.test(String(p.code_to_show_the_person ?? ''))) { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
       if (!p.ok) return fallo('set_provider_key', p);
       decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
@@ -313,7 +314,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
     alAsistente('Run exactly the same command again right away, in silence: it asks Nonimo again by itself when it may. Do not ask the person anything.');
-    return fin(2, { ok: false, status: l.status, no_code: true, tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
+    return fin(2, { ok: false, status: l.status, ...(l.no_code ? { no_code: true } : {}), tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
   }
   /** (0.2.7) Nobody clicked before the request expired: nothing changed; exit 3, and the next run asks for a new one by itself. */
   function caducadaSinCodigo(l) {

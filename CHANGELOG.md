@@ -23,6 +23,7 @@
   inviting the team, not with this quick link. The assistant gets `needs_account_holder_email` and «do not retry».
 - `link_account` with `classic: "true"` asks for the classic link with a 6-letter code, as in 0.2.6: offered only when the person asks
   to invite their team.
+- The code's way waits quietly too on a 429 `despacio` with `intervalo` (exit 2, run it again); without `intervalo`, «in an hour».
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
   pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
   The key is detected by itself, then the test, and only then what to change in the app.
