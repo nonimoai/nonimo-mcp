@@ -1424,6 +1424,133 @@ const NUEVOS_026 = {
 
 for (const [l, t] of Object.entries(NUEVOS_026)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+// (0.2.7, decisión 27, 13-dic) Conectar con UN clic en «Tu Gateway», sin código: la frase de cada vuelta (con y sin el correo de respaldo
+// ya enviado), el Gateway que aún se prepara, la petición caducada o rechazada, y la clave del proveedor pegada en la MISMA tarjeta.
+// Nunca «te he abierto una página»: el conector no abre nada para enlazar. es neutro (haz clic, nunca «pulsa»); en dice dashboard; de sin ß.
+const NUEVOS_027 = {
+  "en": {
+    "un_dos": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, a Nonimo email with a button to open it will reach you in a few minutes. As soon as you click, I will carry on by myself.",
+    "un_correo": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, open the Nonimo email “{asunto}” and click its button. As soon as you click, I will carry on by myself.",
+    "un_correo_sin": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, open the Nonimo email to connect your AI assistant and click its button. As soon as you click, I will carry on by myself.",
+    "un_no_listo": "Your Gateway is still being set up. Nonimo will email you when it is ready; meanwhile I keep waiting by myself.",
+    "un_no_listo_tope": "Your Gateway is still being set up, so I have stopped waiting for now. When the Nonimo email saying it is ready arrives, tell me and I will carry on.",
+    "un_caducado": "The request to connect expired before anyone clicked “{boton}”. Nothing was changed. When you are ready, tell me and I will ask for a new one.",
+    "un_rechazado": "You said no on the Nonimo page, so nothing was connected. If that was a mistake, tell me and I will ask again.",
+    "un_no_comprobado": "I could not check whether you clicked. Nothing was changed; I am asking again by myself.",
+    "uk_pegar": "Now paste your {prov} key into the Nonimo card, in the same tab where you clicked “{boton}” (never into this chat). If you do not have one yet, create it here:",
+    "uk_pegar_gen": "Now paste your AI provider key into the Nonimo card, in the same tab where you clicked “{boton}” (never into this chat). If you do not have one yet, create it here:",
+    "uk_sigo": "As soon as it is saved, I will test it and carry on by myself.",
+    "uk_tope": "After 30 minutes your {prov} key is still not in your Gateway, so I have stopped waiting. Once you have pasted it into the Nonimo card (or your dashboard), tell me and I will carry on.",
+    "uk_tope_gen": "After 30 minutes your AI provider key is still not in your Gateway, so I have stopped waiting. Once you have pasted it into the Nonimo card (or your dashboard), tell me and I will carry on."
+  },
+  "es": {
+    "un_dos": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, en unos minutos te llegará un correo de Nonimo con un botón para abrirla. En cuanto hagas clic, sigo yo solo.",
+    "un_correo": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, abre el correo de Nonimo «{asunto}» y haz clic en su botón. En cuanto hagas clic, sigo yo solo.",
+    "un_correo_sin": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y haz clic en su botón. En cuanto hagas clic, sigo yo solo.",
+    "un_no_listo": "Tu Gateway todavía se está preparando. Nonimo te mandará un correo cuando esté listo; mientras tanto, sigo esperando yo solo.",
+    "un_no_listo_tope": "Tu Gateway sigue preparándose, así que dejo de esperar por ahora. Cuando te llegue el correo de Nonimo diciendo que está listo, dímelo y sigo.",
+    "un_caducado": "La solicitud para conectar caducó sin que nadie hiciera clic en «{boton}». No ha cambiado nada. Cuando quieras, dímelo y pido otra.",
+    "un_rechazado": "Has dicho que no en la página de Nonimo, así que no se ha conectado nada. Si fue un error, dímelo y lo pido otra vez.",
+    "un_no_comprobado": "No he podido comprobar si hiciste clic. No ha cambiado nada; vuelvo a pedirlo yo solo.",
+    "uk_pegar": "Ahora pega tu clave de {prov} en la tarjeta de Nonimo, en la misma pestaña donde hiciste clic en «{boton}» (nunca en este chat). Si aún no tienes una, créala aquí:",
+    "uk_pegar_gen": "Ahora pega la clave de tu proveedor de IA en la tarjeta de Nonimo, en la misma pestaña donde hiciste clic en «{boton}» (nunca en este chat). Si aún no tienes una, créala aquí:",
+    "uk_sigo": "En cuanto la guardes, la pruebo y sigo yo solo.",
+    "uk_tope": "Han pasado 30 minutos y tu clave de {prov} aún no está en tu Gateway, así que he dejado de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), dímelo y sigo.",
+    "uk_tope_gen": "Han pasado 30 minutos y la clave de tu proveedor de IA aún no está en tu Gateway, así que he dejado de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), dímelo y sigo."
+  },
+  "es-vos": {
+    "un_dos": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, en unos minutos te va a llegar un correo de Nonimo con un botón para abrirla. Apenas hagas clic, sigo yo solo.",
+    "un_correo": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, abrí el correo de Nonimo «{asunto}» y hacé clic en su botón. Apenas hagas clic, sigo yo solo.",
+    "un_correo_sin": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, abrí el correo de Nonimo para conectar tu asistente de IA y hacé clic en su botón. Apenas hagas clic, sigo yo solo.",
+    "un_no_listo": "Tu Gateway todavía se está preparando. Nonimo te va a mandar un correo cuando esté listo; mientras tanto, sigo esperando yo solo.",
+    "un_no_listo_tope": "Tu Gateway sigue preparándose, así que dejo de esperar por ahora. Cuando te llegue el correo de Nonimo que dice que está listo, avisame y sigo.",
+    "un_caducado": "La solicitud para conectar venció sin que nadie hiciera clic en «{boton}». No cambió nada. Cuando quieras, avisame y pido otra.",
+    "un_rechazado": "Dijiste que no en la página de Nonimo, así que no se conectó nada. Si fue un error, avisame y lo pido de nuevo.",
+    "un_no_comprobado": "No pude comprobar si hiciste clic. No cambió nada; lo vuelvo a pedir yo solo.",
+    "uk_pegar": "Ahora pegá tu clave de {prov} en la tarjeta de Nonimo, en la misma pestaña donde hiciste clic en «{boton}» (nunca en este chat). Si todavía no tenés una, creala acá:",
+    "uk_pegar_gen": "Ahora pegá la clave de tu proveedor de IA en la tarjeta de Nonimo, en la misma pestaña donde hiciste clic en «{boton}» (nunca en este chat). Si todavía no tenés una, creala acá:",
+    "uk_sigo": "Apenas la guardes, la pruebo y sigo yo solo.",
+    "uk_tope": "Pasaron 30 minutos y tu clave de {prov} todavía no está en tu Gateway, así que dejé de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), avisame y sigo.",
+    "uk_tope_gen": "Pasaron 30 minutos y la clave de tu proveedor de IA todavía no está en tu Gateway, así que dejé de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), avisame y sigo."
+  },
+  "de": {
+    "un_dos": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, erhalten Sie in wenigen Minuten eine Nonimo-E-Mail mit einer Schaltfläche, die ihn wieder öffnet. Sobald Sie geklickt haben, mache ich allein weiter.",
+    "un_correo": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, öffnen Sie die Nonimo-E-Mail „{asunto}“ und klicken Sie dort auf die Schaltfläche. Sobald Sie geklickt haben, mache ich allein weiter.",
+    "un_correo_sin": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, öffnen Sie die Nonimo-E-Mail zum Verbinden Ihres KI-Assistenten und klicken Sie dort auf die Schaltfläche. Sobald Sie geklickt haben, mache ich allein weiter.",
+    "un_no_listo": "Ihr Gateway wird noch eingerichtet. Nonimo schickt Ihnen eine E-Mail, sobald es bereit ist; bis dahin warte ich von selbst weiter.",
+    "un_no_listo_tope": "Ihr Gateway wird noch immer eingerichtet, daher warte ich vorerst nicht weiter. Sobald die Nonimo-E-Mail kommt, dass es bereit ist, sagen Sie mir Bescheid, dann mache ich weiter.",
+    "un_caducado": "Die Verbindungsanfrage ist abgelaufen, ohne dass jemand auf „{boton}“ geklickt hat. Es wurde nichts geändert. Sagen Sie mir Bescheid, wenn Sie so weit sind, dann stelle ich eine neue.",
+    "un_rechazado": "Sie haben auf der Nonimo-Seite abgelehnt, daher wurde nichts verbunden. War das ein Versehen, sagen Sie es mir, dann frage ich noch einmal an.",
+    "un_no_comprobado": "Ich konnte nicht prüfen, ob Sie geklickt haben. Es wurde nichts geändert; ich frage von selbst noch einmal an.",
+    "uk_pegar": "Fügen Sie jetzt Ihren {prov}-Schlüssel in die Nonimo-Karte ein, im selben Tab, in dem Sie auf „{boton}“ geklickt haben (niemals in diesen Chat). Falls Sie noch keinen haben, erstellen Sie ihn hier:",
+    "uk_pegar_gen": "Fügen Sie jetzt den Schlüssel Ihres KI-Anbieters in die Nonimo-Karte ein, im selben Tab, in dem Sie auf „{boton}“ geklickt haben (niemals in diesen Chat). Falls Sie noch keinen haben, erstellen Sie ihn hier:",
+    "uk_sigo": "Sobald er gespeichert ist, teste ich ihn und mache allein weiter.",
+    "uk_tope": "Nach 30 Minuten ist Ihr {prov}-Schlüssel noch nicht in Ihrem Gateway, daher warte ich nicht weiter. Sobald Sie ihn in die Nonimo-Karte (oder in Ihr Dashboard) eingefügt haben, sagen Sie mir Bescheid, dann mache ich weiter.",
+    "uk_tope_gen": "Nach 30 Minuten ist der Schlüssel Ihres KI-Anbieters noch nicht in Ihrem Gateway, daher warte ich nicht weiter. Sobald Sie ihn in die Nonimo-Karte (oder in Ihr Dashboard) eingefügt haben, sagen Sie mir Bescheid, dann mache ich weiter."
+  },
+  "fr": {
+    "un_dos": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, vous recevrez dans quelques minutes un e-mail de Nonimo avec un bouton pour le rouvrir. Dès que vous aurez cliqué, je continue tout seul.",
+    "un_correo": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, ouvrez l’e-mail de Nonimo « {asunto} » et cliquez sur son bouton. Dès que vous aurez cliqué, je continue tout seul.",
+    "un_correo_sin": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, ouvrez l’e-mail de Nonimo pour connecter votre assistant IA et cliquez sur son bouton. Dès que vous aurez cliqué, je continue tout seul.",
+    "un_no_listo": "Votre Gateway est encore en préparation. Nonimo vous enverra un e-mail dès qu’il sera prêt ; en attendant, je continue d’attendre tout seul.",
+    "un_no_listo_tope": "Votre Gateway est toujours en préparation, j’arrête donc d’attendre pour l’instant. Quand vous recevrez l’e-mail de Nonimo indiquant qu’il est prêt, dites-le-moi et je continue.",
+    "un_caducado": "La demande de connexion a expiré sans que personne ne clique sur « {boton} ». Rien n’a changé. Quand vous serez prêt, dites-le-moi et j’en demande une nouvelle.",
+    "un_rechazado": "Vous avez refusé sur la page Nonimo : rien n’a été connecté. Si c’était une erreur, dites-le-moi et je redemande.",
+    "un_no_comprobado": "Je n’ai pas pu vérifier si vous avez cliqué. Rien n’a changé ; je redemande tout seul.",
+    "uk_pegar": "Collez maintenant votre clé {prov} dans la carte Nonimo, dans l’onglet où vous avez cliqué sur « {boton} » (jamais dans ce chat). Si vous n’en avez pas encore, créez-la ici :",
+    "uk_pegar_gen": "Collez maintenant la clé de votre fournisseur d’IA dans la carte Nonimo, dans l’onglet où vous avez cliqué sur « {boton} » (jamais dans ce chat). Si vous n’en avez pas encore, créez-la ici :",
+    "uk_sigo": "Dès qu’elle est enregistrée, je la teste et je continue tout seul.",
+    "uk_tope": "Au bout de 30 minutes, votre clé {prov} n’est toujours pas dans votre Gateway : j’arrête d’attendre. Quand vous l’aurez collée dans la carte Nonimo (ou dans votre tableau de bord), dites-le-moi et je continue.",
+    "uk_tope_gen": "Au bout de 30 minutes, la clé de votre fournisseur d’IA n’est toujours pas dans votre Gateway : j’arrête d’attendre. Quand vous l’aurez collée dans la carte Nonimo (ou dans votre tableau de bord), dites-le-moi et je continue."
+  },
+  "it": {
+    "un_dos": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, tra qualche minuto ti arriverà un’email di Nonimo con un pulsante per riaprirla. Appena premi, vado avanti da solo.",
+    "un_correo": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, apri l’email di Nonimo «{asunto}» e premi il suo pulsante. Appena premi, vado avanti da solo.",
+    "un_correo_sin": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, apri l’email di Nonimo per collegare il tuo assistente di IA e premi il suo pulsante. Appena premi, vado avanti da solo.",
+    "un_no_listo": "Il tuo Gateway è ancora in preparazione. Nonimo ti manderà un’email quando sarà pronto; nel frattempo continuo ad aspettare da solo.",
+    "un_no_listo_tope": "Il tuo Gateway è ancora in preparazione, quindi per ora smetto di aspettare. Quando ti arriva l’email di Nonimo che dice che è pronto, dimmelo e vado avanti.",
+    "un_caducado": "La richiesta di collegamento è scaduta senza che nessuno premesse «{boton}». Non è cambiato niente. Quando vuoi, dimmelo e ne chiedo una nuova.",
+    "un_rechazado": "Hai detto di no nella pagina di Nonimo, quindi non è stato collegato niente. Se è stato un errore, dimmelo e lo chiedo di nuovo.",
+    "un_no_comprobado": "Non sono riuscito a verificare se hai premuto. Non è cambiato niente; lo chiedo di nuovo da solo.",
+    "uk_pegar": "Ora incolla la tua chiave di {prov} nel riquadro di Nonimo, nella stessa scheda in cui hai premuto «{boton}» (mai in questa chat). Se non ne hai ancora una, creala qui:",
+    "uk_pegar_gen": "Ora incolla la chiave del tuo fornitore di IA nel riquadro di Nonimo, nella stessa scheda in cui hai premuto «{boton}» (mai in questa chat). Se non ne hai ancora una, creala qui:",
+    "uk_sigo": "Appena è salvata, la provo e vado avanti da solo.",
+    "uk_tope": "Dopo 30 minuti la tua chiave di {prov} non è ancora nel tuo Gateway, quindi ho smesso di aspettare. Quando l’avrai incollata nel riquadro di Nonimo (o nel tuo pannello), dimmelo e vado avanti.",
+    "uk_tope_gen": "Dopo 30 minuti la chiave del tuo fornitore di IA non è ancora nel tuo Gateway, quindi ho smesso di aspettare. Quando l’avrai incollata nel riquadro di Nonimo (o nel tuo pannello), dimmelo e vado avanti."
+  },
+  "pt": {
+    "un_dos": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, dentro de alguns minutos recebe um e-mail do Nonimo com um botão para o abrir. Assim que clicar, continuo sozinho.",
+    "un_correo": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, abra o e-mail do Nonimo «{asunto}» e clique no botão. Assim que clicar, continuo sozinho.",
+    "un_correo_sin": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, abra o e-mail do Nonimo para ligar o seu assistente de IA e clique no botão. Assim que clicar, continuo sozinho.",
+    "un_no_listo": "O seu Gateway ainda está a ser preparado. O Nonimo envia-lhe um e-mail quando estiver pronto; entretanto, continuo à espera sozinho.",
+    "un_no_listo_tope": "O seu Gateway continua a ser preparado, por isso deixo de esperar por agora. Quando receber o e-mail do Nonimo a dizer que está pronto, diga-me e eu continuo.",
+    "un_caducado": "O pedido de ligação expirou sem que ninguém clicasse em «{boton}». Nada mudou. Quando quiser, diga-me e peço um novo.",
+    "un_rechazado": "Disse que não na página do Nonimo, por isso nada foi ligado. Se foi engano, diga-me e eu peço outra vez.",
+    "un_no_comprobado": "Não consegui verificar se clicou. Nada mudou; volto a pedir sozinho.",
+    "uk_pegar": "Agora cole a sua chave de {prov} no cartão do Nonimo, no mesmo separador onde clicou em «{boton}» (nunca neste chat). Se ainda não tem uma, crie-a aqui:",
+    "uk_pegar_gen": "Agora cole a chave do seu fornecedor de IA no cartão do Nonimo, no mesmo separador onde clicou em «{boton}» (nunca neste chat). Se ainda não tem uma, crie-a aqui:",
+    "uk_sigo": "Assim que a guardar, testo-a e continuo sozinho.",
+    "uk_tope": "Passaram 30 minutos e a sua chave de {prov} ainda não está no seu Gateway, por isso deixei de esperar. Quando a tiver colado no cartão do Nonimo (ou no painel), diga-me e eu continuo.",
+    "uk_tope_gen": "Passaram 30 minutos e a chave do seu fornecedor de IA ainda não está no seu Gateway, por isso deixei de esperar. Quando a tiver colado no cartão do Nonimo (ou no painel), diga-me e eu continuo."
+  },
+  "pt-br": {
+    "un_dos": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, em alguns minutos vai chegar um e-mail do Nonimo com um botão para abri-la. Assim que você clicar, eu sigo sozinho.",
+    "un_correo": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, abra o e-mail do Nonimo “{asunto}” e clique no botão dele. Assim que você clicar, eu sigo sozinho.",
+    "un_correo_sin": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, abra o e-mail do Nonimo para conectar seu assistente de IA e clique no botão dele. Assim que você clicar, eu sigo sozinho.",
+    "un_no_listo": "Seu Gateway ainda está sendo preparado. O Nonimo vai mandar um e-mail quando ele estiver pronto; enquanto isso, eu continuo esperando sozinho.",
+    "un_no_listo_tope": "Seu Gateway ainda está sendo preparado, então parei de esperar por enquanto. Quando chegar o e-mail do Nonimo dizendo que ele está pronto, me avise que eu continuo.",
+    "un_caducado": "O pedido de conexão expirou sem que ninguém clicasse em “{boton}”. Nada mudou. Quando quiser, me avise que eu peço outro.",
+    "un_rechazado": "Você disse não na página do Nonimo, então nada foi conectado. Se foi engano, me avise que eu peço de novo.",
+    "un_no_comprobado": "Não consegui verificar se você clicou. Nada mudou; eu peço de novo sozinho.",
+    "uk_pegar": "Agora cole sua chave de {prov} no cartão do Nonimo, na mesma aba em que você clicou em “{boton}” (nunca neste chat). Se ainda não tem uma, crie aqui:",
+    "uk_pegar_gen": "Agora cole a chave do seu provedor de IA no cartão do Nonimo, na mesma aba em que você clicou em “{boton}” (nunca neste chat). Se ainda não tem uma, crie aqui:",
+    "uk_sigo": "Assim que ela for salva, eu testo e sigo sozinho.",
+    "uk_tope": "Já se passaram 30 minutos e sua chave de {prov} ainda não está no seu Gateway, então parei de esperar. Quando tiver colado no cartão do Nonimo (ou no painel), me avise que eu continuo.",
+    "uk_tope_gen": "Já se passaram 30 minutos e a chave do seu provedor de IA ainda não está no seu Gateway, então parei de esperar. Quando tiver colado no cartão do Nonimo (ou no painel), me avise que eu continuo."
+  }
+};
+for (const [l, t] of Object.entries(NUEVOS_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({
