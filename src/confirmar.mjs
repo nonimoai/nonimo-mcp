@@ -44,8 +44,9 @@ const MINUTOS_NO_LISTO = Object.freeze({ trasLaSalud: 2, siempre: 10, tope: 30 }
 /** (0.2.7, revisión I1) A no-code request is kept here 10 minutes past its real expiry, so the run after it says «expired» (exit 3)
  *  instead of silently starting a new one. */
 const MS_MARGEN_CADUCADA = 10 * 60000;
-/** The Worker's `intervalo`: milliseconds in the contract of decision 27 (H4, H6a), seconds in the older answers (recoger: 5). */
-const msDelIntervalo = (v) => { const n = Number(v); return !(n > 0) ? 0 : (n > 1000 ? n : n * 1000); };
+/** The Worker's `intervalo` is ALWAYS in seconds (contract, corrections after the Worker's review: iniciar 5, recoger 5, gateway_no_listo
+ *  30, a 429 what it works out). Never guessed by its size: seconds → ms, between 1 and 600 seconds; 0 when there is none. */
+export const msDelIntervalo = (v) => { const n = Number(v); return !(n > 0) ? 0 : Math.min(600, Math.max(1, n)) * 1000; };
 /** (0.2.7, revisión M7) The pending link request belongs to ONE Gateway and folder: run from another folder, it is a new request with
  *  its own card, never the previous folder's. The assistant is checked on the request itself (`cliente`, in porLaPagina): another named
  *  assistant is a new card too, while a run that names none (it dropped --asistente) keeps the request it has. */
@@ -391,8 +392,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'Ask the person once for the email their Gateway was created with, then call link_account with gateway and email. It is never asked again on this computer.' }, true) };
   }
   // (revisión I2) The no-code way's `despacio` with an `intervalo` (H6a): not «an hour», a short wait, quietly, then the same request.
-  if (sinCodigoPedido && r.codigo === 429 && e === 'despacio' && msDelIntervalo(r.json?.intervalo) > 0) {
-    const ms = Math.min(msDelIntervalo(r.json.intervalo), 3600000);
+  // An older Worker may still say `tope` here: with an `intervalo` it is the same quiet wait; with none, «an hour» (below).
+  if (sinCodigoPedido && r.codigo === 429 && ['despacio', 'tope'].includes(e) && msDelIntervalo(r.json?.intervalo) > 0) {
+    const ms = msDelIntervalo(r.json.intervalo);
     pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000 };
     escribirJ(fPendientes(env), pend);
     return { si: false, r: responder({ ok: false, status: 'asking_again_soon', no_code: true, waiting: false,
@@ -403,7 +405,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   if (sinCodigoPedido && r.codigo === 409 && e === 'gateway_no_listo') {
     // (0.2.7) The Gateway is still being created: no email, no code. Wait for it (above) and ask again when it is worth it.
     const desde = Number(ctx.desdeNoListo) || Date.now();
-    const ms = Math.min(msDelIntervalo(r.json?.intervalo), 30 * 60000);   // (H4) when to ask again, if the Worker says
+    const ms = msDelIntervalo(r.json?.intervalo);   // (H4) when to ask again, if the Worker says (seconds)
     pend[clave] = { noListo: true, desde, ultimoInicio: Date.now(), ...(ms > 0 ? { reintentar: Date.now() + ms } : {}), gw: gw?.id ?? null, hasta: desde + 2 * MINUTOS_NO_LISTO.tope * 60000 + 3600000 };
     escribirJ(fPendientes(env), pend);
     return { si: false, r: responder({ ok: false, status: 'gateway_not_ready', waiting: false,

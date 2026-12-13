@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined,
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -41,7 +41,7 @@ before(async () => {
           if (G.modo === 'viejo') return 'sin_codigo' in c ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (!c.sin_codigo) return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (G.noListo) return j(409, { ok: false, error: 'gateway_no_listo' });
-          if (G.despacio !== undefined) return j(429, { ok: false, error: 'despacio', ...(G.despacio ? { intervalo: G.despacio } : {}) });
+          if (G.despacio !== undefined) return j(429, { ok: false, error: G.motivo429 ?? 'despacio', reintentar: true, ...(G.despacio ? { intervalo: G.despacio } : {}) });
           G.recogidas = 0;
           return j(200, { ok: true, dispositivo: DISP, caduca_ms: Date.now() + G.caduca, intervalo: 5, sin_codigo: true, respaldo_ms: Date.now() + 120000, lengua: 'es',
             ...(G.modo === 'nuevo_con_codigo' ? { codigo: 'ZQXWVY' } : {}) });
@@ -431,7 +431,7 @@ test('revisión I1: la petición sin código caduca de verdad (sin 410 anticipad
 });
 
 test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en silencio (salida 2) y vuelve a pedir pasado el intervalo; sin `intervalo`, «una hora»', { timeout: 60000 }, async () => {
-  reiniciar(); G.despacio = 1500;
+  reiniciar(); G.despacio = 2;   // segundos, siempre
   const { h, d } = proyecto();
   const a = await conectar([], { h, cwd: d });
   assert.equal(a.codigo, 2, a.salida);
@@ -441,7 +441,7 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   G.despacio = undefined;
   const b = await conectar([], { h, cwd: d });
   assert.equal(b.codigo, 2, b.salida); assert.equal(G.iniciar.length, 1, 'dentro del intervalo no vuelve a preguntar');
-  await new Promise((ok) => setTimeout(ok, 1600));
+  await new Promise((ok) => setTimeout(ok, 2100));
   const c = await conectar([], { h, cwd: d });
   assert.equal(c.codigo, 2, c.salida); assert.equal(G.iniciar.length, 2, 'pasado el intervalo, la petición');
   assert.ok(c.salida.includes('haz clic en «Sí, conectar»'), c.salida);
@@ -450,6 +450,27 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   const q = proyecto();
   const t = await conectar([], { h: q.h, cwd: q.d });
   assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
+});
+
+test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5 s); `tope` con intervalo se espera en silencio, sin él «una hora»', { timeout: 60000 }, async () => {
+  reiniciar(); G.despacio = 1500;   // 1500 s (con tope de 600 s), nunca 1,5 s
+  const p = proyecto();
+  assert.equal((await conectar([], { h: p.h, cwd: p.d })).codigo, 2);
+  G.despacio = undefined;
+  await new Promise((ok) => setTimeout(ok, 1700));
+  assert.equal((await conectar([], { h: p.h, cwd: p.d })).codigo, 2);
+  assert.equal(G.iniciar.length, 1, 'sigue esperando: no adivina milisegundos por el tamaño');
+  const { msDelIntervalo } = await import('../src/confirmar.mjs');
+  assert.deepEqual([5, 30, 0.2, 1500, 0, -3, 'x', undefined].map(msDelIntervalo), [5000, 30000, 1000, 600000, 0, 0, 0, 0]);
+  // Un Worker que aún diga `tope` en el camino sin código: con intervalo, la misma espera callada; sin él, la frase de la hora.
+  reiniciar(); G.despacio = 1; G.motivo429 = 'tope';
+  const q = proyecto();
+  const a = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(a.codigo, 2, a.salida); assert.ok(a.salida.includes('Nonimo me pide esperar un momento'), a.salida); assert.doesNotMatch(a.salida, /una hora/);
+  reiniciar(); G.despacio = null; G.motivo429 = 'tope';
+  const r = proyecto();
+  const b = await conectar([], { h: r.h, cwd: r.d });
+  assert.equal(b.codigo, 1, b.salida); assert.match(b.salida, /Prueba dentro de una hora/);
 });
 
 test('segunda revisión M-d: caducada en el reloj de aquí pero el Worker ya tiene el clic → sigue (un reloj adelantado no pierde el clic)', { timeout: 60000 }, async () => {
