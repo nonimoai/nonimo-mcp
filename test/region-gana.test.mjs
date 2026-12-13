@@ -40,12 +40,42 @@ async function enlazar(envExtra, apiQueNombra, { idioma = null, pagina = null } 
   } finally { w.fin(); fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('M1: con NONIMO_REGION=eu, un Worker que contesta api.nonimo.ai NO lleva al cliente a .ai', async () => {
-  const { r2, pedidas } = await enlazar({ NONIMO_REGION: 'eu', LANG: 'en_US.UTF-8', TZ: 'America/New_York' }, 'https://api.nonimo.ai');
-  assert.equal(pedidas[0].url, 'https://api.nonimo.eu/v1/gwagente');
-  assert.equal(pedidas[1].url, 'https://api.nonimo.eu/v1/gwagente', 'recoger tiene que seguir en .eu');
+test('M1 (0.2.8): con NONIMO_REGION=eu, un Worker que contesta api-us.nonimo.ai NO lleva al cliente a EE. UU.', async () => {
+  const { r2, pedidas } = await enlazar({ NONIMO_REGION: 'eu', LANG: 'en_US.UTF-8', TZ: 'America/New_York' }, 'https://api-us.nonimo.ai');
+  assert.equal(pedidas[0].url, 'https://api.nonimo.ai/v1/gwagente');
+  assert.equal(pedidas[1].url, 'https://api.nonimo.ai/v1/gwagente', 'recoger tiene que seguir en la de Europa');
   assert.equal(r2.si, true);
-  assert.equal(r2.api, 'https://api.nonimo.eu', 'la api guardada para la cuenta tiene que ser .eu');
+  assert.equal(r2.api, 'https://api.nonimo.ai', 'la api guardada para la cuenta tiene que ser la de Europa (api.nonimo.ai)');
+});
+
+test('0.2.8: con NONIMO_REGION=us todo va a api-us.nonimo.ai, aunque el Worker nombre otra', async () => {
+  const { r2, pedidas } = await enlazar({ NONIMO_REGION: 'us', LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, 'https://api.nonimo.ai');
+  assert.deepEqual(pedidas.map((p) => p.url), ['https://api-us.nonimo.ai/v1/gwagente', 'https://api-us.nonimo.ai/v1/gwagente']);
+  assert.equal(r2.api, 'https://api-us.nonimo.ai');
+  assert.equal(pedidas[0].origin, 'https://nonimo.ai');
+});
+
+test('0.2.8: sin región, una cuenta que el Worker pone en EE. UU. (api-us) se queda allí', async () => {
+  const { r2, pedidas } = await enlazar({ LANG: 'en_US.UTF-8', TZ: 'America/New_York' }, 'https://api-us.nonimo.ai');
+  assert.equal(pedidas[0].url, 'https://api.nonimo.ai/v1/gwagente');
+  assert.equal(pedidas[1].url, 'https://api-us.nonimo.ai/v1/gwagente');
+  assert.equal(r2.api, 'https://api-us.nonimo.ai');
+});
+
+test('0.2.8: api.nonimo.eu sigue permitida (cuentas guardadas por 0.2.4–0.2.7 y respuestas viejas), pero nunca se elige sola', async () => {
+  assert.equal(apiDe({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, 'https://api.nonimo.eu'), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ NONIMO_API: 'https://api.nonimo.eu' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ NONIMO_API: 'https://api-us.nonimo.ai' }), 'https://api-us.nonimo.ai');
+  const { r2 } = await enlazar({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, 'https://api.nonimo.eu');
+  assert.equal(r2.api, 'https://api.nonimo.eu', 'una respuesta vieja que nombra api.nonimo.eu se acepta');
+  for (const env of [{ LANG: 'de_DE.UTF-8', TZ: '' }, { TZ: 'Europe/Paris', LANG: 'C' }, { TZ: 'UTC', LANG: 'C' }, { NONIMO_REGION: 'eu' }]) assert.notEqual(apiDe(env), 'https://api.nonimo.eu', JSON.stringify(env));
+});
+
+test('0.2.8: la zona horaria y el idioma nunca eligen EE. UU. (lo decide el país del alta)', () => {
+  for (const env of [{ TZ: 'America/New_York', LANG: 'en_US.UTF-8' }, { TZ: 'America/Los_Angeles' }, { LANG: 'en_US.UTF-8', TZ: '' }]) assert.equal(apiDe(env), 'https://api.nonimo.ai', JSON.stringify(env));
+  assert.equal(apiDe({ NONIMO_REGION: 'us' }), 'https://api-us.nonimo.ai');
+  assert.equal(apiDe({ NONIMO_REGION: 'xx', LANG: 'en_US.UTF-8', TZ: '' }), 'https://api.nonimo.ai', 'una región que no existe no cuenta');
+  for (const ajena of ['https://api-us.nonimo.ai.malo.example', 'http://api-us.nonimo.ai', 'https://api-us.nonimo.ai/', 'https://api-eu.nonimo.ai']) assert.equal(apiDe({ NONIMO_API: ajena }), null, ajena);
 });
 
 test('M1: con NONIMO_REGION=au, igual: se queda en .com.au', async () => {
@@ -56,16 +86,16 @@ test('M1: con NONIMO_REGION=au, igual: se queda en .com.au', async () => {
 
 test('sin región, la api del Worker de la lista cerrada SÍ se adopta (cliente australiano que entró por la UE)', async () => {
   const { r2, pedidas } = await enlazar({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, 'https://api.nonimo.com.au');
-  assert.equal(pedidas[0].url, 'https://api.nonimo.eu/v1/gwagente');
+  assert.equal(pedidas[0].url, 'https://api.nonimo.ai/v1/gwagente');
   assert.equal(pedidas[1].url, 'https://api.nonimo.com.au/v1/gwagente', 'recoger va a la región que nombra el Worker');
   assert.equal(r2.api, 'https://api.nonimo.com.au');
 });
 
 test('sin región, una api ajena del Worker NO se adopta', async () => {
-  for (const ajena of ['https://malo.example', 'https://api.nonimo.eu.malo.example', 'https://api.nonimo.eu@malo.example', 'http://api.nonimo.eu', 'https://api.nonimo.eu/']) {
+  for (const ajena of ['https://malo.example', 'https://api.nonimo.eu.malo.example', 'https://api.nonimo.eu@malo.example', 'http://api.nonimo.eu', 'https://api.nonimo.eu/', 'https://api-us.nonimo.ai.malo.example', 'http://api-us.nonimo.ai']) {
     const { r2, pedidas } = await enlazar({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, ajena);
-    assert.equal(pedidas[1].url, 'https://api.nonimo.eu/v1/gwagente', ajena);
-    assert.equal(r2.api, 'https://api.nonimo.eu', ajena);
+    assert.equal(pedidas[1].url, 'https://api.nonimo.ai/v1/gwagente', ajena);
+    assert.equal(r2.api, 'https://api.nonimo.ai', ajena);
   }
 });
 
@@ -74,25 +104,27 @@ test('la cabecera Origin es la de la región de la api', async () => {
   const fetchReal = globalThis.fetch;
   globalThis.fetch = async (url, o) => { visto[new URL(String(url)).origin] = o.headers.origin; return new Response('{}', { status: 200 }); };
   try {
-    for (const a of ['https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://api.nonimo.ai']) await api(a).post('/v1/x', {});
+    for (const a of ['https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://api.nonimo.ai', 'https://api-us.nonimo.ai']) await api(a).post('/v1/x', {});
   } finally { globalThis.fetch = fetchReal; }
-  assert.deepEqual(visto, { 'https://api.nonimo.eu': 'https://nonimo.eu', 'https://api.nonimo.com.au': 'https://nonimo.com.au', 'https://api.nonimo.ai': 'https://nonimo.ai' });
+  // 0.2.8: nonimo.eu es parte de nonimo.ai (api.nonimo.eu, también); sólo Australia habla por su web.
+  assert.deepEqual(visto, { 'https://api.nonimo.eu': 'https://nonimo.ai', 'https://api.nonimo.com.au': 'https://nonimo.com.au', 'https://api.nonimo.ai': 'https://nonimo.ai', 'https://api-us.nonimo.ai': 'https://nonimo.ai' });
 });
 
 test('una cuenta guardada en .ai pasa a la región fijada; sin región se respeta', () => {
-  assert.equal(apiDe({ NONIMO_REGION: 'eu', LANG: 'es_ES.UTF-8' }, 'https://api.nonimo.ai'), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ NONIMO_REGION: 'eu', LANG: 'es_ES.UTF-8' }, 'https://api.nonimo.ai'), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
+  assert.equal(apiDe({ NONIMO_REGION: 'us', LANG: 'en_US.UTF-8' }, 'https://api.nonimo.ai'), 'https://api-us.nonimo.ai');
   assert.equal(apiDe({ NONIMO_REGION: 'au', LANG: 'en_AU.UTF-8' }, 'https://api.nonimo.ai'), 'https://api.nonimo.com.au');
   assert.equal(apiDe({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }, 'https://api.nonimo.ai'), 'https://api.nonimo.ai');
 });
 
 test('M2: la zona horaria gana al idioma: inglés de EE. UU. en Europa o Australia no va a .ai', () => {
-  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Europe/Berlin' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Atlantic/Canary' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.ai');
+  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Europe/Berlin' }), 'https://api.nonimo.ai');
+  assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Atlantic/Canary' }), 'https://api.nonimo.ai');
   assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'Australia/Sydney' }), 'https://api.nonimo.com.au');
-  assert.equal(apiDe({ LANG: 'es_MX.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ LANG: 'es_MX.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.ai');
   // Sin LANG (asistente abierto desde el Dock): solo la zona.
-  assert.equal(apiDe({ TZ: 'Europe/Madrid' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ TZ: 'Europe/Madrid' }), 'https://api.nonimo.ai');
   // América sigue en .ai; y sin zona, el idioma decide como antes.
   assert.equal(apiDe({ LANG: 'en_US.UTF-8', TZ: 'America/Chicago' }), 'https://api.nonimo.ai');
   assert.equal(apiDe({ LANG: 'en_GB.UTF-8', TZ: 'America/New_York' }), 'https://api.nonimo.ai');

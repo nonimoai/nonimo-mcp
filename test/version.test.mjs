@@ -1,5 +1,5 @@
 // F19 part 2 (ORQ-52): every install line pins the version from ONE constant (src/version.mjs), and nothing says @latest.
-// (0.2.7, plan v2 H14) The pin is the EXACT version (VERSION), no longer the 0.2 line: the «Tu Gateway» page copies @nonimo/mcp@0.2.7.
+// (0.2.7, plan v2 H14) The pin is the EXACT version (VERSION), no longer the 0.2 line: the «Tu Gateway» page copies @nonimo/mcp@0.2.8.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

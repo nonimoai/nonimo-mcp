@@ -13,16 +13,16 @@ test('ARR-3: apiDe sin env/guardada resuelve por región (TZ/locale) sin caer en
   // Sin zona (TZ vacía: no se mira la del ordenador que corre la prueba), decide el idioma.
   assert.equal(apiDe({ LANG: 'en_AU.UTF-8', TZ: '' }), 'https://api.nonimo.com.au');
   assert.equal(apiDe({ TZ: 'Australia/Sydney', LANG: 'en_GB.UTF-8' }), 'https://api.nonimo.com.au');
-  assert.equal(apiDe({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ LANG: 'de_DE.UTF-8', TZ: '' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ TZ: 'Europe/Paris', LANG: 'C' }), 'https://api.nonimo.eu');
-  assert.equal(apiDe({ TZ: 'UTC', LANG: 'C' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ LANG: 'es_ES.UTF-8', TZ: 'Europe/Madrid' }), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
+  assert.equal(apiDe({ LANG: 'de_DE.UTF-8', TZ: '' }), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
+  assert.equal(apiDe({ TZ: 'Europe/Paris', LANG: 'C' }), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
+  assert.equal(apiDe({ TZ: 'UTC', LANG: 'C' }), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
   // América sigue usando .ai
   assert.equal(apiDe({ TZ: 'America/New_York', LANG: 'en_US.UTF-8' }), 'https://api.nonimo.ai');
   assert.equal(apiDe({ LANG: 'pt_BR.UTF-8', TZ: 'America/Sao_Paulo' }), 'https://api.nonimo.ai');
   // Prioridad: NONIMO_API > guardada > NONIMO_REGION > inferida
   assert.equal(apiDe({ NONIMO_REGION: 'au', LANG: 'es_ES.UTF-8' }), 'https://api.nonimo.com.au');
-  assert.equal(apiDe({ NONIMO_REGION: 'eu', LANG: 'en_AU.UTF-8' }), 'https://api.nonimo.eu');
+  assert.equal(apiDe({ NONIMO_REGION: 'eu', LANG: 'en_AU.UTF-8' }), 'https://api.nonimo.ai');   // 0.2.8: Europa = api.nonimo.ai
   assert.equal(apiDe({ LANG: 'es_ES.UTF-8' }, 'https://api.nonimo.com.au'), 'https://api.nonimo.com.au');
 });
 
@@ -79,8 +79,8 @@ test('ARR-3: porLaPagina manda lengua y no dice "type the code" en Tu Gateway (p
   }
 });
 
-test('ARR-3: versión 0.2.7 y cabecera User-Agent actualizada', async () => {
-  assert.equal(VERSION, '0.2.7');
+test('ARR-3: versión 0.2.8 y cabecera User-Agent actualizada', async () => {
+  assert.equal(VERSION, '0.2.8');
   let ua = '';
   const srv = http.createServer((req, res) => {
     ua = req.headers['user-agent'] ?? '';
@@ -90,7 +90,7 @@ test('ARR-3: versión 0.2.7 y cabecera User-Agent actualizada', async () => {
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   try {
     await api(`http://127.0.0.1:${srv.address().port}`).post('/v1/test', {});
-    assert.equal(ua, 'nonimo-mcp/0.2.7');
+    assert.equal(ua, 'nonimo-mcp/0.2.8');
   } finally {
     srv.close();
   }

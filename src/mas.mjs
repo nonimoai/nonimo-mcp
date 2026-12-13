@@ -51,7 +51,7 @@ export const DEFS_MAS = [
       env_file: { type: 'string', description: 'With variable: a .env inside this project. Default: .env' },
       files: { type: 'string', description: 'Optional: up to 4 file names you will change, comma-separated (shown on the page).' },
       classic: { type: 'string', enum: ['true'], description: 'Only when the person asks for something the quick one-click link cannot do (inviting their team): "true" = the classic link with a 6-letter code. Never on your own. Linking again later WITHOUT classic replaces this full link with the quick one, which only connects and tests.' },
-      region: { type: 'string', enum: ['eu', 'au'], description: 'Only if the person\'s account is in Australia (au) and this is not known yet.' },
+      region: { type: 'string', enum: ['eu', 'au', 'us'], description: 'Only if the person\'s account is in Australia (au) or the United States (us) and this is not known yet.' },
       email: { type: 'string', description: 'ONLY after account_email_needed_once: the email the Gateway was created with.' } }) },
   { name: 'unlink_account', title: 'Nonimo Gateway: unlink this assistant from the account', annotations: ESCRIBIR,
     description: 'Revoke THIS assistant\'s access to the account and forget it on this computer (other assistants the holder linked keep theirs; the holder can disconnect all of them from the email Nonimo sent when this one was linked). The project keeps working.',

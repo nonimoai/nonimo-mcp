@@ -1,7 +1,7 @@
 // 0.2.3 · F08 / AG11-01 (ORQ-52, Joaquín insists) · Connect a project FROM THE TERMINAL, with no MCP server loaded:
 //
-//   npx -y @nonimo/mcp@0.2.7 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
-//   npx -y @nonimo/mcp@0.2.7 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
+//   npx -y @nonimo/mcp@0.2.8 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
+//   npx -y @nonimo/mcp@0.2.8 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
 //
 // The assistant runs it with its own shell tool, so nothing has to be installed, restarted or pasted twice. It runs the SAME tools as
 // the MCP server (herramientas.mjs · ejecutar), in the safe order: link_account (0.2.7: ONE click by the account holder on the «Tu Gateway»
@@ -41,7 +41,7 @@ export const USO = [
   `  ${NPX} conectar --gateway <https://<id>.gw.nonimo.ai or id> [--proyecto <folder>]`,
   `  ${NPX} conectar --terminar [--proyecto <folder>] [--quitar-clave <VARIABLE>]`,
   `  ${NPX} tool <tool name> ['{"argument":"value"}']   (any tool of the connector, e.g. import_custom_terms, install_extension, disconnect)`,
-  'Options: --proveedor openai|anthropic|gemini|azure-openai|mistral  --variable <NAME>  --region eu|au  --asistente <name>  --idioma <es|en|de|…>  --esperar <seconds>  --json',
+  'Options: --proveedor openai|anthropic|gemini|azure-openai|mistral  --variable <NAME>  --region eu|au|us  --asistente <name>  --idioma <es|en|de|…>  --esperar <seconds>  --json',
 ].join('\n');
 
 /** The variables a provider key is usually in, by provider (the first one present in the project's .env or the environment wins). */

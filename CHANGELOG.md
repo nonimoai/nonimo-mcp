@@ -1,5 +1,15 @@
 # Changelog · @nonimo/mcp
 
+## 0.2.8
+
+- nonimo.eu is now part of nonimo.ai. Europe's API is `https://api.nonimo.ai` (`--region eu`, the time zone or the language of a
+  European system) and every link and page the connector names is on nonimo.ai (`/eu/` for Europe in English). `https://api.nonimo.eu`
+  stays an allowed API: accounts saved by 0.2.4–0.2.7 and older Nonimo answers keep working, it is just never picked.
+- The US region: `--region us` (or `NONIMO_REGION=us`, or the `region` argument of `link_account`) → `https://api-us.nonimo.ai`, and an
+  account Nonimo places in the US (`api` in its answer) is kept there. The time zone and the language never pick the US region: the
+  country the account signed up from does.
+- Requests to any API but Australia's speak for nonimo.ai (`Origin`).
+
 ## 0.2.7
 
 - Connecting the assistant is ONE click on the «Your Gateway» page the person already has open (decision 27): `link_account` and
@@ -66,7 +76,7 @@
   extension); a yes = options 1 and 2. The 7 options stay.
 - The assistant is named on the card from its shell's variables when the copied text has no `--asistente` (Claude Code, Cursor,
   Gemini CLI, Codex, Antigravity, GitHub Copilot, or `AI_AGENT`: only variables checked in code).
-- Install lines pin the exact version, `@nonimo/mcp@0.2.7`, everywhere (the «Your Gateway» page copies that same pin).
+- Install lines pin the exact version, `@nonimo/mcp@0.2.8`, everywhere (the «Your Gateway» page copies that same pin).
 
 ## 0.2.6
 

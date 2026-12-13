@@ -28,12 +28,16 @@ export function gatewayDe(url, env = process.env) {
  * picks the right regional API without defaulting to .ai:
  *   1. NONIMO_API set by the human / tests
  *   2. the API saved for this Gateway (unless it was stuck on .ai from 0.2.3 and NONIMO_REGION is explicitly set)
- *   3. NONIMO_REGION (eu | au)
- *   4. inferred from the time zone, then the system language (Australia → .com.au, Europe → .eu, Americas → .ai, unknown → .eu).
+ *   3. NONIMO_REGION (eu | au | us)
+ *   4. inferred from the time zone, then the system language (Australia → .com.au, everywhere else → api.nonimo.ai).
  * Production, or the test twin. Nothing else.
+ * (0.2.8) nonimo.eu is now part of nonimo.ai: Europe's API is api.nonimo.ai (the same EU Worker). api.nonimo.eu stays ALLOWED forever
+ * (accounts saved by 0.2.4–0.2.7 and old Worker answers), it is just never picked. The US region (api-us.nonimo.ai, its own Worker and
+ * Gateways in the US) is chosen only by the Worker's answer (the country the account signed up from) or by `--region us`: never by the
+ * time zone or the language.
  */
-export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
-export const API_DE_LA_REGION = Object.freeze({ eu: 'https://api.nonimo.eu', au: 'https://api.nonimo.com.au' });
+export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api-us.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
+export const API_DE_LA_REGION = Object.freeze({ eu: 'https://api.nonimo.ai', au: 'https://api.nonimo.com.au', us: 'https://api-us.nonimo.ai' });
 export const HOSTS_DE_LA_API = Object.freeze(APIS.map((a) => new URL(a).hostname));
 
 const MERCADOS_AI = new Set(['en-us', 'es-mx', 'es-ar', 'es-co', 'es-cl', 'es-pe', 'es-uy', 'es-pa', 'pt-br']);
@@ -57,7 +61,7 @@ function apiPorDefecto(env = process.env) {
   // (an assistant opened from the Dock often has no LANG, and Node then says en-US).
   if (TZ_AU.test(tz)) return API_DE_LA_REGION.au;
   if (TZ_EU.test(tz)) return API_DE_LA_REGION.eu;
-  if (tz.startsWith('America/')) return 'https://api.nonimo.ai';
+  if (tz.startsWith('America/')) return 'https://api.nonimo.ai';   // (0.2.8) never api-us by the time zone: the sign-up country decides
   if (loc === 'en-au') return API_DE_LA_REGION.au;
   if (MERCADOS_AI.has(loc)) return 'https://api.nonimo.ai';
   return API_DE_LA_REGION.eu;
