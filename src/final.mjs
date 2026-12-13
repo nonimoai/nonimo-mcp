@@ -6,6 +6,9 @@
 // English and the assistant translates it faithfully.
 import { idiomaDe } from './textos.mjs';
 
+/** (0.2.7, decisión 27) The question before the list OFFERS, in plain words, the two things worth doing next: the company's own names
+ *  and the browser extension. A «yes» = these two options, in this order. */
+export const SI_A_LA_OFERTA = Object.freeze(['own_names', 'extension']);
 /** The options, in order, with the tool that does each one (for the assistant, never shown to the person). */
 export const OPCIONES_FINALES = Object.freeze([
   { id: 'own_names', tool: 'import_custom_terms' },
@@ -20,7 +23,7 @@ export const OPCIONES_FINALES = Object.freeze([
 const TEXTOS = {
   en: {
     listo: (n) => `Done: your app now goes through your Gateway. In the test, ${n === 1 ? '1 personal detail was' : `${n} personal details were`} covered and came back correctly.`,
-    pregunta: 'What would you like to do next? Just tell me the number:',
+    pregunta: 'Shall I also protect your company\'s own names (clients, projects, products) and install the Nonimo extension in your browser? Just say yes. Or tell me the number of anything else:',
     opciones: [
       'Protect your company\'s own names too (clients, projects, products): I look for the lists in a folder you choose, and you decide which ones to add.',
       'Install the Nonimo extension in your browser, for ChatGPT, Claude and Gemini.',
@@ -34,7 +37,7 @@ const TEXTOS = {
   },
   es: {
     listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
-    pregunta: '¿Qué quieres hacer ahora? Dime el número:',
+    pregunta: '¿Quieres que también tape los nombres propios de tu empresa (clientes, proyectos, productos) y te instale la extensión de Nonimo en el navegador? Dime «sí» y me pongo. O dime el número de lo que prefieras:',
     opciones: [
       'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y tú decides cuáles se añaden.',
       'Instalar la extensión de Nonimo en tu navegador, para ChatGPT, Claude y Gemini.',
@@ -48,7 +51,7 @@ const TEXTOS = {
   },
   'es-vos': {
     listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
-    pregunta: '¿Qué querés hacer ahora? Decime el número:',
+    pregunta: '¿Querés que también tape los nombres propios de tu empresa (clientes, proyectos, productos) y te instale la extensión de Nonimo en el navegador? Decime «sí» y me pongo. O decime el número de lo que prefieras:',
     opciones: [
       'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y vos decidís cuáles se agregan.',
       'Instalar la extensión de Nonimo en tu navegador, para ChatGPT, Claude y Gemini.',
@@ -62,7 +65,7 @@ const TEXTOS = {
   },
   de: {
     listo: (n) => `Fertig: Ihre Anwendung läuft jetzt über Ihr Gateway. Im Test ${n === 1 ? 'wurde 1 personenbezogene Angabe' : `wurden ${n} personenbezogene Angaben`} geschützt und korrekt zurückgegeben.`,
-    pregunta: 'Wie möchten Sie weitermachen? Nennen Sie mir einfach die Nummer:',
+    pregunta: 'Soll ich auch die Namen Ihres Unternehmens schützen und die Nonimo-Erweiterung im Browser installieren? Sagen Sie einfach „Ja“, oder nennen Sie eine Nummer:',
     opciones: [
       'Auch die internen Namen Ihres Unternehmens schützen (Kunden, Projekte, Produkte): Ich suche in einem Ordner Ihrer Wahl nach Listen, und Sie entscheiden, welche aufgenommen werden.',
       'Die Nonimo-Erweiterung in Ihrem Browser installieren, für ChatGPT, Claude und Gemini.',
@@ -76,7 +79,7 @@ const TEXTOS = {
   },
   'fr': {
     listo: (n) => (n === 1 ? 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, 1 donnée personnelle a été masquée, puis restituée correctement.' : 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, {n} données personnelles ont été masquées, puis restituées correctement.'.replace('{n}', String(n))),
-    pregunta: 'Que souhaitez-vous faire maintenant ? Donnez-moi simplement le numéro :',
+    pregunta: 'Voulez-vous que je protège aussi les noms de votre entreprise et que j\'installe l\'extension Nonimo dans votre navigateur ? Dites « oui », ou dites-moi un numéro :',
     opciones: [
       'Protéger aussi les noms propres à votre entreprise (clients, projets, produits) : je cherche les listes dans un dossier de votre choix, et vous décidez lesquelles ajouter.',
       'Installer l\'extension Nonimo dans votre navigateur, pour ChatGPT, Claude et Gemini.',
@@ -90,7 +93,7 @@ const TEXTOS = {
   },
   'it': {
     listo: (n) => (n === 1 ? 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova è stato coperto 1 dato personale, ed è tornato al suo posto senza errori.' : 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova sono stati coperti {n} dati personali, e sono tornati al loro posto senza errori.'.replace('{n}', String(n))),
-    pregunta: 'Cosa vuoi fare adesso? Dimmi solo il numero:',
+    pregunta: 'Vuoi che protegga anche i nomi della tua azienda (clienti, progetti, prodotti) e che installi l\'estensione Nonimo nel browser? Dimmi solo «sì». Oppure dimmi il numero di un\'altra opzione:',
     opciones: [
       'Proteggere anche i nomi della tua azienda (clienti, progetti, prodotti): cerco gli elenchi in una cartella che scegli tu, e decidi tu quali aggiungere.',
       'Installare l\'estensione Nonimo nel browser, per ChatGPT, Claude e Gemini.',
@@ -104,7 +107,7 @@ const TEXTOS = {
   },
   'pt': {
     listo: (n) => (n === 1 ? 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, 1 dado pessoal foi ocultado e voltou corretamente.' : 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, {n} dados pessoais foram ocultados e voltaram corretamente.'.replace('{n}', String(n))),
-    pregunta: 'O que quer fazer a seguir? Basta dizer-me o número:',
+    pregunta: 'Quer que proteja também os nomes da sua empresa (clientes, projetos, produtos) e instale a extensão Nonimo no seu navegador? Basta dizer «sim». Ou diga-me o número de outra opção:',
     opciones: [
       'Proteger também os nomes da sua empresa (clientes, projetos, produtos): procuro as listas numa pasta à sua escolha e decide quais acrescentar.',
       'Instalar a extensão Nonimo no seu navegador, para ChatGPT, Claude e Gemini.',
@@ -118,7 +121,7 @@ const TEXTOS = {
   },
   'pt-br': {
     listo: (n) => (n === 1 ? 'Pronto: seu app agora passa pelo seu Gateway. No teste, 1 dado pessoal foi coberto e voltou certinho.' : 'Pronto: seu app agora passa pelo seu Gateway. No teste, {n} dados pessoais foram cobertos e voltaram certinho.'.replace('{n}', String(n))),
-    pregunta: 'O que você quer fazer agora? É só me dizer o número:',
+    pregunta: 'Quer que eu proteja também os nomes da sua empresa (clientes, projetos, produtos) e instale a extensão do Nonimo no seu navegador? É só dizer “sim”. Ou me diga o número de outra opção:',
     opciones: [
       'Proteger também os nomes da sua empresa (clientes, projetos, produtos): eu procuro as listas numa pasta que você escolher, e você decide quais entram.',
       'Instalar a extensão do Nonimo no seu navegador, para ChatGPT, Claude e Gemini.',

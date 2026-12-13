@@ -131,7 +131,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const r = await llamar('finish_connection', { provider: prov ?? undefined, remove_provider_key_from_env: o.quitar, language: o.idioma });
     if (!r.ok) return fallo('finish_connection', r);
     // (ORQ-52) THE closing message, exactly as finish_connection gives it: the assistant shows it to the person as it is.
-    alAsistente('Show the person this message exactly as it is, then wait for their answer:');
+    alAsistente(`Show the person this message exactly as it is, then wait for their answer. If they answer yes to its question: ${NPX} tool import_custom_terms (ask them which folder holds their lists of clients, projects or products; pass it as path), then ${NPX} tool install_extension. A number = that option.`);
     decir('');
     decir(r.message_for_the_person);
     return fin(0, { ok: true, step: 'finished', result: r });

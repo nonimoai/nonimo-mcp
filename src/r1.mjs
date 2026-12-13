@@ -16,7 +16,7 @@ import { leerCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } fro
 import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
 import { texto as T, lenguaDe, nombresDelMercado } from './textos.mjs';
-import { OPCIONES_FINALES, idiomaFinal, mensajeFinal } from './final.mjs';
+import { OPCIONES_FINALES, SI_A_LA_OFERTA, idiomaFinal, mensajeFinal } from './final.mjs';
 import { motivoDelFallo } from './herramientas.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
@@ -361,7 +361,9 @@ async function terminarConexion(ctx, args, h) {
     ...(quitada ? { removed_from_env: quitada, note: 'The provider key is now only in the Gateway.' } : {}),
     message_for_the_person: mensajeFinal(l, t.covered), language: l,
     options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o })),
-    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer.` });
+    // (0.2.7, decisión 27) The question before the list offers the two next steps in plain words: a yes = options 1 and 2, in that order.
+    if_the_person_says_yes: SI_A_LA_OFERTA.map((id) => OPCIONES_FINALES.find((o) => o.id === id).tool),
+    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer. If they answer yes to its question: import_custom_terms first (ask which folder holds their lists of clients, projects or products), then install_extension.` });
 }
 
 // ── install_extension ────────────────────────────────────────────────────────────────────────────────────────────────
