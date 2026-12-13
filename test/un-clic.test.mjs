@@ -144,7 +144,9 @@ test('0.2.7 el camino nuevo entero: sin código, espera sola con la frase en cad
   assert.ok(b.salida.includes(NO_ABRIO)); assert.doesNotMatch(b.salida, /--esperar 540/, 'la oferta de la orden larga, solo la primera vez');
   const c = await conectar([], { h, cwd: d });
   assert.equal(c.codigo, 2, c.salida);
-  assert.ok(c.salida.includes('Si la cerraste, abre el correo de Nonimo «Conecta tu asistente de IA a tu Gateway» y haz clic en su botón.'), `correo_respaldo:true → el correo ya está: ${c.salida}`);
+  // (ensayo) El correo de respaldo de un clic tiene OTRO asunto, pendiente de revisión nativa: nunca se cita literal en el camino sin código.
+  assert.ok(c.salida.includes('Si la cerraste, abre el correo de Nonimo sobre tu asistente y haz clic en su botón.'), `correo_respaldo:true → el correo ya está: ${c.salida}`);
+  assert.doesNotMatch(c.salida, /Conecta tu asistente de IA a tu Gateway|Tu asistente quiere conectarse/, 'sin el asunto literal');
   assert.equal(G.iniciar.length, 1, 'una sola petición en todas las vueltas');
   assert.ok(G.recogidas >= 2, 'sigue llamando a recoger');
   for (const x of [b, c]) assert.deepEqual(sinCodigoNiPagina(x.salida), []);
@@ -344,7 +346,7 @@ test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --a
 test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
   const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
-  assert.equal(nuevas.length, 16, nuevas.join(','));
+  assert.equal(nuevas.length, 15, nuevas.join(','));   // (ensayo) un_correo_sin se fue: sin código, el correo nunca se cita por su asunto
   for (const l of IDIOMAS) for (const k of nuevas) {
     const t = catalogo(l)[k];
     assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
@@ -353,6 +355,7 @@ test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin �
     assert.deepEqual(sinCodigoNiPagina(t), [], `${l}.${k}`);
   }
   for (const k of ['un_dos', 'un_correo']) for (const l of IDIOMAS) assert.match(catalogo(l)[k], /\{pagina\}.*\{boton\}/, `${l}.${k}: el nombre REAL de la página y del botón`);
+  for (const l of IDIOMAS) assert.doesNotMatch(catalogo(l).un_correo, /\{asunto\}/, `${l}: sin código, el correo de respaldo no se cita por su asunto (tiene otro y puede cambiar)`);
   // Planted reds: the checker catches a code, an opened page, an rm -rf.
   for (const malo of ['Código de seguridad: KVNCXW.', 'Te he abierto una página de Nonimo.', 'I have opened the page for you.', 'rm -rf ~/.config/nonimo']) assert.ok(sinCodigoNiPagina(malo).length > 0, malo);
 });

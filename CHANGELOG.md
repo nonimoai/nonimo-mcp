@@ -6,7 +6,8 @@
   `conectar` ask Nonimo with `sin_codigo: true` and show no 6-letter code. The person reads, in their language and with their market's
   real page and button names, «go back to the Nonimo tab where you copied this and click “Yes, connect”; if you closed it, a Nonimo
   email with a button reaches you in a few minutes», and, once Nonimo says the backup email went out (`correo_respaldo: true`), «open
-  the email “Connect your AI assistant…” and click its button». The sentence is repeated in every run (some assistants clear what they
+  the Nonimo email about your assistant and click its button» (never its subject: the one-click email has its own, still under native
+  review; the code's way keeps quoting its subject as before). The sentence is repeated in every run (some assistants clear what they
   showed before), and the assistant is told in every run: «No browser tab was opened. Do NOT say you opened any page.»
 - The wait goes on by itself: the first run comes back at once (exit 2); the next ones keep picking up (`recoger`, to know about the
   click and whether the backup email went out) for up to 90 s per run (`--esperar`; `--esperar 540` is offered only to Claude Code,

@@ -235,7 +235,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const SIN_ABRIR = 'This tool did not open any page: never say you opened anything.';
   const mostrarSinCodigo = (p, esperando) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', no_code: true, waiting: esperando, page_opened: false,
     backup_email_sent: p.respaldo === true, expires_in_minutes: minutos(p),
-    tell_the_person: T(tl, p.respaldo ? (p.mercado ? 'un_correo' : 'un_correo_sin') : 'un_dos', nombresPara(p)),
+    tell_the_person: T(tl, p.respaldo ? 'un_correo' : 'un_dos', nombresPara(p)),
     next: `Show the person tell_the_person exactly as it is (it is already in their language), now and again after every call (show it again even if you already did). Then call this tool again right away with the SAME arguments: it waits for the click. There is no code. ${SIN_ABRIR} Do not ask the person anything and never ask them to tell you when they have clicked.` });
   const mostrar = (p, esperando = false) => (p.sinCodigo ? mostrarSinCodigo(p, esperando) : responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: minutos(p),
