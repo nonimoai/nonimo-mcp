@@ -286,14 +286,24 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     ctx = { ...ctx, desdeNoListo: pend[clave].desde };
   }
   // (0.2.7) A no-code request nobody clicked: «expired», nothing changed, exit 3. Said from here once its real expiry has passed (it is
-  // kept 10 more minutes for this), without asking the Worker; the run after that starts a new one.
+  // kept 10 more minutes for this), after ONE last pick-up (a clock running fast must not lose a click of the last minute); the run
+  // after that starts a new one.
   const caducada = () => responder({ ok: false, status: 'request_expired', error: 'connection_request_expired', no_code: true, nothing_changed: true, stopped: true,
     tell_the_person: T(tl, 'un_caducado', nombresPara(ya)),
     next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: when the person says they are ready, call it again with the same arguments; it asks for a new one by itself (no code). ${SIN_ABRIR}` }, true);
-  if (ya?.sinCodigo && Date.now() >= Number(ya.caduca)) {
-    delete pend[clave]; escribirJ(fPendientes(env), pend);
-    return { si: false, r: caducada() };
-  }
+  const ultimaVez = Boolean(ya?.sinCodigo && Date.now() >= Number(ya.caduca));
+  // The click is in: the Worker's agent token, and the approval kept for the steps that follow.
+  const aprobada = (r) => {
+    const testigo = String(r.json?.testigo_agente ?? '');
+    ctx.secretos?.apuntar?.(testigo);
+    // (F01, ORQ-52) A page with no confirmation text for the person's market (it falls back to `en` on the page side) only takes the
+    // code: `confirmado_en_la_pagina` is then false. The account holder still typed THIS code on the page their Nonimo email opened,
+    // so it is their yes; never a hard stop here. `via` says which kind it was.
+    const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
+    const marcas = { sinCodigo: ya.sinCodigo === true, pegarClave: ya.sinCodigo === true && r.json?.pegar_clave === true };
+    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base, marcas);
+    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, ...marcas };
+  };
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
     // (0.2.5, revisión) `conectar` gives ONE deadline per run (ctx.plazo): this wait never goes past it.
@@ -307,6 +317,13 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // (revisión M-c) A short timeout: a network that hangs never stretches one run far past its wait.
     const recoger = () => api(ya.api ?? base).post('/v1/gwagente', { accion: 'recoger', dispositivo: ya.dispositivo },
       { segundos: env.NODE_TEST_CONTEXT && Number(env.NONIMO_TEST_PICKUP_S) > 0 ? Number(env.NONIMO_TEST_PICKUP_S) : 10 });
+    if (ultimaVez) {
+      const f = (Number(ya.ultima) || 0) + hueco() - Date.now();
+      if (f > 0) await dormir(f);   // the Worker's gap between pick-ups, or the last one is a 429
+      const r1 = await recoger();
+      delete pend[clave]; escribirJ(fPendientes(env), pend);
+      return r1.codigo === 200 ? aprobada(r1) : { si: false, r: caducada() };
+    }
     const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
     if (falta > 0) {
       if (Date.now() + falta > hasta) return { si: false, r: mostrar(ya, true) };   // no room in this run: still waiting, nothing asked
@@ -353,15 +370,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
       tell_the_person: T(tl, e === 'caducado' ? 'cod_caducado' : 'cod_no_comprobado'),
       next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };
-    const testigo = String(r.json?.testigo_agente ?? '');
-    ctx.secretos?.apuntar?.(testigo);
-    // (F01, ORQ-52) A page with no confirmation text for the person's market (it falls back to `en` on the page side) only takes the
-    // code: `confirmado_en_la_pagina` is then false. The account holder still typed THIS code on the page their Nonimo email opened,
-    // so it is their yes; never a hard stop here. `via` says which kind it was.
-    const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
-    const marcas = { sinCodigo: ya.sinCodigo === true, pegarClave: ya.sinCodigo === true && r.json?.pegar_clave === true };
-    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base, marcas);
-    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, ...marcas };
+    return aprobada(r);
   }
   // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
   const lengua = lenguaDelServidor(env, ctx.idioma);

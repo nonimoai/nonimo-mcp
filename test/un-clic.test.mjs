@@ -417,7 +417,7 @@ test('revisión I1: la petición sin código caduca de verdad (sin 410 anticipad
   assert.ok(c.salida.includes('La solicitud para conectar caducó sin que nadie hiciera clic en «Sí, conectar».'), c.salida);
   assert.match(c.salida, /Do NOT run this command again on your own/);
   assert.equal(G.iniciar.length, 1, 'caducada: ninguna petición nueva en silencio');
-  assert.ok(!G.recibido.slice(n0).some((x) => x.cuerpo?.accion === 'recoger'), 'lo sabe sin preguntar al Worker');
+  assert.equal(G.recibido.slice(n0).filter((x) => x.cuerpo?.accion === 'recoger').length, 1, 'un único recoger, el último (M-d)');
   assert.deepEqual(sinCodigoNiPagina(c.salida), []);
   G.caduca = 60 * 60000;
   const n = await conectar([], { h, cwd: d });
@@ -450,6 +450,20 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   const q = proyecto();
   const t = await conectar([], { h: q.h, cwd: q.d });
   assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
+});
+
+test('segunda revisión M-d: caducada en el reloj de aquí pero el Worker ya tiene el clic → sigue (un reloj adelantado no pierde el clic)', { timeout: 60000 }, async () => {
+  reiniciar(); G.caduca = 800;
+  const { h, d } = proyecto();
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+  await new Promise((ok) => setTimeout(ok, 1000));
+  G.estado = 'aprobado';
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.doesNotMatch(a.salida, /caducó/);
+  assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/, 'enlazado con el último recoger');
+  assert.ok(a.salida.includes('Ahora pega tu clave de OpenAI en la tarjeta de Nonimo'), a.salida);
+  assert.equal(G.iniciar.length, 1);
 });
 
 test('segunda revisión M-c: un recoger colgado no alarga la vuelta (tiempo corto), y la petición sigue viva', { timeout: 30000 }, async () => {
