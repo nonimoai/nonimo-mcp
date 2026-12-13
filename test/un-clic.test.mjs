@@ -494,6 +494,9 @@ test('revisión M7: la petición pendiente es de ESA carpeta y ese asistente: ot
   assert.equal(G.iniciar.length, 2, 'la primera carpeta sigue con su petición');
   assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
   assert.equal(G.iniciar.length, 2, 'relanzada sin --asistente: la misma petición (ni tarjeta ni correo nuevos)');
+  // (segunda revisión I1′) Un asistente solo detectado por las variables (CLAUDECODE=1) no cuenta como «nombrado»: la misma petición.
+  assert.equal((await conectar([], { h, cwd: d, extra: { CLAUDECODE: '1' } })).codigo, 2);
+  assert.equal(G.iniciar.length, 2, 'sin --asistente pero con CLAUDECODE=1: la misma petición');
   assert.equal((await conectar(['--asistente', 'cursor'], { h, cwd: d })).codigo, 2);
   assert.equal(G.iniciar.length, 3, 'otro asistente, otra petición'); assert.equal(G.iniciar[2].cliente, 'cursor');
   // Por la ruta MCP (link_account), igual: otra carpeta, otra petición.

@@ -106,7 +106,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   // (0.2.5, revisión) ONE deadline for this whole run, from now: the confirmation wait (link_account) and the key wait share it.
   const inicio = Date.now();
   const plazo = inicio + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA);
-  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, idioma: o.idioma ?? null, plazo };
+  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, asistenteExplicito: o.asistente ?? null, idioma: o.idioma ?? null, plazo };
   const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
   const llamar = async (nombre, args) => {
     const r = await ejecutar(nombre, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null)), ctx);

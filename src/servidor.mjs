@@ -115,7 +115,7 @@ export class Servidor {
         const nombre = m.params?.name;
         const args = m.params?.arguments ?? {};
         const cwd = await this.carpetaDelProyecto();
-        const r = await ejecutar(nombre, args, { ...this.contexto, cwd, preguntar: (msg) => this.preguntar(msg), elicitacion: this.cliente.elicitacion, nombreDelCliente: this.cliente.nombre });
+        const r = await ejecutar(nombre, args, { ...this.contexto, cwd, preguntar: (msg) => this.preguntar(msg), elicitacion: this.cliente.elicitacion, nombreDelCliente: this.cliente.nombre, asistenteExplicito: this.cliente.nombre });
         return responder(r);
       }
       default:

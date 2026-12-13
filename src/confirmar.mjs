@@ -209,9 +209,10 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   let ya = pend[clave];
-  // (revisión M7) Another assistant named in this folder: its own card (the one waiting names the other assistant).
-  const quien = ctx.nombreDelCliente ? asistenteCanonico(ctx.nombreDelCliente) : null;
-  if (ya?.dispositivo && ya.cliente && quien && ya.cliente !== quien) ya = null;
+  // (revisión M7) Another assistant NAMED in this folder (--asistente, or the MCP client's own name): its own card. An assistant only
+  // guessed from the shell's variables never counts as named here, so a run without --asistente keeps the request it has.
+  const quien = ctx.asistenteExplicito ? asistenteCanonico(ctx.asistenteExplicito) : null;
+  if (ya?.dispositivo && ya.quien && quien && ya.quien !== quien) ya = null;
   const base = apiDe(env, gw ? leerApiDeLaCuenta(env, gw) : null);
   if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
   // (ORQ-52) ONE stop for the person: the code in the chat, the Nonimo page already open in their browser (when the Worker names it),
@@ -410,7 +411,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const caduca = sinCodigo ? Math.min(caducaW > Date.now() ? caducaW : Date.now() + MS_TOPE_SIN_CODIGO, Date.now() + MS_TOPE_SIN_CODIGO) : null;
   // (revisión I1) The no-code entry outlives its expiry by 10 minutes here, so the expiry is SAID (exit 3) and not a silent new request.
   const hasta = sinCodigo ? caduca + MS_MARGEN_CADUCADA : Math.min(caducaW || Date.now() + MS_CON_CODIGO, Date.now() + MS_CON_CODIGO);
-  const p = { dispositivo: r.json.dispositivo, codigo: sinCodigo ? null : r.json.codigo, ...(sinCodigo ? { sinCodigo: true, caduca } : {}), intervalo: Number(r.json.intervalo) || undefined, hasta, gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json), cliente: cuerpo.cliente ?? null };
+  const p = { dispositivo: r.json.dispositivo, codigo: sinCodigo ? null : r.json.codigo, ...(sinCodigo ? { sinCodigo: true, caduca } : {}), intervalo: Number(r.json.intervalo) || undefined, hasta, gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json), quien };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   // (0.2.7) Never in the no-code way: the person goes back to the tab they already have.
