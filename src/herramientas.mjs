@@ -240,7 +240,7 @@ const H = {
       // (revisión de 782abfa) 30 minutes without the key: «I have stopped waiting; tell me when it is saved», once, as conectar does (exit 3).
       agotarEspera(ctx.env, gw.id);
       finDeLaEspera = { provider_key_wait_timed_out: true, provider: marca.prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE,
-        tell_the_person: paraLaPersona(ctx, tarjetaPideLaClave(ctx.env, gw.id) ? 'uk_tope' : 'sk_tope', { prov: nombreDe(marca.prov) }),
+        tell_the_person: paraLaPersona(ctx, `${tarjetaPideLaClave(ctx.env, gw.id) ? 'uk_tope' : 'sk_tope'}${marca.prov ? '' : '_gen'}`, { prov: nombreDe(marca.prov) }),
         next_for_the_wait: 'Show tell_the_person exactly as it is and stop calling status. When the person says the key is saved, call status once, then test.' };
     }
     return res(ctx, { ...out, ...finDeLaEspera,
