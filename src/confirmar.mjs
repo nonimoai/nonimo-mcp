@@ -303,7 +303,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
     const marcas = { sinCodigo: ya.sinCodigo === true, pegarClave: ya.sinCodigo === true && r.json?.pegar_clave === true };
     if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base, marcas);
-    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, ...marcas };
+    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, mercado: ya.mercado ?? null, ...marcas };
   };
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
@@ -464,6 +464,6 @@ export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   // (revisión M7) The folder and the assistant are part of it too: another folder is another request (another card).
   const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {}), claveDeEnlace(ctx, gw.id)])).digest('hex').slice(0, 32);
   const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
-  if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api);
+  if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
   return p.si ? { si: true, via: p.via } : p;
 }

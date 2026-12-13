@@ -113,15 +113,27 @@ export function cabe(env, gwId, accion, ahora = Date.now()) {
 const RE_TESTIGO = /^ag\.NLG-[0-9a-f-]{36}\.[0-9]{13}\.[01]\.[0-9a-f]{32}$/;
 const dirCuentas = (env) => path.join(carpetaDeConfig(env), 'accounts');
 
-export function guardarCuenta(env, gw, testigo, caduca, correo = null, api = null) {
+export function guardarCuenta(env, gw, testigo, caduca, correo = null, api = null, { sinCodigo = false, mercado = null } = {}) {
   if (!RE_TESTIGO.test(testigo)) return null;
   fs.mkdirSync(dirCuentas(env), { recursive: true, mode: 0o700 });
   const f = path.join(dirCuentas(env), `${gw.id}.json`);
   const c = typeof correo === 'string' && /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo) ? correo : null;
   // (0.2.3) The API this account lives in (EU or AU): the next calls for this Gateway go there.
   const a = typeof api === 'string' && (APIS.includes(api) || /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(api)) ? api : null;
-  escribirSeguro(f, JSON.stringify({ url: gw.base, agent_token: testigo, expires: Number.isFinite(caduca) ? caduca : null, saved: Date.now(), email: c, api: a }) + '\n', 0o600);
+  // (0.2.7, tercera revisión I-A) Linked with ONE click (no code): the Worker's token only connects and tests. Kept with the token (it lasts
+  // as long as the token), with the account holder's market (the name of the website's subscription page). A classic link overwrites it.
+  const m = typeof mercado === 'string' && /^[a-z]{2}(-[a-z]{2})?$/.test(mercado) ? mercado : null;
+  escribirSeguro(f, JSON.stringify({ url: gw.base, agent_token: testigo, expires: Number.isFinite(caduca) ? caduca : null, saved: Date.now(), email: c, api: a,
+    ...(sinCodigo === true ? { sin_codigo: true } : {}), ...(m ? { mercado: m } : {}) }) + '\n', 0o600);
   return f;
+}
+/** (0.2.7) `{sinCodigo, mercado}` of this Gateway's linked account (sinCodigo false and mercado null when there is none). */
+export function marcasDeLaCuenta(env, gw) {
+  if (!gw || !leerCuenta(env, gw)) return { sinCodigo: false, mercado: null };
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(dirCuentas(env), `${gw.id}.json`), 'utf8'));
+    return { sinCodigo: j.sin_codigo === true, mercado: typeof j.mercado === 'string' && /^[a-z]{2}(-[a-z]{2})?$/.test(j.mercado) ? j.mercado : null };
+  } catch { return { sinCodigo: false, mercado: null }; }
 }
 
 /** (0.2.3) The API this Gateway's account was linked through, or null. */

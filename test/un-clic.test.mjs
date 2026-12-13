@@ -594,8 +594,13 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
   const { NOMBRES_DEL_MERCADO } = await import('../src/textos.mjs');
   const paginas = Object.values(NOMBRES_DEL_MERCADO).map((x) => x[0]);
   for (const t of frases) { for (const n of paginas) assert.ok(!t.includes(n), `nombra «${n}»: ${t}`); }
-  const SUSCRIPCION = { en: 'Manage or cancel subscription', es: 'Gestionar o cancelar la suscripción', 'es-vos': 'Gestionar o cancelar la suscripción', de: 'Abo verwalten oder kündigen', fr: 'Gérer ou résilier l’abonnement', it: 'Gestisci o disdici l’abbonamento', pt: 'Gerir ou cancelar a subscrição', 'pt-br': 'Gerenciar ou cancelar a assinatura' };
-  for (const l of IDIOMAS) for (const a of ['tit_pagar', 'tit_gestionar', 'tit_pedir_baja']) assert.ok(catalogo(l)[a].includes(SUSCRIPCION[l]), `${l}.${a}: la página «${SUSCRIPCION[l]}»`);
+  // El nombre del enlace del pie (nonimo-web src/textos/<idioma>.ts footer.subscription + las excepciones de index.ts), sin mercado conocido.
+  const SUSCRIPCION = { en: 'Manage or cancel subscription', es: 'Gestionar o cancelar la suscripción', 'es-vos': 'Gestionar o cancelar la suscripción', de: 'Verträge hier kündigen', fr: 'Gérer ou résilier l’abonnement', it: 'Gestisci o disdici l’abbonamento', pt: 'Gerir ou cancelar a subscrição', 'pt-br': 'Gerenciar ou cancelar a assinatura' };
+  for (const l of IDIOMAS) for (const a of ['tit_pagar', 'tit_gestionar', 'tit_pedir_baja']) {
+    assert.ok(catalogo(l)[a].includes('{enlace}'), `${l}.${a}: {enlace}`);
+    const ll = l === 'es-vos' ? 'es-AR' : l;
+    assert.ok(errorDeCuenta({ env: { NONIMO_LANG: ll }, idioma: ll }, h, null, r, a.slice(4)).tell_the_person.includes(SUSCRIPCION[l]), `${l}.${a}: la página «${SUSCRIPCION[l]}»`);
+  }
   for (const l of IDIOMAS) assert.ok(!Object.values(SUSCRIPCION).some((n) => catalogo(l).tit_invitar.includes(n)), `${l}.tit_invitar no manda a la página de la suscripción`);
   // De punta a punta: enlazado con UN clic, billing portal y cancel_subscription → la frase y el error, una sola llamada al Worker cada una.
   reiniciar();
@@ -611,7 +616,8 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
   const b = JSON.parse((await tool('cancel_subscription', {})).salida);
   assert.equal(b.error, 'needs_account_holder_email', JSON.stringify(b));
   assert.match(b.tell_the_person, /^Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no ha cambiado nada\./);
-  assert.deepEqual(G.recortadas, ['gestionar', 'pedir_baja'], 'una llamada por acción, sin reintentos');
+  assert.deepEqual(G.recortadas, [], 'enlazado sin código en este ordenador: ni se pregunta al Worker (tercera revisión I-A)');
+  assert.equal(G.iniciar.length, 1, 'ningún código pedido');
   assert.deepEqual(abiertos(home), [], 'nada abierto');
 });
 
@@ -654,4 +660,54 @@ test('respuestas del Worker: camino viejo con código, 429 despacio con interval
   const q = proyecto({ conClave: true });
   const t = await conectar([], { h: q.h, cwd: q.d });
   assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
+});
+
+test('tercera revisión I-A: enlazado sin código → team invite, billing pay/portal y cancel_subscription lo dicen ANTES de pedir código o llamar; con el enlace clásico la marca se va', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const tool = (n, a) => correr('tool', [n, JSON.stringify(a)], { h, cwd: d });
+  await tool('link_account', { gateway: `http://${host}`, provider: 'openai' });
+  G.estado = 'aprobado';
+  assert.equal(JSON.parse((await tool('link_account', { gateway: `http://${host}`, provider: 'openai' })).salida).linked, true);
+  const k = JSON.parse((await tool('install_keys', { provider: 'openai', variable: 'OPENAI_API_KEY' })).salida);
+  assert.equal(k.ok, true, JSON.stringify(k));
+  const dc = path.join(h, 'conf', 'accounts');
+  const cuenta = JSON.parse(fs.readFileSync(path.join(dc, fs.readdirSync(dc)[0]), 'utf8'));
+  assert.equal(cuenta.sin_codigo, true, 'la marca va con la cuenta (dura lo que el testigo)'); assert.equal(cuenta.mercado, 'es');
+  const n0 = G.recibido.length;
+  const inv = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
+  assert.equal(inv.error, 'needs_account_holder_email', JSON.stringify(inv));
+  assert.equal(inv.tell_the_person, 'Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No he enviado ninguna invitación.');
+  assert.equal(inv.code_to_show_the_person, undefined);
+  const pay = JSON.parse((await tool('billing', { action: 'pay' })).salida);
+  assert.equal(pay.error, 'needs_account_holder_email', JSON.stringify(pay)); assert.match(pay.tell_the_person, /^Por seguridad, el pago solo lo puede hacer el titular/);
+  const nuevas = G.recibido.slice(n0).map((x) => x.cuerpo?.accion).filter(Boolean);
+  assert.deepEqual(nuevas, [], `ninguna llamada al Worker, ni iniciar ni invitar_comprobar (${nuevas.join(',')})`);
+  assert.equal(G.iniciar.length, 1);
+  // La persona pide el camino clásico y enlaza con código: la marca desaparece y portal ya llega al Worker.
+  G.estado = 'pendiente';
+  await tool('link_account', { gateway: `http://${host}`, classic: 'true' });
+  G.estado = 'aprobado';
+  assert.equal(JSON.parse((await tool('link_account', { gateway: `http://${host}`, classic: 'true' })).salida).linked, true);
+  const p2 = JSON.parse((await correr('tool', ['billing', JSON.stringify({ action: 'portal' })], { h, cwd: d })).salida);
+  assert.deepEqual(G.recortadas, ['gestionar'], `con el enlace clásico pregunta al Worker (${JSON.stringify(p2)})`);
+});
+
+test('tercera revisión I-B: el nombre del enlace de la página de la suscripción, por mercado del titular (de/de-at «Verträge hier kündigen», de-ch/de-lu «Abo verwalten oder kündigen»)', async () => {
+  const { enlaceDeSuscripcion } = await import('../src/textos.mjs');
+  const casos = [['de', 'de', 'Verträge hier kündigen'], ['de', 'de-at', 'Verträge hier kündigen'], ['de', null, 'Verträge hier kündigen'], ['de', 'de-ch', 'Abo verwalten oder kündigen'],
+    ['de', 'de-lu', 'Abo verwalten oder kündigen'], ['de', 'fr-ch', 'Verträge hier kündigen'], ['fr', 'fr-ch', 'Gérer ou résilier l’abonnement'], ['pt-br', null, 'Gerenciar ou cancelar a assinatura'],
+    ['pt', 'pt', 'Gerir ou cancelar a subscrição'], ['es-vos', 'es-ar', 'Gestionar o cancelar la suscripción'], ['es', 'es-mx', 'Gestionar o cancelar la suscripción'], ['en', 'en-au', 'Manage or cancel subscription'], ['it', null, 'Gestisci o disdici l’abbonamento']];
+  for (const [i, m, n] of casos) assert.equal(enlaceDeSuscripcion(i, m), n, `${i} ${m}`);
+  // De la cuenta guardada: un titular de Luxemburgo, en alemán.
+  const { guardarCuenta } = await import('../src/apoyo.mjs');
+  const { errorDeCuenta } = await import('../src/mas.mjs');
+  const env = { NONIMO_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-ib-')), NONIMO_LANG: 'de' };
+  const gw = { id: 'abcdef123', base: 'https://abcdef123.gw.nonimo.ai' };
+  guardarCuenta(env, gw, TESTIGO, Date.now() + 86400000, null, null, { sinCodigo: true, mercado: 'de-lu' });
+  const x = errorDeCuenta({ env, idioma: 'de' }, { mal: (c, e, m) => m }, gw, { codigo: 403, json: { error: 'necesita_correo_del_titular' } }, 'pedir_baja');
+  assert.match(x.tell_the_person, /„Abo verwalten oder kündigen“/, x.tell_the_person);
+  guardarCuenta(env, gw, TESTIGO, Date.now() + 86400000, null, null, { sinCodigo: true, mercado: 'de' });
+  const y = errorDeCuenta({ env, idioma: 'de' }, { mal: (c, e, m) => m }, gw, { codigo: 403, json: { error: 'necesita_correo_del_titular' } }, 'pedir_baja');
+  assert.match(y.tell_the_person, /„Verträge hier kündigen“/, y.tell_the_person);
 });

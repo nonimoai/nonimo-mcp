@@ -21,6 +21,10 @@
   cancelling answer 403 `necesita_correo_del_titular` (no email is sent). The tools say so plainly in the person's language: paying,
   the subscription and cancelling, from the website's «Manage or cancel subscription» page (it emails the account holder the link);
   inviting the team, not with this quick link. The assistant gets `needs_account_holder_email` and «do not retry».
+- Once linked with one click, this computer remembers it with the account (as long as the agent token lasts): team invite, billing
+  pay/portal and cancel_subscription say so at once, with no code asked and no call to Nonimo. A classic link clears it. The name of
+  the website's subscription page follows the account holder's market (in German: «Verträge hier kündigen» in Germany and Austria,
+  «Abo verwalten oder kündigen» in Switzerland and Luxembourg).
 - `link_account` with `classic: "true"` asks for the classic link with a 6-letter code, as in 0.2.6: offered only when the person asks
   to invite their team.
 - The code's way waits quietly too on a 429 `despacio` with `intervalo` (exit 2, run it again); without `intervalo`, «in an hour».

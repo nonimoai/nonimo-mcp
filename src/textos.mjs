@@ -1565,55 +1565,70 @@ for (const [l, t] of Object.entries(NUEVOS_027)) Object.assign({ en: EN, es: ES,
 // src/textos/<idioma>.ts footer.subscription), que manda el enlace al correo del titular. Invitar: no con esta conexión rápida.
 const TITULAR_027 = {
   "en": {
-    "tit_pagar": "For security, only the account holder can pay, not me. If that is you, open “Manage or cancel subscription” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
-    "tit_gestionar": "For security, only the account holder can manage the subscription (plan, card and invoices), not me. If that is you, open “Manage or cancel subscription” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
-    "tit_pedir_baja": "For security, only the account holder can cancel, not me, so nothing has changed. If that is you, open “Manage or cancel subscription” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
+    "tit_pagar": "For security, only the account holder can pay, not me. If that is you, open “{enlace}” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
+    "tit_gestionar": "For security, only the account holder can manage the subscription (plan, card and invoices), not me. If that is you, open “{enlace}” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
+    "tit_pedir_baja": "For security, only the account holder can cancel, not me, so nothing has changed. If that is you, open “{enlace}” at the bottom of the Nonimo website and a link will reach your email; otherwise, ask the account holder.",
     "tit_invitar": "For security, inviting your team is not possible with this quick connection. I have not sent any invitation."
   },
   "es": {
-    "tit_pagar": "Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
-    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
-    "tit_pedir_baja": "Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no ha cambiado nada. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
+    "tit_pagar": "Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si eres tú, entra en «{enlace}», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
+    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si eres tú, entra en «{enlace}», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
+    "tit_pedir_baja": "Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no ha cambiado nada. Si eres tú, entra en «{enlace}», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.",
     "tit_invitar": "Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No he enviado ninguna invitación."
   },
   "es-vos": {
-    "tit_pagar": "Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si sos vos, entrá en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
-    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si sos vos, entrá en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
-    "tit_pedir_baja": "Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no cambió nada. Si sos vos, entrá en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
+    "tit_pagar": "Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si sos vos, entrá en «{enlace}», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
+    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si sos vos, entrá en «{enlace}», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
+    "tit_pedir_baja": "Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no cambió nada. Si sos vos, entrá en «{enlace}», al pie de la web de Nonimo, y te va a llegar un enlace a tu correo; si no, pedíselo al titular.",
     "tit_invitar": "Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No envié ninguna invitación."
   },
   "de": {
-    "tit_pagar": "Aus Sicherheitsgründen kann nur der Kontoinhaber bezahlen, nicht ich. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „Abo verwalten oder kündigen“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
-    "tit_gestionar": "Aus Sicherheitsgründen kann nur der Kontoinhaber das Abo verwalten (Tarif, Karte und Rechnungen), nicht ich. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „Abo verwalten oder kündigen“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
-    "tit_pedir_baja": "Aus Sicherheitsgründen kann nur der Kontoinhaber kündigen, nicht ich, daher wurde nichts geändert. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „Abo verwalten oder kündigen“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_pagar": "Aus Sicherheitsgründen kann nur der Kontoinhaber bezahlen, nicht ich. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „{enlace}“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_gestionar": "Aus Sicherheitsgründen kann nur der Kontoinhaber das Abo verwalten (Tarif, Karte und Rechnungen), nicht ich. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „{enlace}“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_pedir_baja": "Aus Sicherheitsgründen kann nur der Kontoinhaber kündigen, nicht ich, daher wurde nichts geändert. Wenn Sie das sind, öffnen Sie unten auf der Nonimo-Website „{enlace}“, dann erhalten Sie einen Link per E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
     "tit_invitar": "Aus Sicherheitsgründen ist es mit dieser Schnellverbindung nicht möglich, Ihr Team einzuladen. Ich habe keine Einladung verschickt."
   },
   "fr": {
-    "tit_pagar": "Pour des raisons de sécurité, seul le titulaire du compte peut payer, pas moi. Si c’est vous, ouvrez « Gérer ou résilier l’abonnement » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
-    "tit_gestionar": "Pour des raisons de sécurité, seul le titulaire du compte peut gérer l’abonnement (formule, carte et factures), pas moi. Si c’est vous, ouvrez « Gérer ou résilier l’abonnement » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
-    "tit_pedir_baja": "Pour des raisons de sécurité, seul le titulaire du compte peut résilier, pas moi : rien n’a donc changé. Si c’est vous, ouvrez « Gérer ou résilier l’abonnement » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
+    "tit_pagar": "Pour des raisons de sécurité, seul le titulaire du compte peut payer, pas moi. Si c’est vous, ouvrez « {enlace} » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
+    "tit_gestionar": "Pour des raisons de sécurité, seul le titulaire du compte peut gérer l’abonnement (formule, carte et factures), pas moi. Si c’est vous, ouvrez « {enlace} » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
+    "tit_pedir_baja": "Pour des raisons de sécurité, seul le titulaire du compte peut résilier, pas moi : rien n’a donc changé. Si c’est vous, ouvrez « {enlace} » en bas du site de Nonimo : vous recevrez un lien par e-mail. Sinon, demandez-le au titulaire.",
     "tit_invitar": "Pour des raisons de sécurité, il n’est pas possible d’inviter votre équipe avec cette connexion rapide. Je n’ai envoyé aucune invitation."
   },
   "it": {
-    "tit_pagar": "Per sicurezza, solo il titolare dell’account può pagare, non io. Se sei tu, apri «Gestisci o disdici l’abbonamento» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
-    "tit_gestionar": "Per sicurezza, solo il titolare dell’account può gestire l’abbonamento (piano, carta e fatture), non io. Se sei tu, apri «Gestisci o disdici l’abbonamento» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
-    "tit_pedir_baja": "Per sicurezza, solo il titolare dell’account può disdire, non io, quindi non è cambiato niente. Se sei tu, apri «Gestisci o disdici l’abbonamento» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
+    "tit_pagar": "Per sicurezza, solo il titolare dell’account può pagare, non io. Se sei tu, apri «{enlace}» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
+    "tit_gestionar": "Per sicurezza, solo il titolare dell’account può gestire l’abbonamento (piano, carta e fatture), non io. Se sei tu, apri «{enlace}» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
+    "tit_pedir_baja": "Per sicurezza, solo il titolare dell’account può disdire, non io, quindi non è cambiato niente. Se sei tu, apri «{enlace}» in fondo al sito di Nonimo e ti arriverà un link via email; altrimenti chiedilo al titolare.",
     "tit_invitar": "Per sicurezza, con questa connessione rapida non è possibile invitare il tuo team. Non ho inviato nessun invito."
   },
   "pt": {
-    "tit_pagar": "Por segurança, só o titular da conta pode pagar, não eu. Se for você, abra «Gerir ou cancelar a subscrição», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
-    "tit_gestionar": "Por segurança, só o titular da conta pode gerir a subscrição (plano, cartão e faturas), não eu. Se for você, abra «Gerir ou cancelar a subscrição», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
-    "tit_pedir_baja": "Por segurança, só o titular da conta pode cancelar, não eu, por isso nada mudou. Se for você, abra «Gerir ou cancelar a subscrição», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
+    "tit_pagar": "Por segurança, só o titular da conta pode pagar, não eu. Se for você, abra «{enlace}», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
+    "tit_gestionar": "Por segurança, só o titular da conta pode gerir a subscrição (plano, cartão e faturas), não eu. Se for você, abra «{enlace}», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
+    "tit_pedir_baja": "Por segurança, só o titular da conta pode cancelar, não eu, por isso nada mudou. Se for você, abra «{enlace}», no rodapé do site do Nonimo, e recebe um link no seu e-mail; caso contrário, peça ao titular.",
     "tit_invitar": "Por segurança, não é possível convidar a sua equipa com esta ligação rápida. Não enviei nenhum convite."
   },
   "pt-br": {
-    "tit_pagar": "Por segurança, só o titular da conta pode pagar, não eu. Se for você, abra “Gerenciar ou cancelar a assinatura”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
-    "tit_gestionar": "Por segurança, só o titular da conta pode gerenciar a assinatura (plano, cartão e faturas), não eu. Se for você, abra “Gerenciar ou cancelar a assinatura”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
-    "tit_pedir_baja": "Por segurança, só o titular da conta pode cancelar, não eu, então nada mudou. Se for você, abra “Gerenciar ou cancelar a assinatura”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
+    "tit_pagar": "Por segurança, só o titular da conta pode pagar, não eu. Se for você, abra “{enlace}”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
+    "tit_gestionar": "Por segurança, só o titular da conta pode gerenciar a assinatura (plano, cartão e faturas), não eu. Se for você, abra “{enlace}”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
+    "tit_pedir_baja": "Por segurança, só o titular da conta pode cancelar, não eu, então nada mudou. Se for você, abra “{enlace}”, no rodapé do site do Nonimo, e você vai receber um link no seu e-mail; se não, peça ao titular.",
     "tit_invitar": "Por segurança, não dá para convidar sua equipe com esta conexão rápida. Não enviei nenhum convite."
   }
 };
 for (const [l, t] of Object.entries(TITULAR_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
+/** (0.2.7, tercera revisión I-B) The link to the website's subscription page as each market's footer names it (nonimo-web
+ *  src/textos/<idioma>.ts footer.subscription and the market exceptions in src/textos/index.ts: pt-br, de-ch, de-lu). Germany (and
+ *  Austria, and an unknown German market) «Verträge hier kündigen» (§312k BGB); Switzerland and Luxembourg the neutral label. */
+const ENLACE_DE_SUSCRIPCION = Object.freeze({ en: 'Manage or cancel subscription', es: 'Gestionar o cancelar la suscripción', de: 'Verträge hier kündigen',
+  'de-ch': 'Abo verwalten oder kündigen', 'de-lu': 'Abo verwalten oder kündigen', fr: 'Gérer ou résilier l’abonnement', it: 'Gestisci o disdici l’abbonamento',
+  pt: 'Gerir ou cancelar a subscrição', 'pt-br': 'Gerenciar ou cancelar a assinatura' });
+/** The name for a sentence in `idioma` (the catalogue's: en, es, es-vos, de…): the account holder's market when it speaks that language. */
+export function enlaceDeSuscripcion(idioma, mercado = null) {
+  const base = String(idioma ?? 'en').slice(0, 2);
+  const m = typeof mercado === 'string' ? mercado.toLowerCase() : '';
+  if (m.slice(0, 2) === base && Object.hasOwn(ENLACE_DE_SUSCRIPCION, m)) return ENLACE_DE_SUSCRIPCION[m];
+  if (idioma === 'pt-br') return ENLACE_DE_SUSCRIPCION['pt-br'];
+  return ENLACE_DE_SUSCRIPCION[base] ?? ENLACE_DE_SUSCRIPCION.en;
+}
 
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */

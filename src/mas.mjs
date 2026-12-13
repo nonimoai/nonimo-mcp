@@ -19,11 +19,11 @@ import path from 'node:path';
 import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio, claveDeEnlace } from './confirmar.mjs';
-import { texto as T, idiomaDe, paraLaPersona, lenguaDe } from './textos.mjs';
+import { texto as T, idiomaDe, paraLaPersona, lenguaDe, enlaceDeSuscripcion } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
-import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
+import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, marcasDeLaCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
 import { PLANES_DE_PAGO_ACEPTADOS, planConPrueba, codigoDelWorker, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 const LEER = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
@@ -143,17 +143,25 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
 /** A Worker answer that says the token is gone (expired, revoked, keys regenerated): forget it here too. */
 /** (0.2.7) What the account holder does themselves when this assistant was linked with no code (the Worker's trimmed agent token). */
 const LO_HACE_EL_TITULAR = Object.freeze({ pagar: 'tit_pagar', gestionar: 'tit_gestionar', invitar: 'tit_invitar', pedir_baja: 'tit_pedir_baja' });
+/** The account holder does this, said plainly (never retried): from the 403 `necesita_correo_del_titular`, or before asking anything when this
+ *  computer knows the link was made with no code (tercera revisión I-A: no code asked for something that cannot be done). */
+function loHaceElTitular(ctx, h, gw, accion) {
+  const { mercado } = marcasDeLaCuenta(ctx.env, gw);
+  return h.mal(ctx, 'needs_account_holder_email', { http: 403, nothing_changed: true, retry: false,
+    tell_the_person: paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar', { enlace: enlaceDeSuscripcion(idiomaDe(lenguaDe(ctx)), mercado) }),
+    next: accion === 'invitar'
+      ? 'Do not retry. Show the person tell_the_person exactly as it is. Only if the person then asks to invite their team anyway, offer the classic link with a 6-letter code: link_account with classic "true" (show its code as it says), and once linked, invite again. Never offer it on your own.'
+      : 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. No email was sent: the account holder asks for the link on the website page it names.' });
+}
+/** (tercera revisión I-A) Linked with no code on this computer: the holder's own steps are said before any question or call. */
+const sinCodigoAqui = (ctx, gw) => marcasDeLaCuenta(ctx.env, gw).sinCodigo;
 export function errorDeCuenta(ctx, h, gw, r, accion = null) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
   // (0.2.7, correcciones del contrato y respuestas del Worker) A link made with ONE click (no code) only connects and tests. Paying, the
   // subscription and cancelling: the account holder, from the website's «Manage or cancel subscription» page (it emails them the link;
   // the 403 itself sends nothing). Inviting: not with this quick link; the classic link with a code only if the person asks for it.
   // Said plainly, never retried.
-  if (r.codigo === 403 && e === 'necesita_correo_del_titular') return h.mal(ctx, 'needs_account_holder_email', { http: 403, nothing_changed: true, retry: false,
-    tell_the_person: paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar'),
-    next: accion === 'invitar'
-      ? 'Do not retry. Show the person tell_the_person exactly as it is. Only if the person then asks to invite their team anyway, offer the classic link with a 6-letter code: link_account with classic "true" (show its code as it says), and once linked, invite again. Never offer it on your own.'
-      : 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. No email was sent: the account holder asks for the link on the website page it names.' });
+  if (r.codigo === 403 && e === 'necesita_correo_del_titular') return loHaceElTitular(ctx, h, gw, accion);
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: paraLaPersona(ctx, 'err_not_available_yet') });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited') });
@@ -393,7 +401,7 @@ export const H_MAS = {
       await api(base).post('/v1/gwagente', { accion: 'revocar', testigo_agente: testigo });
       return h.mal(ctx, 'account_is_for_another_gateway', { project_gateway: gw.base, account_gateway: gwT.base, hint: 'Nothing was kept and that link was revoked.' });
     }
-    guardarCuenta(ctx.env, gwT, testigo, p.caduca, correo, base);
+    guardarCuenta(ctx.env, gwT, testigo, p.caduca, correo, base, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
     apuntarUltima(ctx.env, gwT, ctx.cwd);
     if (p.si && p.dispositivo) apuntarAprobada(ctx.env, gwT.id, 'conectar', null, p.dispositivo, base, { sinCodigo: p.sinCodigo === true, pegarClave: p.pegarClave === true });
     return h.res(ctx, { ok: true, linked: true, gateway: gwT.base, confirmed_on_the_nonimo_page: p.si === true, valid_until: iso(new Date(Number(p.caduca) || Date.now()).toISOString()), stored: 'in your private config, not in the project',
@@ -569,6 +577,7 @@ export const H_MAS = {
       const c = conCuenta(ctx, h);
       const gwId = c.gw?.id ?? gw?.id;
       if (!gwId) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
+      if (!c.r && sinCodigoAqui(ctx, c.gw)) return loHaceElTitular(ctx, h, c.gw, 'pagar');
       const conf = await confirmar(ctx, 'billing', args, T(ctx.env, 'billing_pay', { gw: c.gw?.base ?? gw.base, plan: plan ? T(ctx.env, 'plan_x', { plan: NOMBRE_DEL_PLAN[canonPlan(args.plan)] }) : '' }),
         { gw: c.gw?.base ?? gw.base, plan }, (o, e) => h.res(ctx, o, e));
       if (!conf.si) return conf.r;
@@ -592,6 +601,7 @@ export const H_MAS = {
     const c = conCuenta(ctx, h);
     if (c.r) return c.r;
     if (accion === 'portal') {
+      if (sinCodigoAqui(ctx, c.gw)) return loHaceElTitular(ctx, h, c.gw, 'gestionar');
       const r = await c.w('gestionar');
       if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r, 'gestionar');
       const a = await abrirOMandar(ctx, h, c, r.json?.url, 'portal', { que: 'portal' });
@@ -648,6 +658,7 @@ export const H_MAS = {
   async cancel_subscription(ctx, args, h) {
     const c = conCuenta(ctx, h);
     if (c.r) return c.r;
+    if (sinCodigoAqui(ctx, c.gw)) return loHaceElTitular(ctx, h, c.gw, 'pedir_baja');
     const conf = await confirmar(ctx, 'cancel_subscription', args, T(ctx.env, 'cancel', { gw: c.gw.base }),
       { gw: c.gw.base }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
@@ -958,6 +969,7 @@ async function invitar(ctx, args, h, k) {
   if (correos.some((c) => !RE_CORREO.test(c) || c.length > 254)) return h.mal(ctx, 'bad_email');
   const c = conCuenta(ctx, h, { sinGatewayVale: false }); if (c.r) return c.r;
   if (c.gw.base !== k.gw.base) return h.mal(ctx, 'account_is_for_another_gateway');
+  if (sinCodigoAqui(ctx, c.gw)) return loHaceElTitular(ctx, h, c.gw, 'invitar');   // before any code or call: not with the quick link
   const pre = await c.w('invitar_comprobar', { correos });
   if (pre.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, pre);
   const validos = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map((x) => String(x)).filter((x) => correos.includes(x));
