@@ -65,9 +65,9 @@ const TEXTOS = {
   },
   de: {
     listo: (n) => `Fertig: Ihre Anwendung läuft jetzt über Ihr Gateway. Im Test ${n === 1 ? 'wurde 1 personenbezogene Angabe' : `wurden ${n} personenbezogene Angaben`} geschützt und korrekt zurückgegeben.`,
-    pregunta: 'Soll ich auch die Namen Ihres Unternehmens schützen und die Nonimo-Erweiterung im Browser installieren? Sagen Sie einfach „Ja“, oder nennen Sie eine Nummer:',
+    pregunta: 'Soll ich auch die Namen Ihres Unternehmens (Kunden, Projekte, Produkte) schützen und die Nonimo-Erweiterung im Browser installieren? Sagen Sie einfach „Ja“, oder nennen Sie eine Nummer:',
     opciones: [
-      'Auch die internen Namen Ihres Unternehmens schützen (Kunden, Projekte, Produkte): Ich suche in einem Ordner Ihrer Wahl nach Listen, und Sie entscheiden, welche aufgenommen werden.',
+      'Auch die internen Namen Ihres Unternehmens schützen: Ich suche in einem Ordner Ihrer Wahl nach Listen, und Sie entscheiden, welche aufgenommen werden.',
       'Die Nonimo-Erweiterung in Ihrem Browser installieren, für ChatGPT, Claude und Gemini.',
       'Ihr Team zur Erweiterung einladen.',
       'Eine weitere KI verbinden (Gemini, Mistral, Azure OpenAI oder Claude).',
@@ -79,9 +79,9 @@ const TEXTOS = {
   },
   'fr': {
     listo: (n) => (n === 1 ? 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, 1 donnée personnelle a été masquée, puis restituée correctement.' : 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, {n} données personnelles ont été masquées, puis restituées correctement.'.replace('{n}', String(n))),
-    pregunta: 'Voulez-vous que je protège aussi les noms de votre entreprise et que j\'installe l\'extension Nonimo dans votre navigateur ? Dites « oui », ou dites-moi un numéro :',
+    pregunta: 'Voulez-vous que je protège aussi les noms de votre entreprise (clients, projets, produits) et que j\'installe l\'extension Nonimo dans votre navigateur ? Dites « oui », ou dites-moi un numéro :',
     opciones: [
-      'Protéger aussi les noms propres à votre entreprise (clients, projets, produits) : je cherche les listes dans un dossier de votre choix, et vous décidez lesquelles ajouter.',
+      'Protéger aussi les noms propres à votre entreprise : je cherche les listes dans un dossier de votre choix, et vous décidez lesquelles ajouter.',
       'Installer l\'extension Nonimo dans votre navigateur, pour ChatGPT, Claude et Gemini.',
       'Inviter votre équipe à utiliser l\'extension.',
       'Connecter une autre IA (Gemini, Mistral, Azure OpenAI ou Claude).',
