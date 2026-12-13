@@ -950,3 +950,15 @@ test('quinta revisión B-5: la clave buena ya pegada y todavía «aplicando» �
   const e = await conectar([], { h, cwd: d });
   assert.equal(e.codigo, 0, e.salida); assert.match(e.salida, /✓ OpenAI ha aceptado la clave nueva\.[\s\S]*Now change the app/);
 });
+
+test('quinta revisión M-1: en el bucle de la clave mala, el aviso a la página va una vez por vuelta (o si cambia el motivo), no en cada prueba fallida', { timeout: 60000 }, async () => {
+  reiniciar(); G.rechazaClave = true;
+  const { h, d, b } = await hastaLaPrueba();
+  assert.equal(b.codigo, 2, b.salida);
+  const avisos = () => G.recibido.filter((x) => x.cuerpo?.accion === 'avance' && x.cuerpo?.motivo === 'clave_mal').length;
+  const n0 = avisos(); const p0 = G.pruebas;
+  const c = await conectar(['--esperar', '1'], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida);
+  assert.ok(G.pruebas - p0 >= 4, `varias pruebas en la vuelta (${G.pruebas - p0})`);
+  assert.equal(avisos() - n0, 1, 'un solo aviso clave_mal en toda la vuelta');
+});

@@ -442,6 +442,8 @@ export const SEGUNDOS_APLICANDO_POR_LLAMADA = 45;
  * (quinta revisión B-5) Never past the run's deadline (`ctx.plazo`, conectar) or 45 s per call (MCP), 60 s in all; still applying after
  * that → its own state, `still_applying_the_provider_key` («I keep waiting»), never «the Gateway does not answer».
  */
+/** gateway id → the last test failure the Nonimo page was told about: {motivo, en, aplicando}. */
+const AVISADO = new Map();
 async function probarEsperando(ctx, args) {
   const { gw } = proyecto(ctx);
   const ms = Number(ctx.env.NONIMO_RETRY_MS) > 0 && ctx.env.NODE_TEST_CONTEXT ? Number(ctx.env.NONIMO_RETRY_MS) : 1000;
@@ -451,7 +453,12 @@ async function probarEsperando(ctx, args) {
     const t = await probarCrudo(ctx, args);
     const motivo = t.ok ? null : motivoDelFallo(t.reason);
     if (t.ok || !gw || !['clave_mal', 'sin_clave'].includes(motivo)) return t;
+    // (quinta revisión M-1) The Nonimo page is told once per run (conectar: one process per run), or again when the reason changes,
+    // or when its last answer was «aplicando» (only it knows whether the key is still on its way); over MCP, at most once a minute.
+    const antes = AVISADO.get(gw.id);
+    if (antes && antes.motivo === motivo && !antes.aplicando && (Number.isFinite(ctx.plazo) || Date.now() - antes.en < 60000)) return { ...t, reportado: true };
     const a = await avance(ctx, gw, { hechos: 2, motivo });
+    AVISADO.set(gw.id, { motivo, en: Date.now(), aplicando: a.aplicando === true });
     if (!a.aplicando) return { ...t, reportado: true };
     const s = Math.min(a.reintentar_s, SEGUNDOS_APLICANDO - esperado, Math.floor((limite - Date.now()) / ms));
     if (s <= 0) {
