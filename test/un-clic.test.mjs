@@ -22,7 +22,8 @@ const BIN = fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url));
 let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000,
+// recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, despacio: undefined,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -40,12 +41,14 @@ before(async () => {
           if (G.modo === 'viejo') return 'sin_codigo' in c ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (!c.sin_codigo) return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
           if (G.noListo) return j(409, { ok: false, error: 'gateway_no_listo' });
+          if (G.despacio !== undefined) return j(429, { ok: false, error: 'despacio', ...(G.despacio ? { intervalo: G.despacio } : {}) });
           G.recogidas = 0;
           return j(200, { ok: true, dispositivo: DISP, caduca_ms: Date.now() + G.caduca, intervalo: 5, sin_codigo: true, respaldo_ms: Date.now() + 120000, lengua: 'es',
             ...(G.modo === 'nuevo_con_codigo' ? { codigo: 'ZQXWVY' } : {}) });
         }
         if (c.accion === 'recoger') {
           G.recogidas += 1;
+          if (G.recogerFalla) return j(G.recogerFalla, { ok: false, error: G.recogerFalla >= 500 ? 'interno' : 'peticion_rara' });
           if (G.estado === 'aprobado') return j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar', ...(G.pegarClave !== undefined ? { pegar_clave: G.pegarClave } : {}) });
           if (G.estado === 'rechazado') return j(403, { ok: false, error: 'rechazado' });
           if (G.estado === 'caducado') return j(410, { ok: false, error: 'caducado' });
@@ -97,7 +100,7 @@ const SIN_ASISTENTE = Object.fromEntries(['AI_AGENT', 'CLAUDECODE', 'CLAUDE_CODE
 function correr(sub, args, { h, cwd, extra = {} }) {
   const env = { ...process.env, ...SIN_ASISTENTE, NONIMO_LANG: 'es', NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_LINK_WAIT_MS: '150',
     NODE_TEST_CONTEXT: '1', NONIMO_TEST_DIALOG: '', NONIMO_TEST_CONFIRM: '', NONIMO_TEST_OPEN: 'yes', NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_PROJECT_DIR: '', NONIMO_REGION: '', OPENAI_API_KEY: '',
-    NONIMO_POLL_MS: '40', LANG: 'es_ES.UTF-8', LC_ALL: '', LC_MESSAGES: '', ...extra };
+    NONIMO_POLL_MS: '40', NONIMO_PICKUP_MS: '20', LANG: 'es_ES.UTF-8', LC_ALL: '', LC_MESSAGES: '', ...extra };
   return new Promise((ok) => {
     const p = spawn(process.execPath, [BIN, sub, ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let salida = ''; p.stdout.on('data', (x) => (salida += x)); p.stderr.on('data', (x) => (salida += x));
@@ -128,11 +131,11 @@ test('0.2.7 el camino nuevo entero: sin código, espera sola con la frase en cad
   assert.ok(a.salida.includes('Vuelve a la pestaña «Tu Gateway» de Nonimo, donde copiaste esto, y haz clic en «Sí, conectar». Si la cerraste, en unos minutos te llegará un correo de Nonimo con un botón para abrirla. En cuanto hagas clic, sigo yo solo.'), a.salida);
   assert.ok(a.salida.includes(NO_ABRIO));
   assert.match(a.salida, /Run exactly the same command again right away.*Do not ask the person anything/);
-  assert.match(a.salida, /--esperar 540/, 'ofrece la forma de una sola orden larga');
+  assert.doesNotMatch(a.salida, /--esperar 540/, 'la orden larga solo se ofrece a Claude Code (revisión M1)');
   assert.deepEqual(sinCodigoNiPagina(a.salida), []);
   assert.deepEqual(abiertos(h), [], 'no abre nada para enlazar');
   assert.ok(!fs.existsSync(path.join(d, '.env')), 'nada escrito antes del clic');
-  // 2 · Vueltas de espera: recoger (que dispara el correo de respaldo en el Worker), y la MISMA frase otra vez en cada vuelta.
+  // 2 · Vueltas de espera: recoger (para enterarse del clic y de `correo_respaldo`; el correo lo manda la cola del Worker, H3), y la MISMA frase otra vez en cada vuelta.
   const b = await conectar([], { h, cwd: d });
   assert.equal(b.codigo, 2, b.salida); assert.ok(b.salida.includes('en unos minutos te llegará un correo de Nonimo'), 'todavía no se habla del correo como si estuviera');
   assert.ok(b.salida.includes(NO_ABRIO)); assert.doesNotMatch(b.salida, /--esperar 540/, 'la oferta de la orden larga, solo la primera vez');
@@ -303,6 +306,17 @@ test('0.2.7 ruta MCP: link_account sin código (la frase, «no se abrió nada»)
   assert.match(k.tell_the_person, /^Ahora pega tu clave de OpenAI en la tarjeta de Nonimo/);
   assert.match(k.next, /Only if the person prefers their dashboard: open_panel/);
   assert.equal(G.iniciar.length, 1, 'install_keys no pregunta otra vez'); assert.deepEqual(abiertos(h), []);
+  // (revisión M3) 30 minutos sin la clave: «la tarjeta» en la frase de status, con el proveedor; sin proveedor, la frase general (_gen).
+  const fm = path.join(h, 'conf', 'provider-key-wait-mcp.json');
+  const vieja = (prov) => { const m = JSON.parse(fs.readFileSync(fm, 'utf8')); for (const x of Object.values(m)) Object.assign(x, { prov, desde: Date.now() - 31 * 60000, agotada: undefined }); fs.writeFileSync(fm, JSON.stringify(m)); };
+  vieja('openai');
+  const s1 = JSON.parse((await tool('status', {})).salida);
+  assert.equal(s1.provider_key_wait_timed_out, true, JSON.stringify(s1));
+  assert.match(s1.tell_the_person, /^Han pasado 30 minutos y tu clave de OpenAI aún no está en tu Gateway.*tarjeta de Nonimo/);
+  vieja('');
+  const s2 = JSON.parse((await tool('status', {})).salida);
+  assert.match(String(s2.tell_the_person), /^Han pasado 30 minutos y la clave de tu proveedor de IA aún no está en tu Gateway.*tarjeta de Nonimo/, JSON.stringify(s2));
+  assert.doesNotMatch(String(s2.tell_the_person), /\{prov\}|undefined|null/);
 });
 
 test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --asistente; --asistente manda', { timeout: 60000 }, async () => {
@@ -324,7 +338,7 @@ test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --a
 test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
   const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
-  assert.equal(nuevas.length, 13, nuevas.join(','));
+  assert.equal(nuevas.length, 14, nuevas.join(','));
   for (const l of IDIOMAS) for (const k of nuevas) {
     const t = catalogo(l)[k];
     assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
@@ -335,4 +349,160 @@ test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin �
   for (const k of ['un_dos', 'un_correo']) for (const l of IDIOMAS) assert.match(catalogo(l)[k], /\{pagina\}.*\{boton\}/, `${l}.${k}: el nombre REAL de la página y del botón`);
   // Planted reds: the checker catches a code, an opened page, an rm -rf.
   for (const malo of ['Código de seguridad: KVNCXW.', 'Te he abierto una página de Nonimo.', 'I have opened the page for you.', 'rm -rf ~/.config/nonimo']) assert.ok(sinCodigoNiPagina(malo).length > 0, malo);
+});
+
+// ───────── Revisión independiente de la rama 0.2.7 ─────────
+const ultimaJson = (x) => JSON.parse(x.salida.trim().split('\n').at(-1));
+
+test('revisión B1: un recoger que falla (500, sin red) NO borra la petición viva ni enseña «Code:»; un 4xx raro la deja, con no_code y salida 1', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+  G.recogerFalla = 500;
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.ok(a.salida.includes('haz clic en «Sí, conectar»'), 'la misma frase: sigue esperando el clic');
+  assert.deepEqual(sinCodigoNiPagina(a.salida), []); assert.doesNotMatch(a.salida, /undefined/);
+  const b = await conectar(['--json'], { h, cwd: d });
+  assert.equal(b.codigo, 2, b.salida); assert.equal(ultimaJson(b).no_code, true);
+  assert.equal(G.iniciar.length, 1, 'ni iniciar nuevo, ni tarjeta nueva, ni correo nuevo');
+  // Se arregla el Worker y la persona hace clic: la MISMA petición sigue.
+  G.recogerFalla = 0; G.estado = 'aprobado';
+  const c = await conectar([], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida); assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/); assert.equal(G.iniciar.length, 1);
+  // Sin red (código 0): tampoco es una respuesta. Un puerto cerrado como API de la petición guardada.
+  reiniciar();
+  const q = proyecto();
+  assert.equal((await conectar([], { h: q.h, cwd: q.d })).codigo, 2);
+  const nombre = path.join(q.h, 'conf', 'pending-confirmations.json');
+  const pend = JSON.parse(fs.readFileSync(nombre, 'utf8'));
+  for (const x of Object.values(pend)) x.api = 'http://127.0.0.1:9';
+  fs.writeFileSync(nombre, JSON.stringify(pend));
+  const sinRed = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(sinRed.codigo, 2, sinRed.salida); assert.deepEqual(sinCodigoNiPagina(sinRed.salida), []); assert.equal(G.iniciar.length, 1);
+  // Un 4xx que no es ninguno de los conocidos: se deja ESA petición, como error propio (salida 1), nunca por el camino del código.
+  reiniciar();
+  const r = proyecto();
+  assert.equal((await conectar([], { h: r.h, cwd: r.d })).codigo, 2);
+  G.recogerFalla = 400;
+  const e = await conectar(['--json'], { h: r.h, cwd: r.d });
+  assert.equal(e.codigo, 1, e.salida);
+  assert.deepEqual(sinCodigoNiPagina(e.salida), []); assert.doesNotMatch(e.salida, /undefined/);
+  assert.ok(e.salida.includes('No he podido comprobar si hiciste clic.'), e.salida);
+  G.recogerFalla = 0;
+  const n = await conectar([], { h: r.h, cwd: r.d });
+  assert.equal(n.codigo, 2); assert.equal(G.iniciar.length, 2, 'la vez siguiente, una petición nueva');
+});
+
+test('revisión B1: «Code:» solo con un código de 6 letras de verdad (el camino viejo sigue igual)', { timeout: 30000 }, async () => {
+  const fuente = fs.readFileSync(fileURLToPath(new URL('../src/conectar.mjs', import.meta.url)), 'utf8');
+  for (const linea of fuente.split('\n').filter((x) => x.includes('`Code: ${'))) {
+    const i = fuente.indexOf(linea); const antes = fuente.slice(Math.max(0, i - 600), i);
+    assert.match(antes + linea, /\/\^\[A-Z\]\{6\}\$\/\.test\(/, `«Code:» sin comprobar el código: ${linea.trim().slice(0, 80)}`);
+  }
+});
+
+test('revisión I1: la petición sin código caduca de verdad (sin 410 anticipado): salida 3 sin volver a preguntar; la siguiente, una nueva', { timeout: 60000 }, async () => {
+  reiniciar(); G.caduca = 1200;
+  const { h, d } = proyecto();
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const n0 = G.recibido.length;
+  const c = await conectar([], { h, cwd: d });
+  assert.equal(c.codigo, 3, c.salida);
+  assert.ok(c.salida.includes('La solicitud para conectar caducó sin que nadie hiciera clic en «Sí, conectar».'), c.salida);
+  assert.match(c.salida, /Do NOT run this command again on your own/);
+  assert.equal(G.iniciar.length, 1, 'caducada: ninguna petición nueva en silencio');
+  assert.ok(!G.recibido.slice(n0).some((x) => x.cuerpo?.accion === 'recoger'), 'lo sabe sin preguntar al Worker');
+  assert.deepEqual(sinCodigoNiPagina(c.salida), []);
+  G.caduca = 60 * 60000;
+  const n = await conectar([], { h, cwd: d });
+  assert.equal(n.codigo, 2, n.salida); assert.equal(G.iniciar.length, 2, 'cuando la persona dice que sí, una nueva');
+  // Caduca MIENTRAS espera dentro de una vuelta: también salida 3.
+  reiniciar(); G.caduca = 600;
+  const q = proyecto();
+  assert.equal((await conectar([], { h: q.h, cwd: q.d })).codigo, 2);
+  const w = await correr('conectar', ['--gateway', `http://${host}`, '--esperar', '3', '--idioma', 'es'], { h: q.h, cwd: q.d });
+  assert.equal(w.codigo, 3, w.salida); assert.equal(G.iniciar.length, 1);
+});
+
+test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en silencio (salida 2) y vuelve a pedir pasado el intervalo; sin `intervalo`, «una hora»', { timeout: 60000 }, async () => {
+  reiniciar(); G.despacio = 1500;
+  const { h, d } = proyecto();
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.ok(a.salida.includes('Nonimo me pide esperar un momento antes de mandar una nueva solicitud.'), a.salida);
+  assert.ok(a.salida.includes(NO_ABRIO)); assert.match(a.salida, /Run exactly the same command again right away, in silence/);
+  assert.doesNotMatch(a.salida, /una hora/); assert.deepEqual(sinCodigoNiPagina(a.salida), []);
+  G.despacio = undefined;
+  const b = await conectar([], { h, cwd: d });
+  assert.equal(b.codigo, 2, b.salida); assert.equal(G.iniciar.length, 1, 'dentro del intervalo no vuelve a preguntar');
+  await new Promise((ok) => setTimeout(ok, 1600));
+  const c = await conectar([], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida); assert.equal(G.iniciar.length, 2, 'pasado el intervalo, la petición');
+  assert.ok(c.salida.includes('haz clic en «Sí, conectar»'), c.salida);
+  // Sin intervalo: el tope de la hora, como siempre.
+  reiniciar(); G.despacio = null;
+  const q = proyecto();
+  const t = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(t.codigo, 1, t.salida); assert.match(t.salida, /Prueba dentro de una hora/);
+});
+
+test('revisión M1: --esperar 540 solo se ofrece a Claude Code; M7: «1 second», en singular', { timeout: 30000 }, async () => {
+  reiniciar();
+  const p = proyecto();
+  const a = await conectar([], { h: p.h, cwd: p.d, extra: { CLAUDECODE: '1' } });
+  assert.equal(a.codigo, 2); assert.match(a.salida, /--esperar 540/);
+  reiniciar();
+  for (const extra of [{ CURSOR_AGENT: '1' }, { GEMINI_CLI: '1' }, {}]) {
+    const q = proyecto();
+    const b = await conectar([], { h: q.h, cwd: q.d, extra });
+    assert.equal(b.codigo, 2); assert.doesNotMatch(b.salida, /--esperar 540/, JSON.stringify(extra));
+  }
+  reiniciar();
+  const r = proyecto();
+  await conectar([], { h: r.h, cwd: r.d });
+  const c = await correr('conectar', ['--gateway', `http://${host}`, '--esperar', '1', '--idioma', 'es'], { h: r.h, cwd: r.d });
+  assert.match(c.salida, /each run waits up to 1 second by itself/); assert.doesNotMatch(c.salida, /1 seconds/);
+});
+
+test('revisión M2: la tarjeta pide la clave solo si lo dijo el dispositivo aprobado el ÚLTIMO para ese Gateway', async () => {
+  const { apuntarAprobada, tarjetaPideLaClave } = await import('../src/confirmar.mjs');
+  const env = { NONIMO_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-m2-')) };
+  const d1 = '1'.repeat(64); const d2 = '2'.repeat(64);
+  assert.equal(tarjetaPideLaClave(env, 'gwuno01'), false);
+  apuntarAprobada(env, 'gwuno01', 'conectar', null, d1, null, { sinCodigo: true, pegarClave: true });
+  assert.equal(tarjetaPideLaClave(env, 'gwuno01'), true);
+  await new Promise((ok) => setTimeout(ok, 5));
+  apuntarAprobada(env, 'gwuno01', 'conectar', null, d2, null, { sinCodigo: true, pegarClave: false });
+  assert.equal(tarjetaPideLaClave(env, 'gwuno01'), false, 'el último dispositivo no la pide: el panel, aunque otro anterior sí');
+  apuntarAprobada(env, 'gwdos02', 'conectar', null, d1, null, { sinCodigo: true, pegarClave: true });
+  assert.equal(tarjetaPideLaClave(env, 'gwuno01'), false, 'otro Gateway no cuenta');
+  assert.equal(tarjetaPideLaClave(env, 'gwdos02'), true);
+});
+
+test('revisión M7: la petición pendiente es de ESA carpeta y ese asistente: otra carpeta u otro asistente es otra tarjeta; volver (o relanzar sin --asistente) la reutiliza', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const d2 = path.join(h, 'otra-app'); fs.mkdirSync(d2); fs.writeFileSync(path.join(d2, 'app.py'), 'from openai import OpenAI\n');
+  const ag = ['--asistente', 'antigravity'];
+  assert.equal((await conectar(ag, { h, cwd: d })).codigo, 2);
+  assert.equal((await conectar(ag, { h, cwd: d2 })).codigo, 2);
+  assert.equal(G.iniciar.length, 2, 'otra carpeta, otra petición');
+  assert.deepEqual(G.iniciar.map((x) => x.carpeta), ['mi-app', 'otra-app']);
+  assert.equal((await conectar(ag, { h, cwd: d })).codigo, 2);
+  assert.equal(G.iniciar.length, 2, 'la primera carpeta sigue con su petición');
+  assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+  assert.equal(G.iniciar.length, 2, 'relanzada sin --asistente: la misma petición (ni tarjeta ni correo nuevos)');
+  assert.equal((await conectar(['--asistente', 'cursor'], { h, cwd: d })).codigo, 2);
+  assert.equal(G.iniciar.length, 3, 'otro asistente, otra petición'); assert.equal(G.iniciar[2].cliente, 'cursor');
+  // Por la ruta MCP (link_account), igual: otra carpeta, otra petición.
+  reiniciar();
+  const q = proyecto();
+  const q2 = path.join(q.h, 'otra-app'); fs.mkdirSync(q2);
+  const tool = (cwd) => correr('tool', ['link_account', JSON.stringify({ gateway: `http://${host}`, provider: 'openai' })], { h: q.h, cwd });
+  await tool(q.d); await tool(q.d);
+  assert.equal(G.iniciar.length, 1);
+  await tool(q2);
+  assert.equal(G.iniciar.length, 2, 'link_account desde otra carpeta: su propia petición');
 });

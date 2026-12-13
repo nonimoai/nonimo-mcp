@@ -24,7 +24,7 @@ import { Secretos } from './secretos.mjs';
 import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mjs';
 import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
-import { avance, tarjetaPideLaClave, asistenteDelEntorno } from './confirmar.mjs';
+import { avance, tarjetaPideLaClave, asistenteDelEntorno, asistenteCanonico } from './confirmar.mjs';
 import { texto as T, lenguaDe, paraLaPersona, nombresDelMercado } from './textos.mjs';
 import { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE, nombreDe, lineaDeProveedor, versionAlMenos, guiaSinClave, guiaTarjeta } from './guia.mjs';
 
@@ -174,7 +174,10 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
         return gatewayNoListo(l);
       }
       if (l.status === 'request_expired') return caducadaSinCodigo(l);
+      if (l.status === 'asking_again_soon') return dentroDeUnRato(l);   // (revisión I2) the Worker said «a bit later»: exit 2, quietly
       if (l.status !== 'confirm_on_the_nonimo_page') break;
+      // (revisión B1) The code's way only with a real 6-letter code: anything else is an error, never «Code: undefined».
+      if (l.no_code || !/^[A-Z]{6}$/.test(String(l.code_to_show_the_person ?? ''))) return fallo('link_account', l);
       // (ORQ-52) A NEW code goes to the person at once (the assistant can only show it once this command ends); the next run waits.
       if (!l.waiting) {
         alAsistente(`Code: ${l.code_to_show_the_person}`);
@@ -242,7 +245,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   if (s1.provider_key_in_gateway && (prov ? s1.provider_key_in_gateway[prov] === false : true)) {
     if (prov && claveEnElProyecto()) {
       const p = await llamar('set_provider_key', { provider: prov, variable });
-      if (p.status === 'confirm_on_the_nonimo_page') { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
+      if (p.status === 'confirm_on_the_nonimo_page' && /^[A-Z]{6}$/.test(String(p.code_to_show_the_person ?? ''))) { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
       if (!p.ok) return fallo('set_provider_key', p);
       decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
     } else {
@@ -284,8 +287,9 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
     const s = Math.round((plazo - inicio) / 1000);
-    alAsistente(`Run exactly the same command again right away, in silence${s > 0 ? ` (each run waits up to ${s} seconds by itself)` : ''}, until the person clicks. Do not ask the person anything and do not ask them to tell you when they have clicked.`);
-    if (!l.waiting && !(Number(o.esperar) >= 540)) alAsistente('If your shell tool lets one command run for up to 10 minutes, run it with --esperar 540 to wait in fewer runs; otherwise run it exactly as it is.');
+    alAsistente(`Run exactly the same command again right away, in silence${s > 0 ? ` (each run waits up to ${s} ${s === 1 ? 'second' : 'seconds'} by itself)` : ''}, until the person clicks. Do not ask the person anything and do not ask them to tell you when they have clicked.`);
+    // (revisión M1) Only Claude Code is known to let one shell command run for 10 minutes; any other assistant runs it as it is.
+    if (!l.waiting && !(Number(o.esperar) >= 540) && asistenteCanonico(asistente ?? '') === 'claude-code') alAsistente('If your shell tool lets one command run for up to 10 minutes, run it with --esperar 540 to wait in fewer runs; otherwise run it exactly as it is.');
     return fin(2, { ok: false, status: 'waiting_for_the_click_on_the_nonimo_page', no_code: true, tell_the_person: l.tell_the_person, page_opened: false,
       backup_email_sent: l.backup_email_sent === true, expires_in_minutes: l.expires_in_minutes, next: 'run this same command again right away' });
   }
@@ -300,6 +304,14 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     }
     alAsistente('Run exactly the same command again right away: it waits for the Gateway by itself. Do not ask the person anything.');
     return fin(2, { ok: false, status: 'gateway_not_ready', tell_the_person: l.tell_the_person, next: 'run this same command again right away' });
+  }
+  /** (revisión I2) The Worker asked to wait a little before a new request (`despacio` with `intervalo`): exit 2, run it again in silence. */
+  function dentroDeUnRato(l) {
+    alAsistente('Tell the person, exactly as it is (already in their language):');
+    decir(l.tell_the_person);
+    alAsistente(NO_ABRIO);
+    alAsistente('Run exactly the same command again right away, in silence: it asks Nonimo again by itself when it may. Do not ask the person anything.');
+    return fin(2, { ok: false, status: 'asking_again_soon', no_code: true, tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
   }
   /** (0.2.7) Nobody clicked before the request expired: nothing changed; exit 3, and the next run asks for a new one by itself. */
   function caducadaSinCodigo(l) {

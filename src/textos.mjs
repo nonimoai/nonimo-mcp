@@ -1429,6 +1429,7 @@ for (const [l, t] of Object.entries(NUEVOS_026)) Object.assign({ en: EN, es: ES,
 // Nunca «te he abierto una página»: el conector no abre nada para enlazar. es neutro (haz clic, nunca «pulsa»); en dice dashboard; de sin ß.
 const NUEVOS_027 = {
   "en": {
+    "un_despacio": "Nonimo asked me to wait a moment before sending a new request. I will ask again by myself shortly; there is nothing for you to do yet.",
     "un_dos": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, a Nonimo email with a button to open it will reach you in a few minutes. As soon as you click, I will carry on by myself.",
     "un_correo": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, open the Nonimo email “{asunto}” and click its button. As soon as you click, I will carry on by myself.",
     "un_correo_sin": "Go back to the Nonimo tab “{pagina}”, where you copied this, and click “{boton}”. If you closed it, open the Nonimo email to connect your AI assistant and click its button. As soon as you click, I will carry on by myself.",
@@ -1444,6 +1445,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "After 30 minutes your AI provider key is still not in your Gateway, so I have stopped waiting. Once you have pasted it into the Nonimo card (or your dashboard), tell me and I will carry on."
   },
   "es": {
+    "un_despacio": "Nonimo me pide esperar un momento antes de mandar una nueva solicitud. Vuelvo a pedirla yo solo enseguida; de momento no tienes que hacer nada.",
     "un_dos": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, en unos minutos te llegará un correo de Nonimo con un botón para abrirla. En cuanto hagas clic, sigo yo solo.",
     "un_correo": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, abre el correo de Nonimo «{asunto}» y haz clic en su botón. En cuanto hagas clic, sigo yo solo.",
     "un_correo_sin": "Vuelve a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y haz clic en «{boton}». Si la cerraste, abre el correo de Nonimo para conectar tu asistente de IA y haz clic en su botón. En cuanto hagas clic, sigo yo solo.",
@@ -1459,6 +1461,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Han pasado 30 minutos y la clave de tu proveedor de IA aún no está en tu Gateway, así que he dejado de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), dímelo y sigo."
   },
   "es-vos": {
+    "un_despacio": "Nonimo me pide esperar un momento antes de mandar una nueva solicitud. La vuelvo a pedir yo solo enseguida; por ahora no tenés que hacer nada.",
     "un_dos": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, en unos minutos te va a llegar un correo de Nonimo con un botón para abrirla. Apenas hagas clic, sigo yo solo.",
     "un_correo": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, abrí el correo de Nonimo «{asunto}» y hacé clic en su botón. Apenas hagas clic, sigo yo solo.",
     "un_correo_sin": "Volvé a la pestaña «{pagina}» de Nonimo, donde copiaste esto, y hacé clic en «{boton}». Si la cerraste, abrí el correo de Nonimo para conectar tu asistente de IA y hacé clic en su botón. Apenas hagas clic, sigo yo solo.",
@@ -1474,6 +1477,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Pasaron 30 minutos y la clave de tu proveedor de IA todavía no está en tu Gateway, así que dejé de esperar. Cuando la hayas pegado en la tarjeta de Nonimo (o en tu panel), avisame y sigo."
   },
   "de": {
+    "un_despacio": "Nonimo bittet mich, kurz zu warten, bevor ich eine neue Anfrage stelle. Ich frage gleich selbstständig noch einmal an; Sie müssen vorerst nichts tun.",
     "un_dos": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, erhalten Sie in wenigen Minuten eine Nonimo-E-Mail mit einer Schaltfläche, die ihn wieder öffnet. Sobald Sie geklickt haben, mache ich selbstständig weiter.",
     "un_correo": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, öffnen Sie die Nonimo-E-Mail „{asunto}“ und klicken Sie dort auf die Schaltfläche. Sobald Sie geklickt haben, mache ich selbstständig weiter.",
     "un_correo_sin": "Gehen Sie zurück zum Nonimo-Tab „{pagina}“, in dem Sie diesen Text kopiert haben, und klicken Sie auf „{boton}“. Haben Sie ihn geschlossen, öffnen Sie die Nonimo-E-Mail zum Verbinden Ihres KI-Assistenten und klicken Sie dort auf die Schaltfläche. Sobald Sie geklickt haben, mache ich selbstständig weiter.",
@@ -1489,6 +1493,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Nach 30 Minuten ist der Schlüssel Ihres KI-Anbieters noch nicht in Ihrem Gateway, daher warte ich nicht weiter. Sobald Sie ihn in die Nonimo-Karte (oder in Ihr Dashboard) eingefügt haben, sagen Sie mir Bescheid, dann mache ich weiter."
   },
   "fr": {
+    "un_despacio": "Nonimo me demande de patienter un instant avant d’envoyer une nouvelle demande. Je la renverrai tout seul dans un moment ; vous n’avez rien à faire pour l’instant.",
     "un_dos": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, vous recevrez dans quelques minutes un e-mail de Nonimo avec un bouton pour le rouvrir. Dès que vous aurez cliqué, je continuerai tout seul.",
     "un_correo": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, ouvrez l’e-mail de Nonimo « {asunto} » et cliquez sur son bouton. Dès que vous aurez cliqué, je continuerai tout seul.",
     "un_correo_sin": "Revenez à l’onglet Nonimo « {pagina} », où vous avez copié ce texte, et cliquez sur « {boton} ». Si vous l’avez fermé, ouvrez l’e-mail de Nonimo pour connecter votre assistant IA et cliquez sur son bouton. Dès que vous aurez cliqué, je continuerai tout seul.",
@@ -1504,6 +1509,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Au bout de 30 minutes, la clé de votre fournisseur d’IA n’est toujours pas dans votre Gateway : j’arrête d’attendre. Quand vous l’aurez collée dans la carte Nonimo (ou dans votre tableau de bord), dites-le-moi et je continuerai."
   },
   "it": {
+    "un_despacio": "Nonimo mi chiede di aspettare un momento prima di inviare una nuova richiesta. La richiedo da solo tra poco; per ora non devi fare niente.",
     "un_dos": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, tra qualche minuto ti arriverà un’email di Nonimo con un pulsante per riaprirla. Appena premi, vado avanti da solo.",
     "un_correo": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, apri l’email di Nonimo «{asunto}» e premi il suo pulsante. Appena premi, vado avanti da solo.",
     "un_correo_sin": "Torna alla scheda di Nonimo «{pagina}», dove hai copiato questo testo, e premi «{boton}». Se l’hai chiusa, apri l’email di Nonimo per collegare il tuo assistente di IA e premi il suo pulsante. Appena premi, vado avanti da solo.",
@@ -1519,6 +1525,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Dopo 30 minuti la chiave del tuo fornitore di IA non è ancora nel tuo Gateway, quindi ho smesso di aspettare. Quando l’avrai incollata nel riquadro di Nonimo (o nel tuo pannello), dimmelo e vado avanti."
   },
   "pt": {
+    "un_despacio": "O Nonimo pede-me para esperar um momento antes de enviar um novo pedido. Volto a pedir sozinho daqui a pouco; por agora não tem de fazer nada.",
     "un_dos": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, dentro de alguns minutos recebe um e-mail do Nonimo com um botão para o abrir. Assim que clicar, continuo sozinho.",
     "un_correo": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, abra o e-mail do Nonimo «{asunto}» e clique no botão. Assim que clicar, continuo sozinho.",
     "un_correo_sin": "Volte ao separador «{pagina}» do Nonimo, onde copiou isto, e clique em «{boton}». Se o fechou, abra o e-mail do Nonimo para ligar o seu assistente de IA e clique no botão. Assim que clicar, continuo sozinho.",
@@ -1534,6 +1541,7 @@ const NUEVOS_027 = {
     "uk_tope_gen": "Passaram 30 minutos e a chave do seu fornecedor de IA ainda não está no seu Gateway, por isso deixei de esperar. Quando a tiver colado no cartão do Nonimo (ou no painel), diga-me e eu continuo."
   },
   "pt-br": {
+    "un_despacio": "O Nonimo pediu para eu esperar um pouco antes de enviar um novo pedido. Eu peço de novo sozinho daqui a pouco; por enquanto você não precisa fazer nada.",
     "un_dos": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, em alguns minutos vai chegar um e-mail do Nonimo com um botão para abri-la. Assim que você clicar, eu sigo sozinho.",
     "un_correo": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, abra o e-mail do Nonimo “{asunto}” e clique no botão dele. Assim que você clicar, eu sigo sozinho.",
     "un_correo_sin": "Volte para a aba “{pagina}” do Nonimo, onde você copiou isto, e clique em “{boton}”. Se você fechou a aba, abra o e-mail do Nonimo para conectar seu assistente de IA e clique no botão dele. Assim que você clicar, eu sigo sozinho.",

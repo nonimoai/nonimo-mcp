@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
 import { panel, api } from './red.mjs';
-import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio } from './confirmar.mjs';
+import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio, claveDeEnlace } from './confirmar.mjs';
 import { texto as T, idiomaDe, paraLaPersona, lenguaDe } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
 import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
@@ -346,14 +346,14 @@ export const H_MAS = {
       correo = String(args.email).trim().toLowerCase();
       if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return h.mal(ctx, 'email_invalid');
     } else if (gw) correo = leerCorreoDeLaCuenta(ctx.env, gw);
-    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, 'link:none')) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
+    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, claveDeEnlace(ctx, null))) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
       tell_the_person: paraLaPersona(ctx, 'la_que_gateway') });
     const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
     if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
-    if (!leerPendienteDeLaPagina(ctx.env, `link:${gw?.id ?? 'none'}`) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
+    if (!leerPendienteDeLaPagina(ctx.env, claveDeEnlace(ctx, gw?.id)) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     let k = null;
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
-    const p = await porLaPagina({ ...ctx, env }, { clave: `link:${gw?.id ?? 'none'}`, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
+    const p = await porLaPagina({ ...ctx, env }, { clave: claveDeEnlace(ctx, gw?.id), gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
       resumen: null }, (o, e) => h.res(ctx, o, e));
     if (!p.si) return p.r;
     const testigo = String(p.testigo ?? '');

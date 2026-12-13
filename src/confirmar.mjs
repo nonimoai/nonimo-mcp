@@ -41,6 +41,18 @@ const MS_CON_CODIGO = 15 * 60000;
 /** (0.2.7) `gateway_no_listo`: the Gateway is still being created. Each new `iniciar` spends one of the Worker's 5 per hour, so it is asked
  *  again only once the Gateway answers /health (and 2 minutes have gone by), or every 10 minutes anyway; after 30 minutes, stop. */
 const MINUTOS_NO_LISTO = Object.freeze({ trasLaSalud: 2, siempre: 10, tope: 30 });
+/** (0.2.7, revisión I1) A no-code request is kept here 10 minutes past its real expiry, so the run after it says «expired» (exit 3)
+ *  instead of silently starting a new one. */
+const MS_MARGEN_CADUCADA = 10 * 60000;
+/** The Worker's `intervalo`: milliseconds in the contract of decision 27 (H4, H6a), seconds in the older answers (recoger: 5). */
+const msDelIntervalo = (v) => { const n = Number(v); return !(n > 0) ? 0 : (n > 1000 ? n : n * 1000); };
+/** (0.2.7, revisión M7) The pending link request belongs to ONE Gateway and folder: run from another folder, it is a new request with
+ *  its own card, never the previous folder's. The assistant is checked on the request itself (`cliente`, in porLaPagina): another named
+ *  assistant is a new card too, while a run that names none (it dropped --asistente) keeps the request it has. */
+export function claveDeEnlace(ctx, gwId) {
+  let dir = String(ctx?.cwd ?? ''); try { dir = fs.realpathSync(dir); } catch { /* as given */ }
+  return `link:${gwId ?? 'none'}:${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 16)}`;
+}
 /** How long one call waits for the confirmation (under the 60 s many assistants give a tool call). */
 export const MS_DE_ESPERA = 45000;
 
@@ -130,13 +142,18 @@ export function aprobadaEnLaPagina(env, gwId, op, proveedor = null) {
 export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null, { sinCodigo = false, pegarClave = false } = {}) {
   const a = vivos(leerJ(fAprobadas(env)));
   a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: prov ?? null, dispositivo, api: base, ...(sinCodigo ? { sc: true } : {}), ...(pegarClave ? { pk: true } : {}),
-    hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
+    desde: Date.now(), hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
   escribirJ(fAprobadas(env), a);
 }
 /** (0.2.7, decisión 27, plan v2 H1) This Gateway was just linked with ONE click on the «Tu Gateway» card AND the Worker said that card asks
  *  for the provider key (`pegar_clave: true` in the 200 of `recoger`): then the connector does not open the panel for the key (the panel
  *  stays as plan B). `pegar_clave: false`, or a Worker that does not send it: the panel opens, as in 0.2.6. */
-export const tarjetaPideLaClave = (env, gwId) => Object.values(vivos(leerJ(fAprobadas(env)))).some((x) => x.gw === gwId && x.sc === true && x.pk === true);
+// (revisión M2) Only the device approved LAST for this Gateway counts (the one this flow just got): an older live approval of another
+// device that said `pegar_clave: true` never keeps the panel shut for a newer one that did not.
+export const tarjetaPideLaClave = (env, gwId) => {
+  const x = Object.values(vivos(leerJ(fAprobadas(env)))).filter((a) => a.gw === gwId).reduce((u, a) => (!u || (Number(a.desde) || 0) >= (Number(u.desde) || 0) ? a : u), null);
+  return Boolean(x && x.sc === true && x.pk === true && /^[0-9a-f]{64}$/.test(String(x.dispositivo)));
+};
 /** The pending page request with this key, or null. */
 export const leerPendienteDeLaPagina = (env, clave) => vivos(leerJ(fPendientes(env)))[clave] ?? null;
 /** Forget every approval (and pending request) of one Gateway: forget_gateway, unlink. */
@@ -184,14 +201,17 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
  *
  * (0.2.7, decisión 27) To CONNECT (`op` conectar) it first asks with `sin_codigo: true`: a Worker that knows it answers with no code at
  * all, and the account holder approves with ONE click («Sí, conectar») on the «Tu Gateway» card they already have open; if nobody clicks
- * in about 2 minutes, `recoger` makes the Worker send the backup email (`correo_respaldo: true` once it is out). Nothing is opened here
- * for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
+ * in about 2 minutes, the Worker's own queue sends the backup email, queued by `iniciar` (plan v2 H3), even if nobody picks up; `recoger`
+ * only tells the click, and `correo_respaldo: true` once that email is out. Nothing is opened here for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
  * again without it: the 6-letter code, exactly as 0.2.6. Any other operation keeps the code (the card only says «wants to connect»).
  */
 export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   let ya = pend[clave];
+  // (revisión M7) Another assistant named in this folder: its own card (the one waiting names the other assistant).
+  const quien = ctx.nombreDelCliente ? asistenteCanonico(ctx.nombreDelCliente) : null;
+  if (ya?.dispositivo && ya.cliente && quien && ya.cliente !== quien) ya = null;
   const base = apiDe(env, gw ? leerApiDeLaCuenta(env, gw) : null);
   if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
   // (ORQ-52) ONE stop for the person: the code in the chat, the Nonimo page already open in their browser (when the Worker names it),
@@ -205,7 +225,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // (0.2.5, segunda revisión) With the holder's `lengua` the page, its button and the email are all in THAT language (the email opens the page).
   const nombresPara = (p) => (p.mercado ? nombresDelMercado({}, p.mercado) : nombresDeLaPersona);
   const nombres = nombresDeLaPersona;
-  const minutos = (p) => Math.max(1, Math.round((p.hasta - Date.now()) / 60000));
+  const minutos = (p) => Math.max(1, Math.round(((Number(p.caduca) || p.hasta) - Date.now()) / 60000));
   // (0.2.7) The no-code way: the SAME sentence in every turn (some assistants clear what they showed before), with the backup email
   // spoken of as on its way until the Worker says it went out. Never a code, and never «I opened a page»: nothing is opened.
   const SIN_ABRIR = 'This tool did not open any page: never say you opened anything.';
@@ -229,7 +249,17 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const esperaDeEstaLlamada = () => Math.min(Date.now() + (Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA),
     Number.isFinite(ctx.plazo) ? ctx.plazo : Infinity);
   // (0.2.7) `gateway_no_listo` kept from an earlier call: wait for the Gateway (its /health, free) and ask the Worker again only when it
-  // is worth one of its starts. Then this call goes on as a new request.
+  // is worth one of its starts, or after the `intervalo` the Worker gave (H4). Then this call goes on as a new request.
+  // (revisión I2) `despacio` on `iniciar` (the Worker's 15 an hour, or a live request under 2 minutes, H6a): wait its `intervalo`, quietly.
+  if (ya?.despacio) {
+    const hasta = esperaDeEstaLlamada();
+    const quedan = Number(ya.reintentar) - Date.now();
+    if (quedan > 0 && Date.now() + quedan > hasta) { await dormir(Math.max(0, hasta - Date.now())); return { si: false, r: responder({ ok: false, status: 'asking_again_soon', no_code: true, waiting: true,
+      tell_the_person: T(tl, 'un_despacio'),
+      next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it asks Nonimo again by itself when it may. ${SIN_ABRIR} Do not ask the person anything.` }) }; }
+    if (quedan > 0) await dormir(quedan);
+    ya = null;   // ask again (below)
+  }
   if (ya?.noListo) {
     const MIN = env.NODE_TEST_CONTEXT && Number(env.NONIMO_TEST_MINUTE_MS) > 0 ? Number(env.NONIMO_TEST_MINUTE_MS) : 60000;
     const noListo = (extra = {}) => responder({ ok: false, status: 'gateway_not_ready', waiting: true, ...extra,
@@ -245,7 +275,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     const paso = env.NODE_TEST_CONTEXT && Number(env.NONIMO_POLL_MS) > 0 ? Number(env.NONIMO_POLL_MS) : 5000;
     for (;;) {
       const desdeElUltimo = Date.now() - ya.ultimoInicio;
-      const listo = desdeElUltimo >= MINUTOS_NO_LISTO.trasLaSalud * MIN && gw?.base && (await salud(gw)).codigo === 200;   // eslint-disable-line no-await-in-loop
+      if (Number(ya.reintentar) > 0 && Date.now() >= ya.reintentar) break;   // the Worker said when (H4)
+      const listo = !(Number(ya.reintentar) > 0) && desdeElUltimo >= MINUTOS_NO_LISTO.trasLaSalud * MIN && gw?.base && (await salud(gw)).codigo === 200;   // eslint-disable-line no-await-in-loop
       if (listo || desdeElUltimo >= MINUTOS_NO_LISTO.siempre * MIN) break;
       if (Date.now() + paso > hasta) return { si: false, r: noListo() };
       await dormir(paso);   // eslint-disable-line no-await-in-loop
@@ -253,13 +284,23 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     ya = null;   // ask again (below), keeping when the wait started
     ctx = { ...ctx, desdeNoListo: pend[clave].desde };
   }
+  // (0.2.7) A no-code request nobody clicked: «expired», nothing changed, exit 3. Said from here once its real expiry has passed (it is
+  // kept 10 more minutes for this), without asking the Worker; the run after that starts a new one.
+  const caducada = () => responder({ ok: false, status: 'request_expired', error: 'connection_request_expired', no_code: true, nothing_changed: true, stopped: true,
+    tell_the_person: T(tl, 'un_caducado', nombresPara(ya)),
+    next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: when the person says they are ready, call it again with the same arguments; it asks for a new one by itself (no code). ${SIN_ABRIR}` }, true);
+  if (ya?.sinCodigo && Date.now() >= Number(ya.caduca)) {
+    delete pend[clave]; escribirJ(fPendientes(env), pend);
+    return { si: false, r: caducada() };
+  }
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
     // (0.2.5, revisión) `conectar` gives ONE deadline per run (ctx.plazo): this wait never goes past it.
     const hasta = esperaDeEstaLlamada();
     // (0.2.5, prueba de extremo a extremo) The Worker allows one pick-up every `intervalo` seconds (gwagente.js: 5 s, else 429 `despacio`),
     // and the last pick-up of the previous run may be < 1 s ago: wait for the gap BEFORE the first pick-up of each run, and remember when.
-    // (0.2.7) Keep picking up while waiting: in the no-code way the Worker sends the backup email from a pick-up (≥ 2 minutes pending).
+    // (0.2.7) Keep picking up while waiting: it is how the click is known. The backup email is queued by `iniciar` and sent by the
+    // Worker's queue after about 2 minutes (H3); a pick-up only tells that it went out (`correo_respaldo: true`).
     const hueco = () => (env.NODE_TEST_CONTEXT && Number(env.NONIMO_PICKUP_MS) > 0 ? Number(env.NONIMO_PICKUP_MS)
       : (env.NODE_TEST_CONTEXT ? 50 : Math.min(60, Math.max(5, Number(ya.intervalo) || 5)) * 1000 + 500));
     const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
@@ -274,25 +315,34 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       ya.ultima = Date.now();
       if (Number(r.json?.intervalo) > 0) ya.intervalo = Number(r.json.intervalo);
       if (r.json?.correo_respaldo === true) ya.respaldo = true;   // (0.2.7) the backup email is out: now it can be spoken of as there
-      if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e)) break;
+      // (revisión B1) No-code way: a pick-up that fails (no network, 5xx) is NOT an answer: the request stays alive and the wait goes on.
+      const transitorio = ya.sinCodigo && (r.codigo === 0 || r.codigo >= 500);
+      if (r.codigo === 200 || (!['pendiente', 'despacio'].includes(e) && !transitorio)) break;
+      if (ya.sinCodigo && Date.now() >= Number(ya.caduca)) break;
       pend[clave] = ya; escribirJ(fPendientes(env), pend);
       if (Date.now() + hueco() > hasta) break;
       await dormir(hueco());   // eslint-disable-line no-await-in-loop
     }
     const e = String(r.json?.error ?? r.json?.motivo ?? '');
     // 409 `pendiente` and 429 `despacio` (asked too soon) both mean «not confirmed yet»: keep waiting (exit 2), never an error.
-    if ((r.codigo === 409 || r.codigo === 429) && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
+    // (revisión B1) In the no-code way the request stays (and is kept on disk) while it waits; past its expiry, «expired».
+    const seguir = () => {
+      if (ya.sinCodigo && Date.now() >= Number(ya.caduca)) { delete pend[clave]; escribirJ(fPendientes(env), pend); return { si: false, r: caducada() }; }
+      pend[clave] = ya; escribirJ(fPendientes(env), pend);
+      return { si: false, r: mostrar(ya, true) };
+    };
+    if ((r.codigo === 409 || r.codigo === 429) && ['pendiente', 'despacio'].includes(e)) return seguir();
+    if (ya.sinCodigo && (r.codigo === 0 || r.codigo >= 500)) return seguir();   // no network or a 5xx: not an answer
     delete pend[clave]; escribirJ(fPendientes(env), pend);
     if (ya.sinCodigo) {
       // (0.2.7) Each way out of the no-code wait, with the next step in plain words.
       if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', nothing_changed: true, tell_the_person: T(tl, 'un_rechazado'),
         next: 'Show the person tell_the_person exactly as it is. Call this tool again (same arguments) only if the person asks you to try again.' }) };
-      if (r.codigo === 410 || e === 'caducado') return { si: false, r: responder({ ok: false, status: 'request_expired', error: 'connection_request_expired', nothing_changed: true, stopped: true,
-        tell_the_person: T(tl, 'un_caducado', nombresPara(ya)),
-        next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: when the person says they are ready, call it again with the same arguments; it asks for a new one by itself (no code). ${SIN_ABRIR}` }, true) };
-      if (r.codigo !== 200) return { si: false, r: responder({ ok: false, status: 'confirm_on_the_nonimo_page', error: e || 'could_not_check_the_confirmation', nothing_changed: true, waiting: false,
+      if (r.codigo === 410 || e === 'caducado') return { si: false, r: caducada() };
+      // (revisión B1) Any other 4xx: this request is given up, as an error of its own (never the code's way); the next call starts a new one.
+      if (r.codigo !== 200) return { si: false, r: responder({ ok: false, status: 'confirmation_failed', no_code: true, error: e || 'could_not_check_the_confirmation', http: r.codigo, nothing_changed: true,
         tell_the_person: T(tl, 'un_no_comprobado'),
-        next: `Show the person tell_the_person exactly as it is, then call this tool again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };
+        next: `Show the person tell_the_person exactly as it is, then call again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };
     }
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: T(tl, 'cod_rechazado') }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
@@ -326,11 +376,21 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // (gap, POSPAGO-GW) This Nonimo server still needs the account holder's email to find the account. Asked ONCE; saved with the link.
     return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'Ask the person once for the email their Gateway was created with, then call link_account with gateway and email. It is never asked again on this computer.' }, true) };
   }
+  // (revisión I2) The no-code way's `despacio` with an `intervalo` (H6a): not «an hour», a short wait, quietly, then the same request.
+  if (sinCodigoPedido && r.codigo === 429 && e === 'despacio' && msDelIntervalo(r.json?.intervalo) > 0) {
+    const ms = Math.min(msDelIntervalo(r.json.intervalo), 3600000);
+    pend[clave] = { despacio: true, reintentar: Date.now() + ms, gw: gw?.id ?? null, hasta: Date.now() + ms + 3600000 };
+    escribirJ(fPendientes(env), pend);
+    return { si: false, r: responder({ ok: false, status: 'asking_again_soon', no_code: true, waiting: false,
+      tell_the_person: T(tl, 'un_despacio'),
+      next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it asks Nonimo again by itself when it may. ${SIN_ABRIR} Do not ask the person anything.` }) };
+  }
   if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: T(tl, 'tope_hora', nombres) }, true) };
   if (sinCodigoPedido && r.codigo === 409 && e === 'gateway_no_listo') {
     // (0.2.7) The Gateway is still being created: no email, no code. Wait for it (above) and ask again when it is worth it.
     const desde = Number(ctx.desdeNoListo) || Date.now();
-    pend[clave] = { noListo: true, desde, ultimoInicio: Date.now(), gw: gw?.id ?? null, hasta: desde + 2 * MINUTOS_NO_LISTO.tope * 60000 + 3600000 };
+    const ms = Math.min(msDelIntervalo(r.json?.intervalo), 30 * 60000);   // (H4) when to ask again, if the Worker says
+    pend[clave] = { noListo: true, desde, ultimoInicio: Date.now(), ...(ms > 0 ? { reintentar: Date.now() + ms } : {}), gw: gw?.id ?? null, hasta: desde + 2 * MINUTOS_NO_LISTO.tope * 60000 + 3600000 };
     escribirJ(fPendientes(env), pend);
     return { si: false, r: responder({ ok: false, status: 'gateway_not_ready', waiting: false,
       tell_the_person: T(tl, 'un_no_listo'),
@@ -346,10 +406,11 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
   const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
   // (0.2.7) The no-code request lives as long as the Worker says (60 minutes at most); the code keeps its 15 minutes.
-  const caduca = Number(r.json.caduca_ms);
-  const hasta = sinCodigo ? Math.min(caduca > Date.now() ? caduca : Date.now() + MS_TOPE_SIN_CODIGO, Date.now() + MS_TOPE_SIN_CODIGO)
-    : Math.min(caduca || Date.now() + MS_CON_CODIGO, Date.now() + MS_CON_CODIGO);
-  const p = { dispositivo: r.json.dispositivo, codigo: sinCodigo ? null : r.json.codigo, ...(sinCodigo ? { sinCodigo: true } : {}), intervalo: Number(r.json.intervalo) || undefined, hasta, gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
+  const caducaW = Number(r.json.caduca_ms);
+  const caduca = sinCodigo ? Math.min(caducaW > Date.now() ? caducaW : Date.now() + MS_TOPE_SIN_CODIGO, Date.now() + MS_TOPE_SIN_CODIGO) : null;
+  // (revisión I1) The no-code entry outlives its expiry by 10 minutes here, so the expiry is SAID (exit 3) and not a silent new request.
+  const hasta = sinCodigo ? caduca + MS_MARGEN_CADUCADA : Math.min(caducaW || Date.now() + MS_CON_CODIGO, Date.now() + MS_CON_CODIGO);
+  const p = { dispositivo: r.json.dispositivo, codigo: sinCodigo ? null : r.json.codigo, ...(sinCodigo ? { sinCodigo: true, caduca } : {}), intervalo: Number(r.json.intervalo) || undefined, hasta, gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json), cliente: cuerpo.cliente ?? null };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
   // (0.2.7) Never in the no-code way: the person goes back to the tab they already have.
@@ -382,7 +443,8 @@ export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   if (aprobadaEnLaPagina(ctx.env, gw.id, op, PROVEEDOR_W[prov] ?? null)) return { si: true, via: 'nonimo_page' };
   // (Gemini CLI reorders arguments when it calls again) The same arguments in another ORDER are the same request.
   const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
-  const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {})])).digest('hex').slice(0, 32);
+  // (revisión M7) The folder and the assistant are part of it too: another folder is another request (another card).
+  const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {}), claveDeEnlace(ctx, gw.id)])).digest('hex').slice(0, 32);
   const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
   if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api);
   return p.si ? { si: true, via: p.via } : p;

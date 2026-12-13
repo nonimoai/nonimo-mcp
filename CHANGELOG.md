@@ -8,9 +8,14 @@
   email with a button reaches you in a few minutes», and, once Nonimo says the backup email went out (`correo_respaldo: true`), «open
   the email “Connect your AI assistant…” and click its button». The sentence is repeated in every run (some assistants clear what they
   showed before), and the assistant is told in every run: «No browser tab was opened. Do NOT say you opened any page.»
-- The wait goes on by itself: the first run comes back at once (exit 2); the next ones keep picking up (`recoger`, which also lets
-  Nonimo send the backup email) for up to 90 s per run (`--esperar`; `--esperar 540` is offered for shell tools that allow 10 minutes).
-  The no-code request lives as long as Nonimo says (`caduca_ms`, at most 60 minutes); the code keeps its 15 minutes.
+- The wait goes on by itself: the first run comes back at once (exit 2); the next ones keep picking up (`recoger`, to know about the
+  click and whether the backup email went out) for up to 90 s per run (`--esperar`; `--esperar 540` is offered only to Claude Code,
+  whose shell tool allows 10 minutes). The backup email is queued by Nonimo when the request starts and sent by its own queue after
+  about 2 minutes, even if nobody picks up. A pick-up that fails (no network, a 5xx) keeps the same request alive: no new card, no
+  new email. The no-code request lives as long as Nonimo says (`caduca_ms`, at most 60 minutes); past it, the next run says it expired
+  (exit 3) without asking Nonimo, and the code keeps its 15 minutes.
+- «Too soon» from Nonimo when asking (429 `despacio` with `intervalo`) is a short quiet wait (exit 2, run it again), not «try in an
+  hour». The pending request belongs to one folder (and one named assistant): another folder is its own card.
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
   pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
   The key is detected by itself, then the test, and only then what to change in the app.
