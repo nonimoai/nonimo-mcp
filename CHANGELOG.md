@@ -41,6 +41,16 @@
 - Every way out says what happens next in plain words: the Gateway still being created (`gateway_no_listo`: it waits for the
   Gateway's `/health` and asks Nonimo again only when it is worth one of its starts; after 30 minutes, «tell me when the email
   arrives»), «It wasn't me», an expired request (asked again by itself on the next run), limits.
+- A test through the Gateway that does not pass is never only a code. A key the provider refuses (a bad `OPENAI_API_KEY` in the
+  project, moved by `install_keys`): the app is not touched, the Nonimo page is told (`avance` with `clave_mal`, so its card asks for
+  another key), and the person reads «OpenAI did not accept the key that was in your project, so I have not changed anything in your
+  app. Paste a working key into the Nonimo card… (never into this chat); if you do not have one, create it here: <link>. As soon as
+  it is saved, I will test it and carry on by myself.» (the dashboard as plan B when the card does not ask for it); exit 2, run it
+  again in silence. The next runs test again every ~15 s within their own time, 30 minutes in all (then exit 3 and no more tries
+  until the person says a working key is saved); once it passes, «✓ OpenAI accepted the new key.» and on as always. The provider
+  down, the Gateway out of reach, an ended trial or anything else: one plain sentence and no retries on its own. Over MCP, `test`
+  brings the same sentence (`tell_the_person`) and what to do next. Claude's `authentication_error` counts as a refused key, and an
+  unavailable or overloaded provider as a provider that is down.
 - Keys already handed over (`keys_already_shown_once`: another computer, or a new setup on the same Gateway) are no longer an English
   dead end: the person reads, in their language, that wherever it is already connected everything keeps working, and the real way on
   here: the keys file from back then (the assistant uses `save_keys`), or the account holder clicks the real button of their page

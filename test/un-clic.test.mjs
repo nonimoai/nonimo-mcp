@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [], despacioViejo: undefined,
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [], despacioViejo: undefined, rechazaClave: false, caido: false, pruebas: 0,
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -78,7 +78,9 @@ before(async () => {
       if (q.url === '/v1/chat/completions') {
         const quien = String(q.headers.authorization ?? '').replace(/^Bearer /, '');
         if (quien !== ACCESO && !G.appKeys.has(quien)) return j(401, { error: { type: 'nonimo_unauthorized' } });
-        if (!G.claveOpenai) return j(401, { error: { type: 'nonimo_provider_rejected_key' } });
+        G.pruebas += 1;
+        if (G.caido) return j(502, { error: { type: 'provider_down' } });
+        if (!G.claveOpenai || G.rechazaClave) return j(401, { error: { type: 'nonimo_provider_rejected_key' } });
         r.writeHead(200, { 'content-type': 'application/json', 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
         return r.end(JSON.stringify({ choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }));
       }
@@ -790,6 +792,9 @@ test('0.2.7 ensayo en los gemelos: la cuenta se guarda con el testigo de un clic
 
 // ───────── Ensayo en los gemelos (Worker real, Gateway real): cada fallo con un siguiente paso en llano ─────────
 
+const CLAVE_MALA_ES = 'OpenAI no ha aceptado la clave que había en tu proyecto, así que no he cambiado nada en tu app. Pega una clave buena en la tarjeta de Nonimo, donde hiciste clic en «Sí, conectar» (nunca en este chat); si no tienes una, créala aquí: https://platform.openai.com/api-keys. En cuanto la guardes, la pruebo y sigo yo solo.';
+const fEsperas = (h) => path.join(h, 'conf', 'provider-key-wait.json');
+const leerEsperasDe = (h) => { try { return JSON.parse(fs.readFileSync(fEsperas(h), 'utf8')); } catch { return {}; } };
 /** Code-free link with the key in the project: the click, then the run that installs the keys and tests. */
 async function hastaLaPrueba(o = {}) {
   G.estado = 'pendiente';   // a new computer: a new link (and, unless the test says so, keys not handed over yet)
@@ -799,6 +804,85 @@ async function hastaLaPrueba(o = {}) {
   G.estado = 'aprobado';
   return { ...q, b: await conectar([], { h: q.h, cwd: q.d, ...o }) };
 }
+
+test('ensayo 1: clave mala en el proyecto → la app sin tocar, avance clave_mal, la frase llana (la tarjeta), salida 2; luego prueba cada pocos segundos y sigue sola', { timeout: 60000 }, async () => {
+  reiniciar(); G.rechazaClave = true;
+  const { h, d, b } = await hastaLaPrueba();
+  const app = fs.readFileSync(path.join(d, 'app.py'), 'utf8');
+  assert.equal(b.codigo, 2, b.salida);
+  assert.ok(b.salida.includes(CLAVE_MALA_ES), b.salida);
+  assert.ok(b.salida.includes(NO_ABRIO)); assert.match(b.salida, /Do NOT change the app/); assert.match(b.salida, /run this same command again right away, in silence/);
+  assert.doesNotMatch(b.salida, /Now change the app|test_failed|The provider rejected/);
+  assert.deepEqual(abiertos(h), [], 'con la tarjeta no se abre nada');
+  assert.ok(G.recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo?.motivo === 'clave_mal'), 'la página sabe que la clave no vale (pide otra en la tarjeta)');
+  assert.ok(Object.keys(leerEsperasDe(h)).some((k) => k.endsWith('|mala')));
+  sinSecretos(b.salida); assert.deepEqual(sinCodigoNiPagina(b.salida), []);
+  // Otra vuelta, la clave sigue mala: prueba varias veces dentro de su plazo y vuelve con la MISMA frase.
+  const n0 = G.pruebas;
+  const c = await conectar(['--esperar', '1'], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida); assert.ok(c.salida.includes(CLAVE_MALA_ES), c.salida);
+  assert.ok(G.pruebas - n0 >= 3, `prueba otra vez mientras espera (${G.pruebas - n0})`);
+  // La persona guarda una buena en la tarjeta: la siguiente vuelta lo ve, lo dice y sigue como siempre.
+  G.rechazaClave = false;
+  const e = await conectar([], { h, cwd: d });
+  assert.equal(e.codigo, 0, e.salida);
+  assert.ok(e.salida.includes('✓ OpenAI ha aceptado la clave nueva.'), e.salida);
+  assert.ok(e.salida.indexOf('✓ Prueba a través del Gateway') < e.salida.indexOf('Now change the app'), 'la prueba antes que la app');
+  assert.ok(!Object.keys(leerEsperasDe(h)).some((k) => k.endsWith('|mala')), 'la espera se borra');
+  assert.equal(fs.readFileSync(path.join(d, 'app.py'), 'utf8'), app, 'el comando nunca toca la app');
+});
+
+test('ensayo 1: dentro de la vuelta, la clave buena llega mientras espera → sigue en la misma vuelta; a los 30 minutos, salida 3 y no insiste', { timeout: 60000 }, async () => {
+  reiniciar(); G.rechazaClave = true;
+  const { h, d } = await hastaLaPrueba();
+  setTimeout(() => { G.rechazaClave = false; }, 300);
+  const c = await conectar(['--esperar', '3'], { h, cwd: d });
+  assert.equal(c.codigo, 0, c.salida); assert.match(c.salida, /✓ OpenAI ha aceptado la clave nueva\.[\s\S]*Now change the app/);
+  // Otra vez mala y el tope pasado: salida 3, la frase del tope y no relanzar solo.
+  G.rechazaClave = true; G.vistas = false;
+  const q = await hastaLaPrueba();
+  const w = leerEsperasDe(q.h); const k = Object.keys(w).find((x) => x.endsWith('|mala'));
+  w[k].desde = Date.now() - 31 * 60000; fs.writeFileSync(fEsperas(q.h), JSON.stringify(w));
+  const t = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(t.codigo, 3, t.salida);
+  assert.ok(t.salida.includes('Han pasado 30 minutos y OpenAI sigue sin aceptar la clave de tu Gateway, así que he dejado de esperar; tu app sigue sin cambios.'), t.salida);
+  assert.match(t.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(t.salida, /Now change the app/);
+  const n0 = G.pruebas;
+  const t2 = await conectar(['--esperar', '1'], { h: q.h, cwd: q.d });
+  assert.equal(t2.codigo, 3, t2.salida); assert.ok(G.pruebas - n0 <= 2, 'tras el tope, una prueba (y la de comprobar el acceso), sin bucle');
+  G.rechazaClave = false;
+  assert.equal((await conectar([], { h: q.h, cwd: q.d })).codigo, 0);
+});
+
+test('ensayo 1: sin pegar_clave, el panel como plan B; proveedor caído → su frase y salida 3, sin reintentar; la ruta MCP con la frase llana', { timeout: 60000 }, async () => {
+  reiniciar(); G.rechazaClave = true; G.pegarClave = false;
+  const { h, d, b } = await hastaLaPrueba();
+  assert.equal(b.codigo, 2, b.salida);
+  assert.equal(abiertos(h).length, 1, 'el panel, ya con la sesión iniciada');
+  assert.ok(b.salida.includes('He abierto tu panel de Nonimo en el navegador'), b.salida);
+  assert.ok(b.salida.includes('OpenAI no ha aceptado la clave que había en tu proyecto, así que no he cambiado nada en tu app. Guarda una clave buena de OpenAI en tu panel de Nonimo (nunca en este chat); si no tienes una, créala aquí: https://platform.openai.com/api-keys.'), b.salida);
+  // Proveedor caído: una frase, nada de esperas ni bucles.
+  G.rechazaClave = false; G.caido = true;
+  const n0 = G.pruebas;
+  const c = await conectar(['--esperar', '1'], { h, cwd: d });
+  assert.equal(c.codigo, 3, c.salida);
+  assert.ok(c.salida.includes('OpenAI no responde ahora mismo, así que no he cambiado nada en tu app.'), c.salida);
+  assert.match(c.salida, /Do NOT run this command again on your own/); assert.ok(G.pruebas - n0 <= 2, 'sin reintentar a lo loco');
+  G.caido = false;
+  // Por MCP: test con la clave mala trae la frase llana y qué hacer (probar cada ~15 s, 30 minutos), nunca solo el código.
+  G.rechazaClave = true; G.pegarClave = true; G.vistas = false;
+  const m = await hastaLaPrueba();
+  const r = JSON.parse((await correr('tool', ['test', JSON.stringify({ provider: 'openai' })], { h: m.h, cwd: m.d })).salida);
+  assert.equal(r.error, 'test_failed'); assert.equal(r.app_changed, false);
+  assert.equal(r.tell_the_person, 'OpenAI no ha aceptado la clave guardada en tu Gateway, así que no he cambiado nada en tu app. Pega una clave buena en la tarjeta de Nonimo, donde hiciste clic en «Sí, conectar» (nunca en este chat); si no tienes una, créala aquí: https://platform.openai.com/api-keys. En cuanto la guardes, la pruebo y sigo yo solo.');
+  assert.match(r.next, /every 15 seconds or so, for up to 30 minutes/); assert.match(r.next, /Do NOT change the app/);
+  G.rechazaClave = false; G.caido = true;
+  const r2 = JSON.parse((await correr('tool', ['test', JSON.stringify({ provider: 'openai' })], { h: m.h, cwd: m.d })).salida);
+  assert.match(r2.tell_the_person, /^OpenAI no responde ahora mismo/); assert.match(r2.next, /Do not call test again on your own/);
+  const { motivoDelFallo } = await import('../src/herramientas.mjs');
+  assert.deepEqual(['nonimo_provider_rejected_key', 'authentication_error', 'provider_key', 'provider_down', 'overloaded_error', 'nonimo_provider_unavailable', 'model'].map(motivoDelFallo),
+    ['clave_mal', 'clave_mal', 'sin_clave', 'proveedor_caido', 'proveedor_caido', 'proveedor_caido', 'otro']);
+});
 
 test('ensayo 2: claves ya entregadas (otro equipo) → frase llana con el botón REAL de «Tu Gateway», save_keys o regenerar, salida 3; nada de rm -rf', { timeout: 60000 }, async () => {
   reiniciar(); G.vistas = true;
@@ -818,5 +902,13 @@ test('ensayo 2: claves ya entregadas (otro equipo) → frase llana con el botón
     assert.match(catalogo(l).kv_ya_vistas, /\{regenerar\}[\s\S]*\{pagina\}|\{pagina\}[\s\S]*\{regenerar\}/, `${l}: el botón y la página reales`);
     if (l !== 'en') assert.notEqual(catalogo(l).kv_ya_vistas, catalogo('en').kv_ya_vistas, `${l} traducida`);
     assert.doesNotMatch(catalogo(l).kv_ya_vistas, /[—–]|rm -rf/, l);
+  }
+});
+
+test('ensayo 1: las frases de cada fallo de la prueba, en los 8 idiomas, traducidas, sin rayas largas', async () => {
+  const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
+  for (const l of IDIOMAS) for (const c of ['cm_proyecto', 'cm_gateway', 'cm_falta', 'cm_tarjeta', 'cm_panel', 'cm_tope', 'cm_ok', 'cf_caido', 'cf_gateway', 'cf_plan', 'cf_otro']) {
+    if (l !== 'en') assert.notEqual(catalogo(l)[c], catalogo('en')[c], `${l}.${c} traducida`);
+    assert.doesNotMatch(catalogo(l)[c], /[—–]|rm -rf/, `${l}.${c}`);
   }
 });

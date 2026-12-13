@@ -133,7 +133,8 @@ async function comprobarElFlujo(bin) {
   // 3 · A test that fails: stop, and never say «change the app».
   G.pruebaMal = true;
   const c = await correr([], { h, cwd: d, bin });
-  ok(c.codigo === 1, `failed test → exit 1 (got ${c.codigo})`);
+  // (0.2.7, ensayo) The provider refuses the key: no bare code any more; the person reads what to do and this waits (exit 2).
+  ok(c.codigo === 2, `failed test (key refused) → exit 2, a wait (got ${c.codigo})`);
   ok(/Do NOT change the app/.test(c.salida) && !/Now change the app/.test(c.salida), `a failing test stops before the app: ${c.salida}`);
   G.pruebaMal = false;
   // 4 · (POSPAGO 2a) The keys were rotated in the panel: the Gateway rejects this project's access key. Not a dead end: the single
@@ -201,7 +202,7 @@ test('conectar: without a subcommand it is still the MCP server (an assistant\'s
 test('conectar planted reds: the app before the test, keys printed, no subcommand, no wait for the page… are caught', { timeout: 120000 }, async () => {
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
-    ['F04 sigue tras un test que falla', 'src/conectar.mjs', "if (!t.ok) { alAsistente('Do NOT change the app: the Gateway test did not pass.'); return fallo('test', t); }", ''],
+    ['F04 sigue tras un test que falla', 'src/conectar.mjs', '    if (x.salir !== undefined) return x.salir;\n', ''],
     ['F04 «cambia la app» antes del test', 'src/conectar.mjs', "  // 3 · Test through the Gateway BEFORE anything in the app changes.", "  alAsistente('Now change the app now.');\n  // 3 ·"],
     ['F08 sin subcomando', 'bin/nonimo-mcp.mjs', "if (sub === 'conectar' || sub === 'connect') {", 'if (false) {'],
     ['una clave en pantalla', 'src/conectar.mjs', "    decir(P('c_claves'));", "    decir(require_secret_never);\n    decir(P('c_claves'));"],

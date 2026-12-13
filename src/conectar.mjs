@@ -19,7 +19,7 @@
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ejecutar, herramientas } from './herramientas.mjs';
+import { ejecutar, herramientas, motivoDelFallo } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mjs';
 import { NPX } from './version.mjs';
@@ -76,6 +76,8 @@ const HORAS_DE_LA_MARCA_DEL_TOPE = 24;
 const SEGUNDOS_POR_VUELTA = 90;
 /** Seconds between two looks at the Gateway while waiting for the key. */
 const SEGUNDOS_ENTRE_MIRADAS = 4;
+/** (0.2.7, ensayo) While a provider key the provider refused is being replaced: one Gateway test every this many seconds. */
+const SEGUNDOS_ENTRE_PRUEBAS = 15;
 
 /** A folder with no app code at all (only dotfiles, .env, the Nonimo deploy folder…): nothing to change in it (B-10). */
 function carpetaSinCodigo(dir) {
@@ -266,8 +268,18 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   }
 
   // 3 · Test through the Gateway BEFORE anything in the app changes.
-  const t = await llamar('test', { provider: prov });
-  if (!t.ok) { alAsistente('Do NOT change the app: the Gateway test did not pass.'); return fallo('test', t); }
+  //     (0.2.7, ensayo) A failed test is never a bare code: the person reads why and what to do, the app is not touched, and a key the
+  //     provider refuses is waited for (the card or the dashboard) like a missing one.
+  const claveMala = `${claveEspera}|mala`;
+  let t = await llamar('test', { provider: prov });
+  if (!t.ok) {
+    const x = await laPruebaNoPaso(t);
+    if (x.salir !== undefined) return x.salir;
+    t = x.t;
+  } else if (leerEsperas(env)[claveMala]) {
+    const e = leerEsperas(env); delete e[claveMala]; guardarEsperas(env, e);
+    decir(P('cm_ok', { prov: nombreDe(prov) }));
+  }
   decir(P('c_prueba_ok', { tapados: t.covered_on_the_way_out ?? 0, devueltos: t.returned_in_the_answer ?? 0 }));
   // (0.2.5) The Nonimo page shows step 2 done (a real test that covered data) only in the flow it is following.
   if (enEsteFlujo && gw1 && (t.covered_on_the_way_out ?? 0) >= 1) await avance(ctx, gw1, { hechos: 2, tapados: Math.min(99, t.covered_on_the_way_out) });
@@ -297,6 +309,83 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     alAsistente('Otherwise do NOT run this command again on your own: run it again only when the person says new keys were generated on their Gateway page.');
     return fin(3, { ok: false, status: 'keys_already_shown_once', tell_the_person: k.tell_the_person,
       next: 'save_keys with the keys file, or run this same command again once new keys were generated' });
+  }
+
+  /**
+   * (0.2.7, ensayo) The test through the Gateway did not pass. → {salir: exit code} or {t: the test that passed in the end}.
+   * A key the provider refuses (or none): the card asks for another one (the test tool already told the Nonimo page, `avance` with the
+   * reason), or the dashboard as plan B; this run hands back (exit 2) and the next ones test every 15 seconds, 30 minutes in all.
+   * Anything else: one plain sentence, nothing retried on its own.
+   */
+  async function laPruebaNoPaso(t1) {
+    if (t1.error === 'provider_not_served_by_this_gateway') return { salir: noServido() };
+    const motivo = motivoDelFallo(t1.reason);
+    if (['clave_mal', 'sin_clave'].includes(motivo)) return esperarUnaClaveBuena(t1, motivo);
+    alAsistente('Do NOT change the app: the Gateway test did not pass.');
+    alAsistente(`(${t1.error ?? 'error'}${t1.reason ? `, ${t1.reason}` : ''}${t1.hint ? ` — ${t1.hint}` : ''})`);
+    const plan = t1.http === 402 || t1.error === 'trial_ended' || /^(licence|trial_ended|nonimo_license|nonimo_trial_ended)/.test(String(t1.reason ?? ''));
+    const clave = motivo === 'proveedor_caido' ? 'cf_caido' : (t1.error === 'gateway_unreachable' || t1.http === 0 ? 'cf_gateway' : (plan ? 'cf_plan' : 'cf_otro'));
+    alAsistente('Show the person the message below exactly as it is (it is already in their language). Do NOT run this command again on your own: run it again only when the person asks.');
+    decir(paraLaPersona(ctx, clave, { prov: nombreDe(prov) }));
+    return { salir: fin(clave === 'cf_otro' ? 1 : 3, { ok: false, step: 'test', status: 'test_did_not_pass', reason: motivo, result: t1, next: 'run this same command again only when the person asks' }) };
+  }
+
+  async function esperarUnaClaveBuena(t1, motivo) {
+    const esperas = leerEsperas(env);
+    const ahora = Date.now();
+    const tope = (desde) => desde + MINUTOS_ESPERANDO_LA_CLAVE * 60000;
+    let w = esperas[claveMala];
+    if (w && !Number.isFinite(w.desde)) w = null;
+    else if (w?.agotada && !(ahora - (Number(w.hasta) || 0) < HORAS_DE_LA_MARCA_DEL_TOPE * 3600000)) w = null;
+    else if (w && !w.agotada && ahora - w.desde >= 2 * MINUTOS_ESPERANDO_LA_CLAVE * 60000) w = null;
+    const enlace = PAGINAS_DE_CLAVES[prov]?.[1] ?? '';
+    const por = w?.por ?? (motivo === 'sin_clave' ? 'cm_falta' : (claveEnElProyecto() ? 'cm_proyecto' : 'cm_gateway'));
+    const tarjeta = w ? w.tarjeta === true : Boolean(gw1 && tarjetaPideLaClave(env, gw1.id));
+    const quedan = (desde) => Math.max(1, Math.ceil((tope(desde) - Date.now()) / 60000));
+    const decirQue = (panel) => {
+      alAsistente('Do NOT change the app: the provider did not accept the key. Show the person the message below exactly as it is (it is already in their language), now even if you already showed it. Never ask for the key in the chat and never edit .env for it.');
+      if (panel?.opened) decir(P('sk_abierto'));
+      else if (panel?.tell_the_person) decir(panel.tell_the_person);
+      const que = tarjeta ? P('cm_tarjeta', { boton: nombresDelMercado(env, o.idioma).boton, enlace }) : P('cm_panel', { prov: nombreDe(prov), enlace });
+      decir(P(por, { prov: nombreDe(prov) }) + ' ' + que);
+      alAsistente(panel?.opened ? 'Only the dashboard was opened (already signed in): do not say you opened anything else.' : NO_ABRIO);
+      if (tarjeta) alAsistente(`Only if the person prefers their dashboard: ${NPX} tool open_panel (it opens it already signed in; say it is open only if it answers opened).`);
+      alAsistente(`Then run this same command again right away, in silence: it tests the key by itself (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all) and goes on alone. Do not ask the person anything and do not ask them to tell you when it is saved.`);
+    };
+    const salirEsperando = (primera, desde, panel) => {
+      decirQue(panel);
+      return { salir: fin(2, { ok: false, status: 'waiting_for_a_working_provider_key', first_time: primera, provider: prov, reason: motivo, app_changed: false,
+        in_the_nonimo_card: tarjeta, panel_opened: panel?.opened === true, key_page: enlace, minutes_left: primera ? MINUTOS_ESPERANDO_LA_CLAVE : quedan(desde) }) };
+    };
+    const agotada = (x) => {
+      esperas[claveMala] = { ...x, agotada: true, hasta: Date.now() }; guardarEsperas(env, esperas);
+      alAsistente('Do NOT change the app. Show the person the message below exactly as it is. Do NOT run this command again on your own: run it again only when the person says a working key is saved (it then tests once).');
+      decir(P('cm_tope', { prov: nombreDe(prov) }));
+      return { salir: fin(3, { ok: false, status: 'working_provider_key_wait_timed_out', provider: prov, reason: motivo, app_changed: false, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE,
+        key_page: enlace, next: 'run this same command again only when the person says a working key is saved' }) };
+    };
+    if (!w) {
+      // First time: the dashboard only as plan B (never after a click on the card); the Nonimo page already knows (the test told it).
+      const op = tarjeta ? null : await llamar('open_panel', {});
+      esperas[claveMala] = { desde: ahora, tarjeta, por, prov }; guardarEsperas(env, esperas);
+      return salirEsperando(true, ahora, op);
+    }
+    if (w.agotada || ahora >= tope(w.desde)) return agotada(w);   // this run's test (above) did not pass either
+    // A later run: test again every ~15 seconds, never past this run's deadline or the 30 minutes.
+    const paso = env.NODE_TEST_CONTEXT && Number(env.NONIMO_POLL_MS) > 0 ? Number(env.NONIMO_POLL_MS) : SEGUNDOS_ENTRE_PRUEBAS * 1000;
+    const hasta = Math.min(plazo, tope(w.desde));
+    while (Date.now() + paso <= hasta) {
+      await new Promise((ok) => setTimeout(ok, paso));   // eslint-disable-line no-await-in-loop
+      const t2 = await llamar('test', { provider: prov });   // eslint-disable-line no-await-in-loop
+      if (t2.ok) {
+        delete esperas[claveMala]; guardarEsperas(env, esperas);
+        decir(P('cm_ok', { prov: nombreDe(prov) }));
+        return { t: t2 };
+      }
+      if (!['clave_mal', 'sin_clave'].includes(motivoDelFallo(t2.reason))) return laPruebaNoPaso(t2);   // something else now: said once
+    }
+    if (Date.now() >= tope(w.desde)) return agotada(w);
+    return salirEsperando(false, w.desde, null);
   }
 
   /** (0.2.7) Waiting for the ONE click on the «Tu Gateway» card (no code). Exit 2: the assistant shows the sentence and runs it again. */

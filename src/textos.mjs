@@ -1623,31 +1623,120 @@ const TITULAR_027 = {
 };
 for (const [l, t] of Object.entries(TITULAR_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
-// (0.2.7, ensayo en los gemelos) The keys already handed over (`claves_ya_vistas`: another computer, or a new setup on the same
-// Gateway), in plain words with the real way on: the keys file, or the real «regenerar» button of «Tu Gateway».
+// (0.2.7, ensayo en los gemelos) Every failed test and the keys already handed over, in plain words with the real next step: a provider
+// key that the provider refuses (where to paste a good one: the card, or the dashboard as plan B), a provider that does not answer, a
+// Gateway out of reach, an ended plan, anything else; and `claves_ya_vistas` (the keys file, or the real «regenerar» button of «Tu Gateway»).
 const ENSAYO_027 = {
   "en": {
+    "cm_proyecto": "{prov} did not accept the key that was in your project, so I have not changed anything in your app.",
+    "cm_gateway": "{prov} did not accept the key saved in your Gateway, so I have not changed anything in your app.",
+    "cm_falta": "Your Gateway does not have a {prov} key yet, so I have not changed anything in your app.",
+    "cm_tarjeta": "Paste a working key into the Nonimo card, where you clicked “{boton}” (never into this chat); if you do not have one, create it here: {enlace}. As soon as it is saved, I will test it and carry on by myself.",
+    "cm_panel": "Save a working {prov} key in your Nonimo dashboard (never in this chat); if you do not have one, create it here: {enlace}. As soon as it is saved, I will test it and carry on by myself.",
+    "cm_tope": "After 30 minutes {prov} still does not accept the key in your Gateway, so I have stopped waiting; your app is unchanged. Once you have saved a working key, tell me and I will test it.",
+    "cm_ok": "✓ {prov} accepted the new key.",
+    "cf_caido": "{prov} is not responding right now, so I have not changed anything in your app. It usually sorts itself out in a few minutes: tell me whenever you like and I will test again.",
+    "cf_gateway": "I cannot reach your Gateway right now, so I have not changed anything in your app. Tell me in a few minutes and I will test again.",
+    "cf_plan": "Your trial has ended, so I have not changed anything in your app. To keep going, add a payment method on the “{pagina}” page, then tell me and I will test again.",
+    "cf_otro": "The test through your Gateway did not pass, so I have not changed anything in your app. Tell me in a few minutes and I will test again.",
     "kv_ya_vistas": "Your Gateway’s keys were already handed over (on another computer or for another connection), so Nonimo cannot show them here again. Wherever it is already connected, everything keeps working. To connect here: if you have the keys file that was downloaded back then, tell me where it is and I will use it; if not, the account holder can click “{regenerar}” on “{pagina}”, and once that is done, tell me and I will carry on. Note: with new keys, the old ones stop working within a few minutes, including where it was already connected."
   },
   "es": {
+    "cm_proyecto": "{prov} no ha aceptado la clave que había en tu proyecto, así que no he cambiado nada en tu app.",
+    "cm_gateway": "{prov} no ha aceptado la clave guardada en tu Gateway, así que no he cambiado nada en tu app.",
+    "cm_falta": "Tu Gateway todavía no tiene una clave de {prov}, así que no he cambiado nada en tu app.",
+    "cm_tarjeta": "Pega una clave buena en la tarjeta de Nonimo, donde hiciste clic en «{boton}» (nunca en este chat); si no tienes una, créala aquí: {enlace}. En cuanto la guardes, la pruebo y sigo yo solo.",
+    "cm_panel": "Guarda una clave buena de {prov} en tu panel de Nonimo (nunca en este chat); si no tienes una, créala aquí: {enlace}. En cuanto la guardes, la pruebo y sigo yo solo.",
+    "cm_tope": "Han pasado 30 minutos y {prov} sigue sin aceptar la clave de tu Gateway, así que he dejado de esperar; tu app sigue sin cambios. Cuando hayas guardado una clave buena, dímelo y la pruebo.",
+    "cm_ok": "✓ {prov} ha aceptado la clave nueva.",
+    "cf_caido": "{prov} no responde ahora mismo, así que no he cambiado nada en tu app. Suele arreglarse solo en unos minutos: cuando quieras, dímelo y lo vuelvo a probar.",
+    "cf_gateway": "Ahora mismo no consigo hablar con tu Gateway, así que no he cambiado nada en tu app. Dímelo dentro de unos minutos y lo vuelvo a probar.",
+    "cf_plan": "Tu periodo de prueba ha terminado, así que no he cambiado nada en tu app. Para seguir, añade una forma de pago en la página «{pagina}» y luego dímelo y lo vuelvo a probar.",
+    "cf_otro": "La prueba a través de tu Gateway no ha salido bien, así que no he cambiado nada en tu app. Dímelo dentro de unos minutos y lo vuelvo a probar.",
     "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otro equipo o para otra conexión), así que Nonimo no puede volver a mostrarlas aquí. Donde ya está conectado, todo sigue funcionando. Para conectar aquí: si tienes el archivo de claves que se descargó entonces, dime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, dímelo y sigo. Ojo: con claves nuevas, las de antes dejan de funcionar en unos minutos, también donde ya estaba conectado."
   },
   "es-vos": {
+    "cm_proyecto": "{prov} no aceptó la clave que había en tu proyecto, así que no cambié nada en tu app.",
+    "cm_gateway": "{prov} no aceptó la clave guardada en tu Gateway, así que no cambié nada en tu app.",
+    "cm_falta": "Tu Gateway todavía no tiene una clave de {prov}, así que no cambié nada en tu app.",
+    "cm_tarjeta": "Pegá una clave que funcione en la tarjeta de Nonimo, donde hiciste clic en «{boton}» (nunca en este chat); si no tenés una, creala acá: {enlace}. Apenas la guardes, la pruebo y sigo solo.",
+    "cm_panel": "Guardá una clave de {prov} que funcione en tu panel de Nonimo (nunca en este chat); si no tenés una, creala acá: {enlace}. Apenas la guardes, la pruebo y sigo solo.",
+    "cm_tope": "Pasaron 30 minutos y {prov} sigue sin aceptar la clave de tu Gateway, así que dejé de esperar; tu app sigue sin cambios. Cuando hayas guardado una clave que funcione, decímelo y la pruebo.",
+    "cm_ok": "✓ {prov} aceptó la clave nueva.",
+    "cf_caido": "{prov} no responde en este momento, así que no cambié nada en tu app. Suele arreglarse solo en unos minutos: cuando quieras, decímelo y lo pruebo de nuevo.",
+    "cf_gateway": "En este momento no logro comunicarme con tu Gateway, así que no cambié nada en tu app. Decímelo en unos minutos y lo pruebo de nuevo.",
+    "cf_plan": "Tu período de prueba terminó, así que no cambié nada en tu app. Para seguir, agregá una forma de pago en la página «{pagina}» y después decímelo y lo pruebo de nuevo.",
+    "cf_otro": "La prueba a través de tu Gateway no salió bien, así que no cambié nada en tu app. Decímelo en unos minutos y lo pruebo de nuevo.",
     "kv_ya_vistas": "Las claves de tu Gateway ya se entregaron (en otra computadora o para otra conexión), así que Nonimo no puede volver a mostrarlas acá. Donde ya está conectado, todo sigue funcionando. Para conectar acá: si tenés el archivo de claves que se descargó en ese momento, decime dónde está y lo uso; si no, el titular de la cuenta puede hacer clic en «{regenerar}» en «{pagina}» y, cuando esté hecho, decímelo y sigo. Ojo: con claves nuevas, las anteriores dejan de funcionar en unos minutos, también donde ya estaba conectado."
   },
   "de": {
+    "cm_proyecto": "{prov} hat den Schlüssel aus Ihrem Projekt nicht akzeptiert, deshalb habe ich an Ihrer App nichts geändert.",
+    "cm_gateway": "{prov} hat den in Ihrem Gateway gespeicherten Schlüssel nicht akzeptiert, deshalb habe ich an Ihrer App nichts geändert.",
+    "cm_falta": "Ihr Gateway hat noch keinen {prov}-Schlüssel, deshalb habe ich an Ihrer App nichts geändert.",
+    "cm_tarjeta": "Fügen Sie einen gültigen Schlüssel in die Nonimo-Karte ein, dort, wo Sie auf „{boton}“ geklickt haben (niemals in diesen Chat); falls Sie keinen haben, erstellen Sie ihn hier: {enlace}. Sobald er gespeichert ist, teste ich ihn und mache selbstständig weiter.",
+    "cm_panel": "Speichern Sie einen gültigen {prov}-Schlüssel in Ihrem Nonimo-Dashboard (niemals in diesem Chat); falls Sie keinen haben, erstellen Sie ihn hier: {enlace}. Sobald er gespeichert ist, teste ich ihn und mache selbstständig weiter.",
+    "cm_tope": "Nach 30 Minuten akzeptiert {prov} den Schlüssel in Ihrem Gateway immer noch nicht, daher warte ich nicht weiter; Ihre App bleibt unverändert. Sobald Sie einen gültigen Schlüssel gespeichert haben, sagen Sie mir Bescheid, dann teste ich ihn.",
+    "cm_ok": "✓ {prov} hat den neuen Schlüssel akzeptiert.",
+    "cf_caido": "{prov} antwortet gerade nicht, deshalb habe ich an Ihrer App nichts geändert. Das legt sich meist in ein paar Minuten von selbst: Sagen Sie mir Bescheid, wann Sie möchten, dann teste ich erneut.",
+    "cf_gateway": "Ich erreiche Ihr Gateway gerade nicht, deshalb habe ich an Ihrer App nichts geändert. Sagen Sie mir in ein paar Minuten Bescheid, dann teste ich erneut.",
+    "cf_plan": "Ihr Testzeitraum ist abgelaufen, deshalb habe ich an Ihrer App nichts geändert. Um weiterzumachen, hinterlegen Sie auf der Seite „{pagina}“ eine Zahlungsmethode und sagen Sie mir dann Bescheid, dann teste ich erneut.",
+    "cf_otro": "Der Test über Ihr Gateway hat nicht geklappt, deshalb habe ich an Ihrer App nichts geändert. Sagen Sie mir in ein paar Minuten Bescheid, dann teste ich erneut.",
     "kv_ya_vistas": "Die Schlüssel Ihres Gateways wurden bereits ausgegeben (auf einem anderen Computer oder für eine andere Verbindung), deshalb kann Nonimo sie hier nicht noch einmal anzeigen. Wo schon verbunden ist, funktioniert alles weiter. Um hier zu verbinden: Wenn Sie die Schlüsseldatei von damals haben, sagen Sie mir, wo sie liegt, dann verwende ich sie; andernfalls kann der Kontoinhaber auf der Seite „{pagina}“ auf „{regenerar}“ klicken, und sobald das erledigt ist, sagen Sie mir Bescheid und ich mache weiter. Hinweis: Mit neuen Schlüsseln funktionieren die alten nach wenigen Minuten nicht mehr, auch dort, wo schon verbunden war."
   },
   "fr": {
+    "cm_proyecto": "{prov} n’a pas accepté la clé qui se trouvait dans votre projet, donc je n’ai rien modifié dans votre app.",
+    "cm_gateway": "{prov} n’a pas accepté la clé enregistrée dans votre Gateway, donc je n’ai rien modifié dans votre app.",
+    "cm_falta": "Votre Gateway n’a pas encore de clé {prov}, donc je n’ai rien modifié dans votre app.",
+    "cm_tarjeta": "Collez une clé valide dans la carte Nonimo, là où vous avez cliqué sur « {boton} » (jamais dans ce chat) ; si vous n’en avez pas, créez-la ici : {enlace}. Dès qu’elle sera enregistrée, je la testerai et je continuerai tout seul.",
+    "cm_panel": "Enregistrez une clé {prov} valide dans votre tableau de bord Nonimo (jamais dans ce chat) ; si vous n’en avez pas, créez-la ici : {enlace}. Dès qu’elle sera enregistrée, je la testerai et je continuerai tout seul.",
+    "cm_tope": "Au bout de 30 minutes, {prov} n’accepte toujours pas la clé de votre Gateway : j’arrête d’attendre, et votre app reste inchangée. Quand vous aurez enregistré une clé valide, dites-le-moi et je la testerai.",
+    "cm_ok": "✓ {prov} a accepté la nouvelle clé.",
+    "cf_caido": "{prov} ne répond pas pour le moment, donc je n’ai rien modifié dans votre app. Cela se règle souvent tout seul en quelques minutes : dites-le-moi quand vous voulez et je referai le test.",
+    "cf_gateway": "Je n’arrive pas à joindre votre Gateway pour le moment, donc je n’ai rien modifié dans votre app. Dites-le-moi dans quelques minutes et je referai le test.",
+    "cf_plan": "Votre période d’essai est terminée, donc je n’ai rien modifié dans votre app. Pour continuer, ajoutez un moyen de paiement sur la page « {pagina} », puis dites-le-moi et je referai le test.",
+    "cf_otro": "Le test via votre Gateway n’a pas abouti, donc je n’ai rien modifié dans votre app. Dites-le-moi dans quelques minutes et je referai le test.",
     "kv_ya_vistas": "Les clés de votre Gateway ont déjà été remises (sur un autre ordinateur ou pour une autre connexion), donc Nonimo ne peut pas les afficher à nouveau ici. Là où c’est déjà connecté, tout continue de fonctionner. Pour connecter ici : si vous avez le fichier de clés téléchargé à ce moment-là, dites-moi où il se trouve et je l’utiliserai ; sinon, le titulaire du compte peut cliquer sur « {regenerar} » dans « {pagina} », puis dites-le-moi et je continuerai. Attention : avec de nouvelles clés, les anciennes cessent de fonctionner au bout de quelques minutes, y compris là où c’était déjà connecté."
   },
   "it": {
+    "cm_proyecto": "{prov} non ha accettato la chiave che c’era nel tuo progetto, quindi non ho cambiato nulla nella tua app.",
+    "cm_gateway": "{prov} non ha accettato la chiave salvata nel tuo Gateway, quindi non ho cambiato nulla nella tua app.",
+    "cm_falta": "Il tuo Gateway non ha ancora una chiave di {prov}, quindi non ho cambiato nulla nella tua app.",
+    "cm_tarjeta": "Incolla una chiave valida nel riquadro di Nonimo, dove hai premuto «{boton}» (mai in questa chat); se non ne hai una, creala qui: {enlace}. Appena è salvata, la provo e vado avanti da solo.",
+    "cm_panel": "Salva una chiave valida di {prov} nel tuo pannello di Nonimo (mai in questa chat); se non ne hai una, creala qui: {enlace}. Appena è salvata, la provo e vado avanti da solo.",
+    "cm_tope": "Dopo 30 minuti {prov} non accetta ancora la chiave del tuo Gateway, quindi ho smesso di aspettare; la tua app resta com’era. Quando avrai salvato una chiave valida, dimmelo e la provo.",
+    "cm_ok": "✓ {prov} ha accettato la nuova chiave.",
+    "cf_caido": "{prov} al momento non risponde, quindi non ho cambiato nulla nella tua app. Di solito si risolve da solo in pochi minuti: quando vuoi, dimmelo e riprovo.",
+    "cf_gateway": "Al momento non riesco a raggiungere il tuo Gateway, quindi non ho cambiato nulla nella tua app. Dimmelo tra qualche minuto e riprovo.",
+    "cf_plan": "Il tuo periodo di prova è terminato, quindi non ho cambiato nulla nella tua app. Per continuare, aggiungi un metodo di pagamento nella pagina «{pagina}», poi dimmelo e riprovo.",
+    "cf_otro": "La prova attraverso il tuo Gateway non è andata a buon fine, quindi non ho cambiato nulla nella tua app. Dimmelo tra qualche minuto e riprovo.",
     "kv_ya_vistas": "Le chiavi del tuo Gateway sono già state consegnate (su un altro computer o per un altro collegamento), quindi Nonimo non può mostrarle di nuovo qui. Dove è già collegato, tutto continua a funzionare. Per collegarlo qui: se hai il file delle chiavi scaricato allora, dimmi dov’è e lo uso; altrimenti il titolare dell’account può premere «{regenerar}» in «{pagina}» e, quando l’ha fatto, dimmelo e vado avanti. Attenzione: con le chiavi nuove, quelle vecchie smettono di funzionare dopo pochi minuti, anche dove era già collegato."
   },
   "pt": {
+    "cm_proyecto": "{prov} não aceitou a chave que estava no seu projeto, por isso não alterei nada na sua aplicação.",
+    "cm_gateway": "{prov} não aceitou a chave guardada no seu Gateway, por isso não alterei nada na sua aplicação.",
+    "cm_falta": "O seu Gateway ainda não tem uma chave de {prov}, por isso não alterei nada na sua aplicação.",
+    "cm_tarjeta": "Cole uma chave válida no cartão do Nonimo, onde clicou em «{boton}» (nunca neste chat); se não tem uma, crie-a aqui: {enlace}. Assim que a guardar, testo-a e continuo sozinho.",
+    "cm_panel": "Guarde uma chave válida de {prov} no seu painel do Nonimo (nunca neste chat); se não tem uma, crie-a aqui: {enlace}. Assim que a guardar, testo-a e continuo sozinho.",
+    "cm_tope": "Passaram 30 minutos e {prov} continua a não aceitar a chave do seu Gateway, por isso deixei de esperar; a sua aplicação continua igual. Quando tiver guardado uma chave válida, diga-me e eu testo-a.",
+    "cm_ok": "✓ {prov} aceitou a nova chave.",
+    "cf_caido": "{prov} não está a responder neste momento, por isso não alterei nada na sua aplicação. Costuma resolver-se sozinho em poucos minutos: quando quiser, diga-me e volto a testar.",
+    "cf_gateway": "Neste momento não consigo comunicar com o seu Gateway, por isso não alterei nada na sua aplicação. Diga-me daqui a uns minutos e volto a testar.",
+    "cf_plan": "O seu período de teste terminou, por isso não alterei nada na sua aplicação. Para continuar, adicione um método de pagamento na página «{pagina}» e depois diga-me e volto a testar.",
+    "cf_otro": "O teste através do seu Gateway não correu bem, por isso não alterei nada na sua aplicação. Diga-me daqui a uns minutos e volto a testar.",
     "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (noutro computador ou para outra ligação), por isso o Nonimo não as pode mostrar outra vez aqui. Onde já está ligado, tudo continua a funcionar. Para ligar aqui: se tem o ficheiro de chaves que foi descarregado na altura, diga-me onde está e eu uso-o; se não, o titular da conta pode clicar em «{regenerar}» em «{pagina}» e, quando o tiver feito, diga-me e eu continuo. Atenção: com chaves novas, as antigas deixam de funcionar em poucos minutos, também onde já estava ligado."
   },
   "pt-br": {
+    "cm_proyecto": "{prov} não aceitou a chave que estava no seu projeto, então não mudei nada no seu aplicativo.",
+    "cm_gateway": "{prov} não aceitou a chave salva no seu Gateway, então não mudei nada no seu aplicativo.",
+    "cm_falta": "Seu Gateway ainda não tem uma chave de {prov}, então não mudei nada no seu aplicativo.",
+    "cm_tarjeta": "Cole uma chave válida no cartão do Nonimo, onde você clicou em “{boton}” (nunca neste chat); se não tiver uma, crie aqui: {enlace}. Assim que ela for salva, eu testo e sigo sozinho.",
+    "cm_panel": "Salve uma chave válida de {prov} no seu painel do Nonimo (nunca neste chat); se não tiver uma, crie aqui: {enlace}. Assim que ela for salva, eu testo e sigo sozinho.",
+    "cm_tope": "Já se passaram 30 minutos e {prov} ainda não aceita a chave do seu Gateway, então parei de esperar; seu aplicativo continua igual. Quando tiver salvo uma chave válida, me avise que eu testo.",
+    "cm_ok": "✓ {prov} aceitou a nova chave.",
+    "cf_caido": "{prov} não está respondendo agora, então não mudei nada no seu aplicativo. Isso costuma se resolver sozinho em poucos minutos: quando quiser, me avise que eu testo de novo.",
+    "cf_gateway": "Não estou conseguindo falar com o seu Gateway agora, então não mudei nada no seu aplicativo. Me avise daqui a alguns minutos que eu testo de novo.",
+    "cf_plan": "Seu período de teste terminou, então não mudei nada no seu aplicativo. Para continuar, adicione uma forma de pagamento na página “{pagina}” e depois me avise que eu testo de novo.",
+    "cf_otro": "O teste pelo seu Gateway não deu certo, então não mudei nada no seu aplicativo. Me avise daqui a alguns minutos que eu testo de novo.",
     "kv_ya_vistas": "As chaves do seu Gateway já foram entregues (em outro computador ou para outra conexão), então o Nonimo não pode mostrá-las de novo aqui. Onde já está conectado, tudo continua funcionando. Para conectar aqui: se você tem o arquivo de chaves que foi baixado na época, me diga onde ele está que eu uso; se não, o titular da conta pode clicar em “{regenerar}” em “{pagina}” e, depois disso, me avise que eu sigo. Atenção: com chaves novas, as antigas param de funcionar em poucos minutos, inclusive onde já estava conectado."
   }
 };

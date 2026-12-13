@@ -427,7 +427,10 @@ const H2 = {
 };
 
 /** What the Nonimo page is told when a test fails (closed list of the Worker). */
-export const motivoDelFallo = (reason) => ({ provider_key: 'sin_clave', nonimo_provider_rejected_key: 'clave_mal', key_rejected: 'clave_mal', provider_rejected: 'clave_mal', provider_down: 'proveedor_caido', provider_error: 'proveedor_caido' })[reason] ?? 'otro';
+// (0.2.7, ensayo) Also the provider's own words for the same things: Claude's `authentication_error` is a refused key; an unavailable
+// or overloaded provider is a provider that is down.
+export const motivoDelFallo = (reason) => ({ provider_key: 'sin_clave', nonimo_provider_rejected_key: 'clave_mal', key_rejected: 'clave_mal', provider_rejected: 'clave_mal', authentication_error: 'clave_mal',
+  provider_down: 'proveedor_caido', provider_error: 'proveedor_caido', nonimo_provider_unavailable: 'proveedor_caido', overloaded_error: 'proveedor_caido', api_error: 'proveedor_caido' })[reason] ?? 'otro';
 /** (AG-10 F03) At most this long, in all, waiting for a provider key that is still on its way to the Gateway. */
 export const SEGUNDOS_APLICANDO = 60;
 
@@ -488,7 +491,7 @@ async function probarCrudo(ctx, args) {
     const cab = (k) => { const v = Number(r.cabeceras?.get?.(k)); return Number.isFinite(v) ? v : null; };
     if (r.codigo !== 200) {
       const tipo = codigo(r.json?.error?.type ?? r.json?.error?.legacy_type ?? r.json?.error ?? r.error, CODIGOS);
-      return R(mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo) }), { reason: tipo, hint: pista(r.codigo, tipo) });
+      return R(mal(ctx, 'test_failed', { provider: prov, http: r.codigo, reason: tipo, hint: pista(r.codigo, tipo), ...frasesDelFallo(ctx, gw, prov, r.codigo, tipo) }), { reason: tipo, hint: pista(r.codigo, tipo) });
     }
     const texto = anth ? (Array.isArray(r.json?.content) ? r.json.content : []).map((b) => (typeof b?.text === 'string' ? b.text : '')).join(' ') : String(r.json?.choices?.[0]?.message?.content ?? '');
     const plano = texto.replace(/\s+/g, ' ');
@@ -563,6 +566,25 @@ const H3 = {
 function nombreSeguro(n) { const s = String(n).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 80); return s || 'keys file'; }
 
 function noEsCarpeta(d) { try { return !fs.lstatSync(d).isDirectory(); } catch { return false; } }
+
+/**
+ * (0.2.7, ensayo) A failed test, in plain words for the person (never only a code), and what the assistant does next: a key the
+ * provider refuses (or none) → paste a working one in the card (or the dashboard, plan B) and test again every ~15 s, 30 minutes in
+ * all; the provider down, the Gateway out of reach, an ended trial, anything else → one sentence, nothing retried on its own.
+ */
+function frasesDelFallo(ctx, gw, prov, http, tipo) {
+  const motivo = motivoDelFallo(tipo);
+  const vars = { prov: nombreDe(prov), enlace: PAGINAS_DE_CLAVES[prov]?.[1] ?? '' };
+  if (['clave_mal', 'sin_clave'].includes(motivo)) {
+    const tarjeta = Boolean(gw && tarjetaPideLaClave(ctx.env, gw.id));
+    const que = tarjeta ? T(lenguaDe(ctx), 'cm_tarjeta', { ...vars, boton: nombresDelMercado(ctx.env, ctx.idioma).boton }) : T(lenguaDe(ctx), 'cm_panel', vars);
+    return { app_changed: false, tell_the_person: T(lenguaDe(ctx), motivo === 'sin_clave' ? 'cm_falta' : 'cm_gateway', vars) + ' ' + que,
+      next: `Do NOT change the app. Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.${tarjeta ? ' This tool did not open any page. Only if the person prefers their dashboard: open_panel.' : ' Then call open_panel (it opens their dashboard already signed in; say it is open only if it answers opened).'} Then call test with provider ${prov} again every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until it passes; do not ask the person anything meanwhile. If it still fails after that, tell them you stopped waiting and test again only when they say a working key is saved. Once it passes: connect_project says what to change, then finish_connection.` };
+  }
+  const plan = http === 402 || /^(licence|trial_ended|nonimo_license|nonimo_trial_ended)/.test(String(tipo));
+  const clave = motivo === 'proveedor_caido' ? 'cf_caido' : (http === 0 ? 'cf_gateway' : (plan ? 'cf_plan' : 'cf_otro'));
+  return { app_changed: false, tell_the_person: paraLaPersona(ctx, clave, vars), next: 'Do NOT change the app. Show the person tell_the_person exactly as it is. Do not call test again on your own: only when the person asks.' };
+}
 
 function pista(http, tipo) {
   if (tipo === 'nonimo_unauthorized' || tipo === 'nonimo_no_autorizado' || tipo === 'wrong_key') return 'The Gateway access key in .env is not valid: download the keys again and call save_keys.';
