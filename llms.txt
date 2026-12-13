@@ -7,7 +7,7 @@
 
 ## Do it from the terminal (nothing to install)
 Run in the project folder, with your own shell tool:
-`npx -y @nonimo/mcp@0.2 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
+`npx -y @nonimo/mcp@0.2.7 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
 This is step 0 for every assistant with a shell (Claude Code, Codex, Cursor, VS Code, Antigravity, Gemini CLI, Mistral Vibe…): it runs at once, nothing to install first.
 It prints a 6-letter code and what to tell the person: show it in the chat, then run the SAME command again right away (exit code 2 =
 still waiting; it waits for the confirmation; never ask the person to tell you when they confirmed). The account holder confirms ONCE
@@ -20,26 +20,26 @@ asks you to add it, run the gateway_action add_provider line it prints (no code:
 60 minutes; nothing changes until it is opened, then the Gateway takes a few minutes), show its message, and run conectar again only when
 `status` shows the provider in providers_served. If it says the folder has no app
 code, do not create or change files: run `--terminar` as it prints. Only after "✓ Test" change the app as it prints (only base URL and key; already confirmed: do not ask again, show what you
-changed), then, LAST, run `npx -y @nonimo/mcp@0.2 conectar --terminar --idioma <the person's language>` and show the person the
+changed), then, LAST, run `npx -y @nonimo/mcp@0.2.7 conectar --terminar --idioma <the person's language>` and show the person the
 message it prints exactly as it is (see "The end" below).
-Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2 tool <tool name> '{"argument":"value"}'`.
+Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.7 tool <tool name> '{"argument":"value"}'`.
 
 ## Do it (with the connector)
 1. Install the connector in YOUR assistant (pick one line):
-   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2`
-   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2`
-     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2"]`)
-   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2` (in the project folder; Gemini asks to trust the folder)
-   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`, or the person clicks
+   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2.7`
+   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2.7`
+     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.7"]`)
+   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2.7` (in the project folder; Gemini asks to trust the folder)
+   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.7"]}}}`, or the person clicks
      "Add to Cursor" on https://nonimo.eu/conectar/cursor (Australia: https://nonimo.com.au/connect/cursor)
-   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`,
+   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2.7"]}}}`,
      or "Install in VS Code" on https://nonimo.eu/conectar/vscode (Australia: …/connect/vscode)
-   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
-   - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2`, or for one project `.agents/mcp_config.json` →
-     `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2"]}}}`
+   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.7"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
+   - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2.7`, or for one project `.agents/mcp_config.json` →
+     `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.7"]}}}`
    - Mistral Vibe: `.vibe/config.toml` (or ~/.vibe/config.toml) → `[[mcp_servers]]` / `name = "nonimo"` / `transport = "stdio"` /
-     `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2"]`
-   - Any other assistant that runs local (stdio) MCP servers: command `npx`, arguments `-y @nonimo/mcp@0.2`.
+     `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.7"]`
+   - Any other assistant that runs local (stdio) MCP servers: command `npx`, arguments `-y @nonimo/mcp@0.2.7`.
    - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/latest (double-click it)
    If `status` shows the wrong `project_folder`, add `"env": {"NONIMO_PROJECT_DIR": "/path/to/your/project"}` to that config.
 2. Run the connector's command "connect" with the Gateway (Claude Code: `/mcp__nonimo__connect gateway=https://<id>.gw.nonimo.ai`;

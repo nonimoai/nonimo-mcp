@@ -1,4 +1,5 @@
-// F19 part 2 (ORQ-52): every install line pins the 0.2.x line from ONE constant (src/version.mjs), and nothing says @latest.
+// F19 part 2 (ORQ-52): every install line pins the version from ONE constant (src/version.mjs), and nothing says @latest.
+// (0.2.7, plan v2 H14) The pin is the EXACT version (VERSION), no longer the 0.2 line: the «Tu Gateway» page copies @nonimo/mcp@0.2.7.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,23 +21,23 @@ function ficheros(d = RAIZ, fuera = []) {
   return fuera;
 }
 
-/** The lines of a text that break the rule: @latest, another pin than the 0.2 line, or an npx/args line with no pin at all. */
+/** The lines of a text that break the rule: @latest, another pin than the exact version, or an npx/args line with no pin at all. */
 export function usosMalos(texto) {
   const malos = [];
   texto.split('\n').forEach((l, i) => {
     if (/@latest\b/.test(l)) malos.push([i + 1, l]);
-    for (const m of l.matchAll(/@nonimo\/mcp@([A-Za-z0-9.^~*-]+)/g)) if (m[1] !== LINEA) malos.push([i + 1, l]);
+    for (const m of l.matchAll(/@nonimo\/mcp@([A-Za-z0-9.^~*-]+)/g)) if (m[1] !== VERSION) malos.push([i + 1, l]);
     if (/npx[^\n]*@nonimo\/mcp(?!@)/.test(l) || /["'`]-y["'`],\s*["'`]@nonimo\/mcp["'`]/.test(l)) malos.push([i + 1, l]);
   });
   return malos;
 }
 
-test('one constant: VERSION, the 0.2 line, the package and the npx line all come from src/version.mjs', () => {
+test('one constant: VERSION, the package and the npx line all come from src/version.mjs (the exact version)', () => {
   assert.equal(VERSION, JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8')).version);
-  assert.equal(LINEA, '0.2'); assert.equal(PAQUETE, '@nonimo/mcp@0.2'); assert.equal(NPX, 'npx -y @nonimo/mcp@0.2');
+  assert.equal(LINEA, '0.2'); assert.equal(PAQUETE, `@nonimo/mcp@${VERSION}`); assert.equal(NPX, `npx -y @nonimo/mcp@${VERSION}`);
 });
 
-test('every surface in the repo pins @nonimo/mcp@0.2 and none says @latest (and the scan catches the bad forms)', () => {
+test('every surface in the repo pins the exact @nonimo/mcp version and none says @latest (and the scan catches the bad forms)', () => {
   const vistos = [];
   for (const f of ficheros()) {
     const t = fs.readFileSync(f, 'utf8');
@@ -46,8 +47,8 @@ test('every surface in the repo pins @nonimo/mcp@0.2 and none says @latest (and 
   for (const f of ['llms.txt', 'README.md', 'smithery.yaml', 'plugin/.mcp.json']) assert.ok(vistos.includes(f), `${f} carries the pinned line`);
   // Planted reds: what 0.2.3 used to say must be caught.
   for (const malo of ['claude mcp add nonimo -- npx -y @nonimo/mcp@latest', '"args": ["-y", "@nonimo/mcp@0.2.3"]', '`npx -y @nonimo/mcp` (one line per assistant)',
-    "args: ['-y', '@nonimo/mcp']", 'npx -y @nonimo/mcp@^0.2 conectar']) assert.ok(usosMalos(malo).length > 0, malo);
-  assert.deepEqual(usosMalos('npx -y @nonimo/mcp@0.2 conectar --gateway x · https://github.com/nonimoai/nonimo-mcp/releases/latest'), []);
+    "args: ['-y', '@nonimo/mcp']", 'npx -y @nonimo/mcp@^0.2 conectar', 'npx -y @nonimo/mcp@0.2 conectar']) assert.ok(usosMalos(malo).length > 0, malo);
+  assert.deepEqual(usosMalos(`npx -y @nonimo/mcp@${VERSION} conectar --gateway x · https://github.com/nonimoai/nonimo-mcp/releases/latest`), []);
 });
 
 test('the code builds its lines from the constant (no literal pin in src/ or instalar/ outside version.mjs)', () => {

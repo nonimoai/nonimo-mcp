@@ -183,7 +183,7 @@ test('conectar: --proyecto, the bare id, bad options, no Gateway, the help', asy
   const s = await correr([], { h: h2, cwd: d2 });
   assert.equal(s.codigo, 1); assert.match(s.salida, /https:\/\/<id>\.gw\.nonimo\.ai.*pass it with --gateway/);
   const u = await correr(['--help'], { h, cwd: d });
-  assert.equal(u.codigo, 0); assert.match(u.salida, /npx -y @nonimo\/mcp@0\.2 conectar --gateway/);
+  assert.equal(u.codigo, 0); assert.match(u.salida, /npx -y @nonimo\/mcp@0\.2\.7 conectar --gateway/);
   const { leerOpciones } = await import('../src/conectar.mjs');
   assert.deepEqual(leerOpciones(['--gateway=abcdef1234', '--proyecto', '.']), { gateway: 'abcdef1234', proyecto: '.' });
   assert.deepEqual(leerOpciones(['https://abcdef1234.gw.nonimo.ai']), { gateway: 'https://abcdef1234.gw.nonimo.ai' });
@@ -361,7 +361,7 @@ test('0.2.5 B-10: a folder with no app code → nothing to change, straight to -
   const r = await hastaLaEspera({ h, d }, 'es');
   assert.equal(r.b.codigo, 0, r.b.salida);
   assert.match(r.b.salida, /Esta carpeta aún no tiene el código de una aplicación, así que no hay nada que cambiar en ella/);
-  assert.match(r.b.salida, /No app code in this folder: do not create or change any file\. Run now: npx -y @nonimo\/mcp@0\.2 conectar --terminar --idioma es/);
+  assert.match(r.b.salida, /No app code in this folder: do not create or change any file\. Run now: npx -y @nonimo\/mcp@0\.2\.7 conectar --terminar --idioma es/);
   assert.doesNotMatch(r.b.salida, /Now change the app|where it creates its AI client/);
 });
 
