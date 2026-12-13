@@ -206,7 +206,7 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
  * only tells the click, and `correo_respaldo: true` once that email is out. Nothing is opened here for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
  * again without it: the 6-letter code, exactly as 0.2.6. Any other operation keeps the code (the card only says «wants to connect»).
  */
-export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen }, responder) {
+export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen, clasico = false }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   let ya = pend[clave];
@@ -382,7 +382,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
   if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: T(tl, 'tope_hoy', nombres) }, true) };
   // (0.2.7, decisión 27) Connecting asks with no code first (always the boolean true: anything else is 400 campo_invalido).
-  const sinCodigoPedido = op === 'conectar';
+  // `clasico` (link_account classic:true, only when the person asks for it, e.g. to invite their team): the 6-letter code, as in 0.2.6.
+  const sinCodigoPedido = op === 'conectar' && clasico !== true;
   let r = await api(base).post('/v1/gwagente', sinCodigoPedido ? { ...cuerpo, sin_codigo: true } : cuerpo);
   let e = String(r.json?.error ?? r.json?.motivo ?? '');
   // A Worker from before decision 27 refuses the unknown field: the same request again without it = the 6-letter code, as in 0.2.6.

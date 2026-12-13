@@ -50,6 +50,7 @@ export const DEFS_MAS = [
       variable: { type: 'string', description: 'Optional, with provider: NAME of the variable holding that key (never the key).' },
       env_file: { type: 'string', description: 'With variable: a .env inside this project. Default: .env' },
       files: { type: 'string', description: 'Optional: up to 4 file names you will change, comma-separated (shown on the page).' },
+      classic: { type: 'string', enum: ['true'], description: 'Only when the person asks for something the quick one-click link cannot do (inviting their team): "true" = the classic link with a 6-letter code. Never on your own.' },
       region: { type: 'string', enum: ['eu', 'au'], description: 'Only if the person\'s account is in Australia (au) and this is not known yet.' },
       email: { type: 'string', description: 'ONLY after account_email_needed_once: the email the Gateway was created with.' } }) },
   { name: 'unlink_account', title: 'Nonimo Gateway: unlink this assistant from the account', annotations: ESCRIBIR,
@@ -355,14 +356,19 @@ export const H_MAS = {
       correo = String(args.email).trim().toLowerCase();
       if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,}$/.test(correo)) return h.mal(ctx, 'email_invalid');
     } else if (gw) correo = leerCorreoDeLaCuenta(ctx.env, gw);
-    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, claveDeEnlace(ctx, null))) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
+    // (Worker's answers, 13-dic) classic "true" = the 6-letter code's link, as in 0.2.6 (its own pending request, never the one-click one).
+    // A string, as every argument of these tools is (the guard in herramientas.mjs stays as it is).
+    if (args.classic !== undefined && args.classic !== 'true') return h.mal(ctx, 'classic_must_be_true');
+    const clasico = args.classic === 'true';
+    const claveL = (id) => `${claveDeEnlace(ctx, id)}${clasico ? ':clasico' : ''}`;
+    if (!gw && !correo && !leerPendienteDeLaPagina(ctx.env, claveL(null))) return h.mal(ctx, 'gateway_needed', { hint: 'Call link_account with gateway: the Gateway address from the text the person pasted (https://<id>.gw.nonimo.ai). Do not ask for an email.',
       tell_the_person: paraLaPersona(ctx, 'la_que_gateway') });
     const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
     if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
-    if (!leerPendienteDeLaPagina(ctx.env, claveDeEnlace(ctx, gw?.id)) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
+    if (!leerPendienteDeLaPagina(ctx.env, claveL(gw?.id)) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     let k = null;
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
-    const p = await porLaPagina({ ...ctx, env }, { clave: claveDeEnlace(ctx, gw?.id), gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
+    const p = await porLaPagina({ ...ctx, env }, { clave: claveL(gw?.id), clasico, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
       resumen: null }, (o, e) => h.res(ctx, o, e));
     if (!p.si) return p.r;
     const testigo = String(p.testigo ?? '');

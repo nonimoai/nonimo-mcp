@@ -602,3 +602,24 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
   assert.deepEqual(G.recortadas, ['gestionar', 'pedir_baja'], 'una llamada por acción, sin reintentos');
   assert.deepEqual(abiertos(home), [], 'nada abierto');
 });
+
+test('respuestas del Worker: link_account classic "true" pide el enlace clásico con código (sin sin_codigo), con su propia petición; el normal no cambia', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const tool = (a) => correr('tool', ['link_account', JSON.stringify(a)], { h, cwd: d });
+  const n = JSON.parse((await tool({ gateway: `http://${host}` })).salida);
+  assert.equal(n.no_code, true); assert.equal(G.iniciar[0].sin_codigo, true, 'el normal sigue sin código');
+  const c = JSON.parse((await tool({ gateway: `http://${host}`, classic: 'true' })).salida);
+  assert.equal(G.iniciar.length, 2, 'su propia petición, no la del clic'); assert.ok(!('sin_codigo' in G.iniciar[1]), 'el clásico, sin sin_codigo');
+  assert.equal(c.code_to_show_the_person, 'KVNCXW', JSON.stringify(c)); assert.equal(c.no_code, undefined);
+  const c2 = JSON.parse((await tool({ gateway: `http://${host}`, classic: 'true' })).salida);
+  assert.equal(c2.code_to_show_the_person, 'KVNCXW'); assert.equal(G.iniciar.length, 2, 'la misma petición clásica al repetir');
+  G.estado = 'aprobado';
+  const l = JSON.parse((await tool({ gateway: `http://${host}`, classic: 'true' })).salida);
+  assert.equal(l.linked, true, JSON.stringify(l));
+  const mal = JSON.parse((await tool({ gateway: `http://${host}`, classic: 'yes' })).salida);
+  assert.equal(mal.error, 'bad_argument_value', JSON.stringify(mal)); assert.equal(G.iniciar.length, 2, 'nada pedido');
+  const { DEFS_MAS } = await import('../src/mas.mjs');
+  const def = DEFS_MAS.find((x) => x.name === 'link_account');
+  assert.deepEqual(def.inputSchema.properties.classic.enum, ['true']); assert.match(def.inputSchema.properties.classic.description, /Never on your own/);
+});

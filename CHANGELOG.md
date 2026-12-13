@@ -20,6 +20,8 @@
 - An assistant linked with one click (no code) only connects and tests: paying, the subscription portal, team invitations and
   cancelling answer 403 `necesita_correo_del_titular`. The tools say so plainly in the person's language (the account holder does it
   from their Nonimo email or their own «Your Gateway» page), with `needs_account_holder_email` and «do not retry» for the assistant.
+- `link_account` with `classic: "true"` asks for the classic link with a 6-letter code, as in 0.2.6: offered only when the person asks
+  to invite their team.
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
   pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
   The key is detected by itself, then the test, and only then what to change in the app.
