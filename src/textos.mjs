@@ -1559,6 +1559,60 @@ const NUEVOS_027 = {
 };
 for (const [l, t] of Object.entries(NUEVOS_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
 
+// (0.2.7, correcciones del contrato tras la revisión del Worker) Un enlace hecho sin código (testigo recortado) no puede pagar, gestionar la
+// suscripción, invitar ni pedir la baja: 403 `necesita_correo_del_titular`. Lo dice en llano, y dónde lo hace el titular.
+const TITULAR_027 = {
+  "en": {
+    "tit_pagar": "For security, only the account holder can confirm a payment, not me. If that is you, pay directly on your “{pagina}” page or from your Nonimo email; otherwise, ask the account holder to do it.",
+    "tit_gestionar": "For security, only the account holder can manage the subscription (plan, card and invoices), not me. If that is you, do it on your “{pagina}” page or from your Nonimo email; otherwise, ask the account holder to do it.",
+    "tit_invitar": "For security, only the account holder can confirm team invitations, so I have not sent any. If that is you, do it on your “{pagina}” page or from your Nonimo email; otherwise, ask the account holder to do it.",
+    "tit_pedir_baja": "For security, only the account holder can confirm a cancellation, so nothing has changed. If that is you, do it on your “{pagina}” page or from your Nonimo email; otherwise, ask the account holder to do it."
+  },
+  "es": {
+    "tit_pagar": "Por seguridad, el pago solo lo puede confirmar el titular de la cuenta, no yo. Si eres tú, paga directamente en tu página «{pagina}» o desde tu correo de Nonimo; si no, pídeselo al titular.",
+    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si eres tú, hazlo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pídeselo al titular.",
+    "tit_invitar": "Por seguridad, las invitaciones al equipo solo las puede confirmar el titular de la cuenta, así que no he enviado ninguna. Si eres tú, hazlo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pídeselo al titular.",
+    "tit_pedir_baja": "Por seguridad, la baja solo la puede confirmar el titular de la cuenta, así que no ha cambiado nada. Si eres tú, hazlo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pídeselo al titular."
+  },
+  "es-vos": {
+    "tit_pagar": "Por seguridad, el pago solo lo puede confirmar el titular de la cuenta, no yo. Si sos vos, pagá directamente en tu página «{pagina}» o desde tu correo de Nonimo; si no, pedíselo al titular.",
+    "tit_gestionar": "Por seguridad, la suscripción (plan, tarjeta y facturas) solo la puede gestionar el titular de la cuenta, no yo. Si sos vos, hacelo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pedíselo al titular.",
+    "tit_invitar": "Por seguridad, las invitaciones al equipo solo las puede confirmar el titular de la cuenta, así que no envié ninguna. Si sos vos, hacelo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pedíselo al titular.",
+    "tit_pedir_baja": "Por seguridad, la baja solo la puede confirmar el titular de la cuenta, así que no cambió nada. Si sos vos, hacelo en tu página «{pagina}» o desde tu correo de Nonimo; si no, pedíselo al titular."
+  },
+  "de": {
+    "tit_pagar": "Aus Sicherheitsgründen kann nur der Kontoinhaber eine Zahlung bestätigen, nicht ich. Wenn Sie das sind, bezahlen Sie direkt auf Ihrer Seite „{pagina}“ oder über Ihre Nonimo-E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_gestionar": "Aus Sicherheitsgründen kann nur der Kontoinhaber das Abonnement verwalten (Tarif, Karte und Rechnungen), nicht ich. Wenn Sie das sind, erledigen Sie es auf Ihrer Seite „{pagina}“ oder über Ihre Nonimo-E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_invitar": "Aus Sicherheitsgründen kann nur der Kontoinhaber Einladungen ins Team bestätigen, daher habe ich keine verschickt. Wenn Sie das sind, erledigen Sie es auf Ihrer Seite „{pagina}“ oder über Ihre Nonimo-E-Mail; andernfalls bitten Sie den Kontoinhaber darum.",
+    "tit_pedir_baja": "Aus Sicherheitsgründen kann nur der Kontoinhaber eine Kündigung bestätigen, daher wurde nichts geändert. Wenn Sie das sind, erledigen Sie es auf Ihrer Seite „{pagina}“ oder über Ihre Nonimo-E-Mail; andernfalls bitten Sie den Kontoinhaber darum."
+  },
+  "fr": {
+    "tit_pagar": "Pour des raisons de sécurité, seul le titulaire du compte peut confirmer un paiement, pas moi. Si c’est vous, payez directement sur votre page « {pagina} » ou depuis votre e-mail Nonimo ; sinon, demandez-le au titulaire.",
+    "tit_gestionar": "Pour des raisons de sécurité, seul le titulaire du compte peut gérer l’abonnement (formule, carte et factures), pas moi. Si c’est vous, faites-le sur votre page « {pagina} » ou depuis votre e-mail Nonimo ; sinon, demandez-le au titulaire.",
+    "tit_invitar": "Pour des raisons de sécurité, seul le titulaire du compte peut confirmer les invitations à l’équipe : je n’en ai donc envoyé aucune. Si c’est vous, faites-le sur votre page « {pagina} » ou depuis votre e-mail Nonimo ; sinon, demandez-le au titulaire.",
+    "tit_pedir_baja": "Pour des raisons de sécurité, seul le titulaire du compte peut confirmer une résiliation : rien n’a donc changé. Si c’est vous, faites-le sur votre page « {pagina} » ou depuis votre e-mail Nonimo ; sinon, demandez-le au titulaire."
+  },
+  "it": {
+    "tit_pagar": "Per sicurezza, solo il titolare dell’account può confermare un pagamento, non io. Se sei tu, paga direttamente nella tua pagina «{pagina}» o dalla tua email di Nonimo; altrimenti chiedilo al titolare.",
+    "tit_gestionar": "Per sicurezza, solo il titolare dell’account può gestire l’abbonamento (piano, carta e fatture), non io. Se sei tu, fallo nella tua pagina «{pagina}» o dalla tua email di Nonimo; altrimenti chiedilo al titolare.",
+    "tit_invitar": "Per sicurezza, solo il titolare dell’account può confermare gli inviti al team, quindi non ne ho inviato nessuno. Se sei tu, fallo nella tua pagina «{pagina}» o dalla tua email di Nonimo; altrimenti chiedilo al titolare.",
+    "tit_pedir_baja": "Per sicurezza, solo il titolare dell’account può confermare una disdetta, quindi non è cambiato niente. Se sei tu, fallo nella tua pagina «{pagina}» o dalla tua email di Nonimo; altrimenti chiedilo al titolare."
+  },
+  "pt": {
+    "tit_pagar": "Por segurança, só o titular da conta pode confirmar um pagamento, não eu. Se for você, pague diretamente na sua página «{pagina}» ou a partir do seu e-mail do Nonimo; caso contrário, peça ao titular.",
+    "tit_gestionar": "Por segurança, só o titular da conta pode gerir a subscrição (plano, cartão e faturas), não eu. Se for você, faça-o na sua página «{pagina}» ou a partir do seu e-mail do Nonimo; caso contrário, peça ao titular.",
+    "tit_invitar": "Por segurança, só o titular da conta pode confirmar os convites para a equipa, por isso não enviei nenhum. Se for você, faça-o na sua página «{pagina}» ou a partir do seu e-mail do Nonimo; caso contrário, peça ao titular.",
+    "tit_pedir_baja": "Por segurança, só o titular da conta pode confirmar um cancelamento, por isso nada mudou. Se for você, faça-o na sua página «{pagina}» ou a partir do seu e-mail do Nonimo; caso contrário, peça ao titular."
+  },
+  "pt-br": {
+    "tit_pagar": "Por segurança, só o titular da conta pode confirmar um pagamento, não eu. Se for você, pague direto na sua página “{pagina}” ou pelo seu e-mail do Nonimo; se não, peça ao titular.",
+    "tit_gestionar": "Por segurança, só o titular da conta pode gerenciar a assinatura (plano, cartão e faturas), não eu. Se for você, faça isso na sua página “{pagina}” ou pelo seu e-mail do Nonimo; se não, peça ao titular.",
+    "tit_invitar": "Por segurança, só o titular da conta pode confirmar os convites para a equipe, então não enviei nenhum. Se for você, faça isso na sua página “{pagina}” ou pelo seu e-mail do Nonimo; se não, peça ao titular.",
+    "tit_pedir_baja": "Por segurança, só o titular da conta pode confirmar um cancelamento, então nada mudou. Se for você, faça isso na sua página “{pagina}” ou pelo seu e-mail do Nonimo; se não, peça ao titular."
+  }
+};
+for (const [l, t] of Object.entries(TITULAR_027)) Object.assign({ en: EN, es: ES, 'es-vos': ES_VOS, de: DE, fr: FR, it: IT, pt: PT, 'pt-br': PT_BR }[l], t);
+
 /** The REAL names the person sees, by market (as `lenguaDelServidor` gives it), from the deployed Worker (nonimo-web orq53-salida 888113a):
  *  [«Tu Gateway» page title, its confirm button, the subject of the email «Conecta tu asistente»]. The email goes in the ACCOUNT's market. */
 export const NOMBRES_DEL_MERCADO = Object.freeze({

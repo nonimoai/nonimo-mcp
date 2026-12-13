@@ -37,7 +37,8 @@ export const CODIGOS_W = ['ok', 'pendiente', 'despacio', 'caducado', 'ya_usado',
   'correo_no_valido', 'campo_desconocido', 'accion_desconocida', 'sin_derecho', 'no_listo', 'claves_ya_vistas', 'en_curso', 'ya_pagado', 'pago_en_curso',
   'plan_invalido', 'sin_ficha', 'sin_factura', 'id_invalido', 'paddle_no_contesta', 'destino_invalido', 'proveedor_desconocido', 'destino_de_otro_proveedor',
   'destino_fuera_de_la_ue', 'destino_claude_no_disponible', 'destino_no_disponible', 'tope_intentos', 'tope_regenerar', 'usa_dar_de_baja', 'azure', 'falta_tarjeta',
-  'enterprise_by_contact', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout', 'sin_estado_persistente'];
+  'enterprise_by_contact', 'precio_con_prueba', 'cobro_real_cerrado', 'json_invalido', 'unreachable', 'timeout', 'sin_estado_persistente',
+  'necesita_correo_del_titular'];
 const ESTADOS_ALOJADO = ['ninguno', 'creando', 'listo', 'en_uso', 'actualizando', 'borrando', 'borrado', 'fallo', 'parado', 'caducado'];
 const W = (v) => codigo(codigoDelWorker(v), CODIGOS_W);
 
@@ -139,8 +140,16 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
   return { gw: g, w, base, sinGatewayEnElProyecto: !gw, correo: leerCorreoDeLaCuenta(ctx.env, g) };
 }
 /** A Worker answer that says the token is gone (expired, revoked, keys regenerated): forget it here too. */
-export function errorDeCuenta(ctx, h, gw, r) {
+/** (0.2.7) What the account holder does themselves when this assistant was linked with no code (the Worker's trimmed agent token). */
+const LO_HACE_EL_TITULAR = Object.freeze({ pagar: 'tit_pagar', gestionar: 'tit_gestionar', invitar: 'tit_invitar', pedir_baja: 'tit_pedir_baja' });
+export function errorDeCuenta(ctx, h, gw, r, accion = null) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
+  // (0.2.7, correcciones del contrato) A link made with ONE click (no code) only connects and tests: paying, managing the subscription,
+  // inviting and cancelling are confirmed by the account holder (their Nonimo email, or their own «Your Gateway» page). Said plainly,
+  // never retried, and nothing else tried to get around it.
+  if (r.codigo === 403 && e === 'necesita_correo_del_titular') return h.mal(ctx, 'needs_account_holder_email', { http: 403, nothing_changed: true, retry: false,
+    tell_the_person: paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar'),
+    next: 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. The account holder does this from their Nonimo email or on their own "Your Gateway" page.' });
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: paraLaPersona(ctx, 'err_not_available_yet') });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited') });
@@ -559,7 +568,7 @@ export const H_MAS = {
       if (!c.r) {
         const r = await c.w('pagar', { plan: plan ?? 'a' });
         if (r.codigo === 409 && W(r.json?.error ?? r.json?.motivo) === 'ya_pagado') return h.mal(ctx, 'already_paid', { next: 'billing with action portal to change the card; to change plan, email support@nonimo.ai.' });
-        if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r);
+        if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r, 'pagar');
         url = r.json?.url;
       } else {
         // Without an account link: the Gateway's own "Add payment" (it proves its licence to Nonimo; plan is the licence's).
@@ -575,7 +584,7 @@ export const H_MAS = {
     if (c.r) return c.r;
     if (accion === 'portal') {
       const r = await c.w('gestionar');
-      if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r);
+      if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r, 'gestionar');
       const a = await abrirOMandar(ctx, h, c, r.json?.url, 'portal', { que: 'portal' });
       return h.res(ctx, { ok: !a.error, ...a, what: 'Paddle customer portal: plan, card, invoices and cancel at Paddle.' }, Boolean(a.error));
     }
@@ -635,7 +644,7 @@ export const H_MAS = {
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'cancel_subscription')) return h.mal(ctx, 'rate_limited_here');
     const r = await c.w('pedir_baja');
-    if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r);
+    if (r.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, r, 'pedir_baja');
     return h.res(ctx, { ok: true, confirmed_by: conf.via, email_sent_to: 'the account holder', valid_minutes: 60, note: 'The email has two links: cancel the subscription (a trial ends now; a paid plan at the end of the period) or delete the Gateway and its data now. Apps stop working once the Gateway is deleted.' });
   },
 
@@ -986,7 +995,7 @@ async function invitar(ctx, args, h, k) {
   const usadas = (Array.isArray(L1.json?.personas) ? L1.json.personas : []).filter((q) => q?.estado !== 'waiting').length;
   const plazas = L1.codigo === 200 && Number.isInteger(tope) && tope >= 1 && tope <= 1000 && usadas <= tope ? { plazas: { usadas, total: tope } } : {};
   const env = await c.w('invitar', { invitaciones, ...plazas });
-  if (env.codigo !== 200) { for (const x of nuevos.keys()) await devolver(x); return errorDeCuenta(ctx, h, c.gw, env); }   // eslint-disable-line no-await-in-loop
+  if (env.codigo !== 200) { for (const x of nuevos.keys()) await devolver(x); return errorDeCuenta(ctx, h, c.gw, env, 'invitar'); }   // eslint-disable-line no-await-in-loop
   const enviados = (Array.isArray(env.json?.enviados) ? env.json.enviados : []).map(String).filter((x) => validos.includes(x));
   for (const f of (Array.isArray(env.json?.fallidos) ? env.json.fallidos : [])) {
     const x = validos.includes(String(f?.correo)) ? String(f.correo) : null;

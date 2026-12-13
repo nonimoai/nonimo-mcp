@@ -16,6 +16,10 @@
   (exit 3) without asking Nonimo, and the code keeps its 15 minutes.
 - «Too soon» from Nonimo when asking (429 `despacio` with `intervalo`) is a short quiet wait (exit 2, run it again), not «try in an
   hour». The pending request belongs to one folder (and one named assistant): another folder is its own card.
+  `intervalo` is always read as seconds (1 to 600). An older `tope` with an `intervalo` on this path is the same quiet wait.
+- An assistant linked with one click (no code) only connects and tests: paying, the subscription portal, team invitations and
+  cancelling answer 403 `necesita_correo_del_titular`. The tools say so plainly in the person's language (the account holder does it
+  from their Nonimo email or their own «Your Gateway» page), with `needs_account_holder_email` and «do not retry» for the assistant.
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
   pastes it in that same card: nothing is opened (the panel is plan B, `tool open_panel`). Otherwise the panel opens as in 0.2.6.
   The key is detected by itself, then the test, and only then what to change in the app.

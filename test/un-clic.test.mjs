@@ -23,7 +23,7 @@ let servidor, host;
 const G = {};
 // modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
 // recogerFalla: un código HTTP (500, 400…) para recoger; despacio: 429 `despacio` en iniciar (un número = su `intervalo`, null = sin él).
-const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined,
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000, recogerFalla: 0, recogerCuelga: false, despacio: undefined, motivo429: undefined, recortadas: [],
   recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
 reiniciar();
 
@@ -57,6 +57,7 @@ before(async () => {
         }
         if (c.accion === 'avance') return j(200, { ok: true });
         if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
+        if (['gestionar', 'pagar', 'pedir_baja', 'invitar'].includes(c.accion)) { G.recortadas.push(c.accion); return j(403, { ok: false, error: 'necesita_correo_del_titular' }); }
         if (c.accion === 'entrada_panel') return j(200, { ok: true, url: `http://${host}/#entrada=${'E'.repeat(32)}` });
         if (c.accion === 'estado') return j(200, { ok: true, estado: 'en_uso', url_base: `http://${host}/v1` });
         if (c.accion === 'claves') { if (G.vistas) return j(409, { ok: false, error: 'claves_ya_vistas' }); G.vistas = true; return j(200, { ok: true, clave_de_acceso: ACCESO, clave_del_panel: PANEL, url_base: `http://${host}/v1` }); }
@@ -562,4 +563,42 @@ test('revisión M7: la petición pendiente es de ESA carpeta y ese asistente: ot
   assert.equal(G.iniciar.length, 1);
   await tool(q2);
   assert.equal(G.iniciar.length, 2, 'link_account desde otra carpeta: su propia petición');
+});
+
+test('corrección del contrato: testigo recortado → 403 necesita_correo_del_titular en pagar, gestionar, invitar y pedir_baja: en llano, sin reintentar', { timeout: 60000 }, async () => {
+  // Las cuatro acciones, en los 8 idiomas: su propia frase, con el nombre real de «Tu Gateway», y el error claro para el asistente.
+  const { errorDeCuenta } = await import('../src/mas.mjs');
+  const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
+  const h = { mal: (ctx, error, mas) => ({ error, ...mas }) };
+  const r = { codigo: 403, json: { ok: false, error: 'necesita_correo_del_titular' } };
+  const frases = new Set();
+  for (const accion of ['pagar', 'gestionar', 'invitar', 'pedir_baja']) {
+    for (const l of IDIOMAS) {
+      const ll = l === 'es-vos' ? 'es-AR' : l;   // es-vos se elige por la región (es-AR, es-UY)
+      const x = errorDeCuenta({ env: { NONIMO_LANG: ll }, idioma: ll }, h, null, r, accion);
+      assert.equal(x.error, 'needs_account_holder_email'); assert.equal(x.retry, false); assert.equal(x.nothing_changed, true);
+      assert.match(x.next, /Do not retry/);
+      assert.ok(typeof x.tell_the_person === 'string' && x.tell_the_person.length > 60 && !/\{|\}/.test(x.tell_the_person), `${l}.${accion}: ${x.tell_the_person}`);
+      assert.ok(catalogo(l)[`tit_${accion}`] && (l === 'en' || catalogo(l)[`tit_${accion}`] !== catalogo('en')[`tit_${accion}`]), `${l}.tit_${accion} traducida`);
+      frases.add(x.tell_the_person);
+    }
+  }
+  assert.equal(frases.size, 32, 'una frase por acción y por idioma');
+  assert.match(errorDeCuenta({ env: { NONIMO_LANG: 'es' }, idioma: 'es' }, h, null, r, 'pagar').tell_the_person, /^Por seguridad, el pago solo lo puede confirmar el titular de la cuenta, no yo\. Si eres tú, paga directamente en tu página «Tu Gateway»/);
+  // De punta a punta: enlazado con UN clic, billing portal y cancel_subscription → la frase y el error, una sola llamada al Worker cada una.
+  reiniciar();
+  const { h: home, d } = proyecto();
+  const tool = (n, a) => correr('tool', [n, JSON.stringify(a)], { h: home, cwd: d, extra: { NONIMO_TEST_CONFIRM: 'yes' } });
+  await correr('tool', ['link_account', JSON.stringify({ gateway: `http://${host}`, provider: 'openai' })], { h: home, cwd: d });
+  G.estado = 'aprobado';
+  const l2 = JSON.parse((await correr('tool', ['link_account', JSON.stringify({ gateway: `http://${host}`, provider: 'openai' })], { h: home, cwd: d })).salida);
+  assert.equal(l2.linked, true, JSON.stringify(l2));
+  const p = JSON.parse((await tool('billing', { action: 'portal' })).salida);
+  assert.equal(p.error, 'needs_account_holder_email', JSON.stringify(p));
+  assert.match(p.tell_the_person, /^Por seguridad, la suscripción \(plan, tarjeta y facturas\) solo la puede gestionar el titular de la cuenta/);
+  const b = JSON.parse((await tool('cancel_subscription', {})).salida);
+  assert.equal(b.error, 'needs_account_holder_email', JSON.stringify(b));
+  assert.match(b.tell_the_person, /^Por seguridad, la baja solo la puede confirmar el titular de la cuenta, así que no ha cambiado nada\./);
+  assert.deepEqual(G.recortadas, ['gestionar', 'pedir_baja'], 'una llamada por acción, sin reintentos');
+  assert.deepEqual(abiertos(home), [], 'nada abierto');
 });
