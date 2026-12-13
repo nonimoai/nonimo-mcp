@@ -48,7 +48,8 @@
   it is saved, I will test it and carry on by myself.» (the dashboard as plan B when the card does not ask for it); exit 2, run it
   again in silence. The next runs test again every ~15 s within their own time, 30 minutes in all (then exit 3 and no more tries
   until the person says a working key is saved); once it passes, «✓ OpenAI accepted the new key.» and on as always. The provider
-  down, the Gateway out of reach, an ended trial or anything else: one plain sentence and no retries on its own. Over MCP, `test`
+  down, the Gateway out of reach, an ended trial, a subscription cancelled or expired (reactivate it on «Your Gateway», or the
+  account holder; never the trial's words) or anything else: one plain sentence and no retries on its own. Over MCP, `test`
   brings the same sentence (`tell_the_person`) and what to do next. Claude's `authentication_error` counts as a refused key, and an
   unavailable or overloaded provider as a provider that is down.
 - Keys already handed over (`keys_already_shown_once`: another computer, or a new setup on the same Gateway) are no longer an English

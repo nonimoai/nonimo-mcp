@@ -568,6 +568,20 @@ function nombreSeguro(n) { const s = String(n).replace(/[^\p{L}\p{N} ._()-]/gu, 
 function noEsCarpeta(d) { try { return !fs.lstatSync(d).isDirectory(); } catch { return false; } }
 
 /**
+ * (0.2.7, ensayo; quinta revisión M-2) Which plain sentence a failed test gets when it is not about the provider key: the provider down,
+ * the Gateway out of reach, a subscription cancelled or expired (`nonimo_license_*`, `licence`: reactivate it on «Tu Gateway»), a trial
+ * that ended, anything else. `t` = {error, http, reason} as `test` answers.
+ */
+export function fraseDelFallo(t) {
+  const r = String(t.reason ?? '');
+  if (motivoDelFallo(r) === 'proveedor_caido') return 'cf_caido';
+  if (t.error === 'gateway_unreachable' || t.http === 0) return 'cf_gateway';
+  if (r === 'licence' || r.startsWith('nonimo_license')) return 'cf_licencia';
+  if (t.http === 402 || t.error === 'trial_ended' || r === 'trial_ended' || r === 'nonimo_trial_ended') return 'cf_plan';
+  return 'cf_otro';
+}
+
+/**
  * (0.2.7, ensayo) A failed test, in plain words for the person (never only a code), and what the assistant does next: a key the
  * provider refuses (or none) → paste a working one in the card (or the dashboard, plan B) and test again every ~15 s, 30 minutes in
  * all; the provider down, the Gateway out of reach, an ended trial, anything else → one sentence, nothing retried on its own.
@@ -581,8 +595,7 @@ function frasesDelFallo(ctx, gw, prov, http, tipo) {
     return { app_changed: false, tell_the_person: T(lenguaDe(ctx), motivo === 'sin_clave' ? 'cm_falta' : 'cm_gateway', vars) + ' ' + que,
       next: `Do NOT change the app. Show the person tell_the_person exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.${tarjeta ? ' This tool did not open any page. Only if the person prefers their dashboard: open_panel.' : ' Then call open_panel (it opens their dashboard already signed in; say it is open only if it answers opened).'} Then call test with provider ${prov} again every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until it passes; do not ask the person anything meanwhile. If it still fails after that, tell them you stopped waiting and test again only when they say a working key is saved. Once it passes: connect_project says what to change, then finish_connection.` };
   }
-  const plan = http === 402 || /^(licence|trial_ended|nonimo_license|nonimo_trial_ended)/.test(String(tipo));
-  const clave = motivo === 'proveedor_caido' ? 'cf_caido' : (http === 0 ? 'cf_gateway' : (plan ? 'cf_plan' : 'cf_otro'));
+  const clave = fraseDelFallo({ http, reason: tipo });
   return { app_changed: false, tell_the_person: paraLaPersona(ctx, clave, vars), next: 'Do NOT change the app. Show the person tell_the_person exactly as it is. Do not call test again on your own: only when the person asks.' };
 }
 

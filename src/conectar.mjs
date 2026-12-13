@@ -19,7 +19,7 @@
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ejecutar, herramientas, motivoDelFallo } from './herramientas.mjs';
+import { ejecutar, herramientas, motivoDelFallo, fraseDelFallo } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mjs';
 import { NPX } from './version.mjs';
@@ -323,8 +323,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (['clave_mal', 'sin_clave'].includes(motivo)) return esperarUnaClaveBuena(t1, motivo);
     alAsistente('Do NOT change the app: the Gateway test did not pass.');
     alAsistente(`(${t1.error ?? 'error'}${t1.reason ? `, ${t1.reason}` : ''}${t1.hint ? ` — ${t1.hint}` : ''})`);
-    const plan = t1.http === 402 || t1.error === 'trial_ended' || /^(licence|trial_ended|nonimo_license|nonimo_trial_ended)/.test(String(t1.reason ?? ''));
-    const clave = motivo === 'proveedor_caido' ? 'cf_caido' : (t1.error === 'gateway_unreachable' || t1.http === 0 ? 'cf_gateway' : (plan ? 'cf_plan' : 'cf_otro'));
+    const clave = fraseDelFallo(t1);
     alAsistente('Show the person the message below exactly as it is (it is already in their language). Do NOT run this command again on your own: run it again only when the person asks.');
     decir(paraLaPersona(ctx, clave, { prov: nombreDe(prov) }));
     return { salir: fin(clave === 'cf_otro' ? 1 : 3, { ok: false, step: 'test', status: 'test_did_not_pass', reason: motivo, result: t1, next: 'run this same command again only when the person asks' }) };

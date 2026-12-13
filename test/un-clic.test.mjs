@@ -907,8 +907,23 @@ test('ensayo 2: claves ya entregadas (otro equipo) → frase llana con el botón
 
 test('ensayo 1: las frases de cada fallo de la prueba, en los 8 idiomas, traducidas, sin rayas largas', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
-  for (const l of IDIOMAS) for (const c of ['cm_proyecto', 'cm_gateway', 'cm_falta', 'cm_tarjeta', 'cm_panel', 'cm_tope', 'cm_ok', 'cf_caido', 'cf_gateway', 'cf_plan', 'cf_otro']) {
+  for (const l of IDIOMAS) for (const c of ['cm_proyecto', 'cm_gateway', 'cm_falta', 'cm_tarjeta', 'cm_panel', 'cm_tope', 'cm_ok', 'cf_caido', 'cf_gateway', 'cf_plan', 'cf_licencia', 'cf_otro']) {
     if (l !== 'en') assert.notEqual(catalogo(l)[c], catalogo('en')[c], `${l}.${c} traducida`);
     assert.doesNotMatch(catalogo(l)[c], /[—–]|rm -rf/, `${l}.${c}`);
+  }
+});
+
+test('quinta revisión M-2: una suscripción cancelada o caducada tiene su frase (reactivarla en «Tu Gateway» o el titular), no la del periodo de prueba', async () => {
+  const { fraseDelFallo } = await import('../src/herramientas.mjs');
+  const { IDIOMAS, catalogo, texto, nombresDelMercado } = await import('../src/textos.mjs');
+  for (const r of ['nonimo_license_cancelled', 'nonimo_license_expired', 'nonimo_license_not_renewed', 'licence']) assert.equal(fraseDelFallo({ error: 'test_failed', http: 402, reason: r }), 'cf_licencia', r);
+  for (const r of ['nonimo_trial_ended', 'trial_ended']) assert.equal(fraseDelFallo({ error: 'test_failed', http: 402, reason: r }), 'cf_plan', r);
+  assert.equal(fraseDelFallo({ error: 'test_failed', http: 502, reason: 'provider_down' }), 'cf_caido');
+  assert.equal(fraseDelFallo({ error: 'gateway_unreachable' }), 'cf_gateway');
+  assert.equal(fraseDelFallo({ error: 'test_failed', http: 404, reason: 'model' }), 'cf_otro');
+  assert.equal(texto({ NONIMO_LANG: 'es' }, 'cf_licencia', nombresDelMercado({}, 'es')), 'La suscripción de tu Gateway está cancelada o ha caducado, así que no he cambiado nada en tu app. Para reactivarla, entra en «Tu Gateway» (o pídeselo al titular de la cuenta) y luego dímelo y lo vuelvo a probar.');
+  for (const l of IDIOMAS) {
+    assert.match(catalogo(l).cf_licencia, /\{pagina\}/, l);
+    assert.doesNotMatch(catalogo(l).cf_licencia, /periodo de prueba|período de prueba|\btrial\b|Testzeitraum|période d’essai|periodo di prova|período de teste|período experimental|\b(pro|business|enterprise|personal)\b/i, `${l}: ni periodo de prueba ni nombres de plan`);
   }
 });
