@@ -354,7 +354,7 @@ test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin �
 // ───────── Revisión independiente de la rama 0.2.7 ─────────
 const ultimaJson = (x) => JSON.parse(x.salida.trim().split('\n').at(-1));
 
-test('revisión B1: un recoger que falla (500, sin red) NO borra la petición viva ni enseña «Code:»; un 4xx raro la deja, con no_code y salida 1', { timeout: 60000 }, async () => {
+test('revisión B1: un recoger que falla (500, sin red) NO borra la petición viva ni enseña «Code:»; un 4xx raro la deja, con no_code y salida 2 (M-a)', { timeout: 60000 }, async () => {
   reiniciar();
   const { h, d } = proyecto();
   assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
@@ -385,8 +385,11 @@ test('revisión B1: un recoger que falla (500, sin red) NO borra la petición vi
   const r = proyecto();
   assert.equal((await conectar([], { h: r.h, cwd: r.d })).codigo, 2);
   G.recogerFalla = 400;
-  const e = await conectar(['--json'], { h: r.h, cwd: r.d });
-  assert.equal(e.codigo, 1, e.salida);
+  const e = await conectar([], { h: r.h, cwd: r.d });
+  // (segunda revisión M-a) Para la persona sigue siendo la espera («vuelvo a pedirlo yo solo»): salida 2 y relanzar en silencio.
+  assert.equal(e.codigo, 2, e.salida);
+  assert.match(e.salida, /Run exactly the same command again right away, in silence/); assert.doesNotMatch(e.salida, /✗|link_account:/);
+  assert.ok(e.salida.includes(NO_ABRIO));
   assert.deepEqual(sinCodigoNiPagina(e.salida), []); assert.doesNotMatch(e.salida, /undefined/);
   assert.ok(e.salida.includes('No he podido comprobar si hiciste clic.'), e.salida);
   G.recogerFalla = 0;

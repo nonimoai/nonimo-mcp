@@ -340,7 +340,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', nothing_changed: true, tell_the_person: T(tl, 'un_rechazado'),
         next: 'Show the person tell_the_person exactly as it is. Call this tool again (same arguments) only if the person asks you to try again.' }) };
       if (r.codigo === 410 || e === 'caducado') return { si: false, r: caducada() };
-      // (revisión B1) Any other 4xx: this request is given up, as an error of its own (never the code's way); the next call starts a new one.
+      // (revisión B1, M-a) Any other 4xx: this request is given up (never the code's way) and the next call starts a new one by itself:
+      // for the person it is still the wait («I am asking again by myself»), run again in silence.
       if (r.codigo !== 200) return { si: false, r: responder({ ok: false, status: 'confirmation_failed', no_code: true, error: e || 'could_not_check_the_confirmation', http: r.codigo, nothing_changed: true,
         tell_the_person: T(tl, 'un_no_comprobado'),
         next: `Show the person tell_the_person exactly as it is, then call again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };

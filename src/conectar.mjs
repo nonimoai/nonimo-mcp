@@ -175,6 +175,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       }
       if (l.status === 'request_expired') return caducadaSinCodigo(l);
       if (l.status === 'asking_again_soon') return dentroDeUnRato(l);   // (revisión I2) the Worker said «a bit later»: exit 2, quietly
+      if (l.status === 'confirmation_failed' && l.no_code) return dentroDeUnRato(l);   // (revisión M-a) a new request next run: exit 2, quietly
       if (l.status !== 'confirm_on_the_nonimo_page') break;
       // (revisión B1) The code's way only with a real 6-letter code: anything else is an error, never «Code: undefined».
       if (l.no_code || !/^[A-Z]{6}$/.test(String(l.code_to_show_the_person ?? ''))) return fallo('link_account', l);
@@ -305,13 +306,14 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     alAsistente('Run exactly the same command again right away: it waits for the Gateway by itself. Do not ask the person anything.');
     return fin(2, { ok: false, status: 'gateway_not_ready', tell_the_person: l.tell_the_person, next: 'run this same command again right away' });
   }
-  /** (revisión I2) The Worker asked to wait a little before a new request (`despacio` with `intervalo`): exit 2, run it again in silence. */
+  /** (revisión I2, M-a) The Worker asked to wait a little before a new request (`despacio` with `intervalo`), or this request could not be
+   *  checked and the next run asks a new one: exit 2, run it again in silence. */
   function dentroDeUnRato(l) {
     alAsistente('Tell the person, exactly as it is (already in their language):');
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
     alAsistente('Run exactly the same command again right away, in silence: it asks Nonimo again by itself when it may. Do not ask the person anything.');
-    return fin(2, { ok: false, status: 'asking_again_soon', no_code: true, tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
+    return fin(2, { ok: false, status: l.status, no_code: true, tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
   }
   /** (0.2.7) Nobody clicked before the request expired: nothing changed; exit 3, and the next run asks for a new one by itself. */
   function caducadaSinCodigo(l) {
