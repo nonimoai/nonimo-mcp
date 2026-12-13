@@ -377,7 +377,7 @@ export const H_MAS = {
     }
     guardarCuenta(ctx.env, gwT, testigo, p.caduca, correo, base);
     apuntarUltima(ctx.env, gwT, ctx.cwd);
-    if (p.si && p.dispositivo) apuntarAprobada(ctx.env, gwT.id, 'conectar', null, p.dispositivo, base);
+    if (p.si && p.dispositivo) apuntarAprobada(ctx.env, gwT.id, 'conectar', null, p.dispositivo, base, { sinCodigo: p.sinCodigo === true, pegarClave: p.pegarClave === true });
     return h.res(ctx, { ok: true, linked: true, gateway: gwT.base, confirmed_on_the_nonimo_page: p.si === true, valid_until: iso(new Date(Number(p.caduca) || Date.now()).toISOString()), stored: 'in your private config, not in the project',
       next: p.si ? (delProyecto ? 'install_keys (with provider + variable if the project has the provider key): already confirmed on the page, no second question.' : 'install_keys puts the keys in this project (already confirmed on the page).')
         : 'Linked. The next sensitive step asks for one confirmation on the Nonimo page.' });

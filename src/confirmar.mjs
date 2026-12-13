@@ -19,7 +19,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { apiDe, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
-import { api } from './red.mjs';
+import { api, salud } from './red.mjs';
 import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
 import { texto as T, lenguaDelServidor, nombresDelMercado, mercadoDelTitular } from './textos.mjs';
 
@@ -34,6 +34,13 @@ export const limpio = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u200
 export const OPERACIONES = Object.freeze(['poner_clave', 'conectar', 'cambiar_clave', 'anadir_proveedor', 'quitar_proveedor', 'rotar_claves', 'otro_proyecto', 'dar_acceso']);
 const PROVEEDOR_W = Object.freeze({ openai: 'openai', 'azure-openai': 'azure', azure: 'azure', anthropic: 'anthropic', gemini: 'gemini', mistral: 'mistral' });
 export const MINUTOS_DE_LA_APROBACION = 45;
+/** (0.2.7, decisión 27, plan v2 H11) The no-code request lives as long as the Worker says (`caduca_ms`, 60 minutes in the contract), with
+ *  a ceiling of 60 minutes. The old way (the 6-letter code) keeps its 15 minutes. */
+export const MS_TOPE_SIN_CODIGO = 60 * 60000;
+const MS_CON_CODIGO = 15 * 60000;
+/** (0.2.7) `gateway_no_listo`: the Gateway is still being created. Each new `iniciar` spends one of the Worker's 5 per hour, so it is asked
+ *  again only once the Gateway answers /health (and 2 minutes have gone by), or every 10 minutes anyway; after 30 minutes, stop. */
+const MINUTOS_NO_LISTO = Object.freeze({ trasLaSalud: 2, siempre: 10, tope: 30 });
 /** How long one call waits for the confirmation (under the 60 s many assistants give a tool call). */
 export const MS_DE_ESPERA = 45000;
 
@@ -48,6 +55,26 @@ const ALIAS_DEL_ASISTENTE = Object.freeze({ vibe: 'mistral-vibe', 'mistral-vibe'
 export function asistenteCanonico(n) {
   const x = String(n ?? '').trim().slice(0, 60);
   return Object.hasOwn(ALIAS_DEL_ASISTENTE, x.toLowerCase()) ? ALIAS_DEL_ASISTENTE[x.toLowerCase()] : x;
+}
+/**
+ * (0.2.7, plan v2 H5) Which assistant runs this, from the variables its shell tool sets, so the «Tu Gateway» card names it («Cursor wants to
+ * connect…») even when the copied text has no --asistente. ONLY variables checked in code: Vercel's @vercel/detect-agent
+ * (packages/detect-agent/src/index.ts) and, for Gemini CLI, gemini-cli's shellExecutionService.ts (GEMINI_CLI=1). Claude Code first (its
+ * own shell can run inside Cursor's terminal); Cursor last (CURSOR_TRACE_ID is also in Cursor's own terminal). `AI_AGENT` (a name the
+ * tool gives itself) through asistenteCanonico. Windsurf, Mistral Vibe and others: no variable we could check, so nothing is guessed.
+ */
+export function asistenteDelEntorno(env = {}) {
+  const v = (k) => typeof env[k] === 'string' && env[k] !== '' && env[k] !== '0';
+  // AI_AGENT may carry a version after the name (Claude Code: «claude-code_2-1-345_agent»): only the name before it counts.
+  const ia = v('AI_AGENT') ? env.AI_AGENT.trim().toLowerCase().split(/[_\s@/]/)[0] : '';
+  if (/^[a-z0-9.-]{2,40}$/.test(ia)) { const n = asistenteCanonico(ia); return /^github-copilot(-cli)?$/.test(n) ? 'github-copilot' : n; }
+  if (v('CLAUDECODE') || v('CLAUDE_CODE')) return 'claude-code';
+  if (v('ANTIGRAVITY_AGENT')) return 'antigravity';
+  if (v('GEMINI_CLI')) return 'gemini-cli';
+  if (v('CODEX_SANDBOX') || v('CODEX_CI') || v('CODEX_THREAD_ID')) return 'codex';
+  if (v('COPILOT_MODEL') || v('COPILOT_ALLOW_ALL') || v('COPILOT_GITHUB_TOKEN')) return 'github-copilot';
+  if (v('CURSOR_AGENT') || env.CURSOR_EXTENSION_HOST_ROLE === 'agent-exec' || v('CURSOR_TRACE_ID')) return 'cursor';
+  return null;
 }
 /** (0.2.5, revisión de 782abfa) What the person reads BEFORE the code: exactly what it authorises. The Worker's operation is coarser
  *  (`quitar_proveedor` also covers removing only the key; `rotar_claves` revoking an app; `dar_acceso` removing a person), so the sentence
@@ -100,11 +127,16 @@ export function aprobadaEnLaPagina(env, gwId, op, proveedor = null) {
   const a = vivos(leerJ(fAprobadas(env)));
   return Object.values(a).find((x) => x.gw === gwId && cubre(x.op, op) && (!x.prov || !proveedor || x.prov === proveedor)) ?? null;
 }
-export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null) {
+export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null, { sinCodigo = false, pegarClave = false } = {}) {
   const a = vivos(leerJ(fAprobadas(env)));
-  a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: prov ?? null, dispositivo, api: base, hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
+  a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: prov ?? null, dispositivo, api: base, ...(sinCodigo ? { sc: true } : {}), ...(pegarClave ? { pk: true } : {}),
+    hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
   escribirJ(fAprobadas(env), a);
 }
+/** (0.2.7, decisión 27, plan v2 H1) This Gateway was just linked with ONE click on the «Tu Gateway» card AND the Worker said that card asks
+ *  for the provider key (`pegar_clave: true` in the 200 of `recoger`): then the connector does not open the panel for the key (the panel
+ *  stays as plan B). `pegar_clave: false`, or a Worker that does not send it: the panel opens, as in 0.2.6. */
+export const tarjetaPideLaClave = (env, gwId) => Object.values(vivos(leerJ(fAprobadas(env)))).some((x) => x.gw === gwId && x.sc === true && x.pk === true);
 /** The pending page request with this key, or null. */
 export const leerPendienteDeLaPagina = (env, clave) => vivos(leerJ(fPendientes(env)))[clave] ?? null;
 /** Forget every approval (and pending request) of one Gateway: forget_gateway, unlink. */
@@ -148,12 +180,18 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
 
 /**
  * Start or collect a page confirmation. `clave` identifies the request (same arguments = same request = same code).
- * Returns `{si:true, via, testigo?, caduca?, gwDelTestigo?}`, or `{si:false, r}` with the answer for the assistant.
+ * Returns `{si:true, via, testigo?, caduca?, gwDelTestigo?, sinCodigo?}`, or `{si:false, r}` with the answer for the assistant.
+ *
+ * (0.2.7, decisión 27) To CONNECT (`op` conectar) it first asks with `sin_codigo: true`: a Worker that knows it answers with no code at
+ * all, and the account holder approves with ONE click («Sí, conectar») on the «Tu Gateway» card they already have open; if nobody clicks
+ * in about 2 minutes, `recoger` makes the Worker send the backup email (`correo_respaldo: true` once it is out). Nothing is opened here
+ * for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
+ * again without it: the 6-letter code, exactly as 0.2.6. Any other operation keeps the code (the card only says «wants to connect»).
  */
 export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
-  const ya = pend[clave];
+  let ya = pend[clave];
   const base = apiDe(env, gw ? leerApiDeLaCuenta(env, gw) : null);
   if (!base) return { si: false, r: responder({ ok: false, error: 'api_not_allowed' }, true) };
   // (ORQ-52) ONE stop for the person: the code in the chat, the Nonimo page already open in their browser (when the Worker names it),
@@ -167,26 +205,63 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // (0.2.5, segunda revisión) With the holder's `lengua` the page, its button and the email are all in THAT language (the email opens the page).
   const nombresPara = (p) => (p.mercado ? nombresDelMercado({}, p.mercado) : nombresDeLaPersona);
   const nombres = nombresDeLaPersona;
-  const mostrar = (p, esperando = false) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
-    expires_in_minutes: Math.max(1, Math.round((p.hasta - Date.now()) / 60000)),
+  const minutos = (p) => Math.max(1, Math.round((p.hasta - Date.now()) / 60000));
+  // (0.2.7) The no-code way: the SAME sentence in every turn (some assistants clear what they showed before), with the backup email
+  // spoken of as on its way until the Worker says it went out. Never a code, and never «I opened a page»: nothing is opened.
+  const SIN_ABRIR = 'This tool did not open any page: never say you opened anything.';
+  const mostrarSinCodigo = (p, esperando) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', no_code: true, waiting: esperando, page_opened: false,
+    backup_email_sent: p.respaldo === true, expires_in_minutes: minutos(p),
+    tell_the_person: T(tl, p.respaldo ? (p.mercado ? 'un_correo' : 'un_correo_sin') : 'un_dos', nombresPara(p)),
+    next: `Show the person tell_the_person exactly as it is (it is already in their language), now and again after every call (show it again even if you already did). Then call this tool again right away with the SAME arguments: it waits for the click. There is no code. ${SIN_ABRIR} Do not ask the person anything and never ask them to tell you when they have clicked.` });
+  const mostrar = (p, esperando = false) => (p.sinCodigo ? mostrarSinCodigo(p, esperando) : responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
+    expires_in_minutes: minutos(p),
     summary: resumen ? limpio(resumen) : undefined,
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
     // (0.2.5, Antigravity 2) When the code is not for connecting, the person reads first what it authorises.
     tell_the_person: [FRASES_DEL_CODIGO.includes(p.frase) ? T(tl, `cod_op_${p.frase}`) : null, T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
-    next: esperando
+    // (0.2.7) The 13-dic test: an assistant said «I have opened a page» when nothing was opened. Said plainly whenever nothing was.
+    next: (esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
-      : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.' });
+      : 'Show the person tell_the_person exactly as it is (it is already in their language, with the code) in the chat, then call this tool again right away with the SAME arguments: it waits for the confirmation. On "Your Gateway" there is no box to type the code: the person only compares it and clicks confirm. Never ask the person to tell you when they have confirmed. Never open the email or the page yourself and never type the code anywhere.')
+      + (p.abierta === true ? '' : ` ${SIN_ABRIR}`) }));
+  const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const esperaDeEstaLlamada = () => Math.min(Date.now() + (Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA),
+    Number.isFinite(ctx.plazo) ? ctx.plazo : Infinity);
+  // (0.2.7) `gateway_no_listo` kept from an earlier call: wait for the Gateway (its /health, free) and ask the Worker again only when it
+  // is worth one of its starts. Then this call goes on as a new request.
+  if (ya?.noListo) {
+    const MIN = env.NODE_TEST_CONTEXT && Number(env.NONIMO_TEST_MINUTE_MS) > 0 ? Number(env.NONIMO_TEST_MINUTE_MS) : 60000;
+    const noListo = (extra = {}) => responder({ ok: false, status: 'gateway_not_ready', waiting: true, ...extra,
+      tell_the_person: T(tl, 'un_no_listo'),
+      next: `Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it keeps waiting for the Gateway by itself. ${SIN_ABRIR} Do not ask the person anything.` });
+    if (Date.now() - ya.desde >= MINUTOS_NO_LISTO.tope * MIN) {
+      delete pend[clave]; escribirJ(fPendientes(env), pend);
+      return { si: false, r: responder({ ok: false, status: 'gateway_not_ready', error: 'gateway_not_ready_yet', waiting: false, stopped: true, nothing_changed: true,
+        tell_the_person: T(tl, 'un_no_listo_tope'),
+        next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: call it again (same arguments) when the person says the Nonimo email arrived. ${SIN_ABRIR}` }, true) };
+    }
+    const hasta = esperaDeEstaLlamada();
+    const paso = env.NODE_TEST_CONTEXT && Number(env.NONIMO_POLL_MS) > 0 ? Number(env.NONIMO_POLL_MS) : 5000;
+    for (;;) {
+      const desdeElUltimo = Date.now() - ya.ultimoInicio;
+      const listo = desdeElUltimo >= MINUTOS_NO_LISTO.trasLaSalud * MIN && gw?.base && (await salud(gw)).codigo === 200;   // eslint-disable-line no-await-in-loop
+      if (listo || desdeElUltimo >= MINUTOS_NO_LISTO.siempre * MIN) break;
+      if (Date.now() + paso > hasta) return { si: false, r: noListo() };
+      await dormir(paso);   // eslint-disable-line no-await-in-loop
+    }
+    ya = null;   // ask again (below), keeping when the wait started
+    ctx = { ...ctx, desdeNoListo: pend[clave].desde };
+  }
   if (ya) {
     ctx.secretos?.apuntar?.(ya.dispositivo);
-    const espera = Number(env.NONIMO_LINK_WAIT_MS) > 0 && env.NODE_TEST_CONTEXT ? Number(env.NONIMO_LINK_WAIT_MS) : MS_DE_ESPERA;
     // (0.2.5, revisión) `conectar` gives ONE deadline per run (ctx.plazo): this wait never goes past it.
-    const hasta = Math.min(Date.now() + espera, Number.isFinite(ctx.plazo) ? ctx.plazo : Infinity);
+    const hasta = esperaDeEstaLlamada();
     // (0.2.5, prueba de extremo a extremo) The Worker allows one pick-up every `intervalo` seconds (gwagente.js: 5 s, else 429 `despacio`),
     // and the last pick-up of the previous run may be < 1 s ago: wait for the gap BEFORE the first pick-up of each run, and remember when.
+    // (0.2.7) Keep picking up while waiting: in the no-code way the Worker sends the backup email from a pick-up (≥ 2 minutes pending).
     const hueco = () => (env.NODE_TEST_CONTEXT && Number(env.NONIMO_PICKUP_MS) > 0 ? Number(env.NONIMO_PICKUP_MS)
       : (env.NODE_TEST_CONTEXT ? 50 : Math.min(60, Math.max(5, Number(ya.intervalo) || 5)) * 1000 + 500));
-    const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
     const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
     if (falta > 0) {
       if (Date.now() + falta > hasta) return { si: false, r: mostrar(ya, true) };   // no room in this run: still waiting, nothing asked
@@ -198,6 +273,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       const e = String(r.json?.error ?? r.json?.motivo ?? '');
       ya.ultima = Date.now();
       if (Number(r.json?.intervalo) > 0) ya.intervalo = Number(r.json.intervalo);
+      if (r.json?.correo_respaldo === true) ya.respaldo = true;   // (0.2.7) the backup email is out: now it can be spoken of as there
       if (r.codigo === 200 || !['pendiente', 'despacio'].includes(e)) break;
       pend[clave] = ya; escribirJ(fPendientes(env), pend);
       if (Date.now() + hueco() > hasta) break;
@@ -207,6 +283,17 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // 409 `pendiente` and 429 `despacio` (asked too soon) both mean «not confirmed yet»: keep waiting (exit 2), never an error.
     if ((r.codigo === 409 || r.codigo === 429) && ['pendiente', 'despacio'].includes(e)) return { si: false, r: mostrar(ya, true) };
     delete pend[clave]; escribirJ(fPendientes(env), pend);
+    if (ya.sinCodigo) {
+      // (0.2.7) Each way out of the no-code wait, with the next step in plain words.
+      if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', nothing_changed: true, tell_the_person: T(tl, 'un_rechazado'),
+        next: 'Show the person tell_the_person exactly as it is. Call this tool again (same arguments) only if the person asks you to try again.' }) };
+      if (r.codigo === 410 || e === 'caducado') return { si: false, r: responder({ ok: false, status: 'request_expired', error: 'connection_request_expired', nothing_changed: true, stopped: true,
+        tell_the_person: T(tl, 'un_caducado', nombresPara(ya)),
+        next: `Show the person tell_the_person exactly as it is. Do not call this tool again on your own: when the person says they are ready, call it again with the same arguments; it asks for a new one by itself (no code). ${SIN_ABRIR}` }, true) };
+      if (r.codigo !== 200) return { si: false, r: responder({ ok: false, status: 'confirm_on_the_nonimo_page', error: e || 'could_not_check_the_confirmation', nothing_changed: true, waiting: false,
+        tell_the_person: T(tl, 'un_no_comprobado'),
+        next: `Show the person tell_the_person exactly as it is, then call this tool again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };
+    }
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: T(tl, 'cod_rechazado') }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
       tell_the_person: T(tl, e === 'caducado' ? 'cod_caducado' : 'cod_no_comprobado'),
@@ -217,8 +304,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // code: `confirmado_en_la_pagina` is then false. The account holder still typed THIS code on the page their Nonimo email opened,
     // so it is their yes; never a hard stop here. `via` says which kind it was.
     const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
-    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base);
-    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo };
+    const marcas = { sinCodigo: ya.sinCodigo === true, pegarClave: ya.sinCodigo === true && r.json?.pegar_clave === true };
+    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base, marcas);
+    return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, ...marcas };
   }
   // A new request. The Worker's `gateway` is the id of `<id>.gw.nonimo.ai`.
   const lengua = lenguaDelServidor(env, ctx.idioma);
@@ -228,24 +316,44 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     operacion: op, ...(PROVEEDOR_W[proveedor] ? { proveedor: PROVEEDOR_W[proveedor] } : {}), ...(claveEnProyecto === true ? { clave_en_proyecto: true } : {}),
     ...(Array.isArray(cambia) && cambia.length ? { cambia: cambia.slice(0, 4).map((x) => path.basename(String(x))) } : {}) };
   if (ctx.cabePregunta && !ctx.cabePregunta()) return { si: false, r: responder({ ok: false, error: 'too_many_questions_today', tell_the_person: T(tl, 'tope_hoy', nombres) }, true) };
-  const r = await api(base).post('/v1/gwagente', cuerpo);
-  const e = String(r.json?.error ?? r.json?.motivo ?? '');
+  // (0.2.7, decisión 27) Connecting asks with no code first (always the boolean true: anything else is 400 campo_invalido).
+  const sinCodigoPedido = op === 'conectar';
+  let r = await api(base).post('/v1/gwagente', sinCodigoPedido ? { ...cuerpo, sin_codigo: true } : cuerpo);
+  let e = String(r.json?.error ?? r.json?.motivo ?? '');
+  // A Worker from before decision 27 refuses the unknown field: the same request again without it = the 6-letter code, as in 0.2.6.
+  if (sinCodigoPedido && r.codigo === 400 && e === 'campo_desconocido') { r = await api(base).post('/v1/gwagente', cuerpo); e = String(r.json?.error ?? r.json?.motivo ?? ''); }
   if (r.codigo === 422 && e === 'correo_no_valido') {
     // (gap, POSPAGO-GW) This Nonimo server still needs the account holder's email to find the account. Asked ONCE; saved with the link.
     return { si: false, r: responder({ ok: false, error: 'account_email_needed_once', hint: 'Ask the person once for the email their Gateway was created with, then call link_account with gateway and email. It is never asked again on this computer.' }, true) };
   }
   if (r.codigo === 429) return { si: false, r: responder({ ok: false, error: 'rate_limited', tell_the_person: T(tl, 'tope_hora', nombres) }, true) };
-  if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || !/^[A-Z]{6}$/.test(String(r.json?.codigo))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
+  if (sinCodigoPedido && r.codigo === 409 && e === 'gateway_no_listo') {
+    // (0.2.7) The Gateway is still being created: no email, no code. Wait for it (above) and ask again when it is worth it.
+    const desde = Number(ctx.desdeNoListo) || Date.now();
+    pend[clave] = { noListo: true, desde, ultimoInicio: Date.now(), gw: gw?.id ?? null, hasta: desde + 2 * MINUTOS_NO_LISTO.tope * 60000 + 3600000 };
+    escribirJ(fPendientes(env), pend);
+    return { si: false, r: responder({ ok: false, status: 'gateway_not_ready', waiting: false,
+      tell_the_person: T(tl, 'un_no_listo'),
+      next: 'Show the person tell_the_person exactly as it is, now and after every call. Then call this tool again right away with the SAME arguments: it waits for the Gateway by itself. This tool did not open any page: never say you opened anything. Do not ask the person anything.' }) };
+  }
+  // (0.2.7) `sin_codigo: true` in the answer = the no-code way; a `codigo` that still comes with it is ignored and never shown.
+  const sinCodigo = sinCodigoPedido && r.codigo === 200 && r.json?.sin_codigo === true;
+  if (r.codigo !== 200 || !/^[0-9a-f]{64}$/.test(String(r.json?.dispositivo)) || (!sinCodigo && !/^[A-Z]{6}$/.test(String(r.json?.codigo)))) return { si: false, r: responder({ ok: false, error: e || 'could_not_ask_nonimo', http: r.codigo }, true) };
   ctx.secretos?.apuntar?.(r.json.dispositivo);
   // The API this Gateway lives in, as the Worker names it (closed list). NONIMO_API (tests, self-hosted) and NONIMO_REGION (set by the
   // person when they installed the connector) win: a Worker that does not know who the customer is yet (asked by email) must not move
   // a European or Australian customer to api.nonimo.ai.
   const region = Object.hasOwn(API_DE_LA_REGION, String(env.NONIMO_REGION ?? '')) ? API_DE_LA_REGION[env.NONIMO_REGION] : null;
   const apiRespuesta = env.NONIMO_API ? base : region ?? (typeof r.json.api === 'string' && APIS.includes(r.json.api) ? r.json.api : base);
-  const p = { dispositivo: r.json.dispositivo, codigo: r.json.codigo, intervalo: Number(r.json.intervalo) || undefined, hasta: Math.min(Number(r.json.caduca_ms) || Date.now() + 15 * 60000, Date.now() + 15 * 60000), gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
+  // (0.2.7) The no-code request lives as long as the Worker says (60 minutes at most); the code keeps its 15 minutes.
+  const caduca = Number(r.json.caduca_ms);
+  const hasta = sinCodigo ? Math.min(caduca > Date.now() ? caduca : Date.now() + MS_TOPE_SIN_CODIGO, Date.now() + MS_TOPE_SIN_CODIGO)
+    : Math.min(caduca || Date.now() + MS_CON_CODIGO, Date.now() + MS_CON_CODIGO);
+  const p = { dispositivo: r.json.dispositivo, codigo: sinCodigo ? null : r.json.codigo, ...(sinCodigo ? { sinCodigo: true } : {}), intervalo: Number(r.json.intervalo) || undefined, hasta, gw: gw?.id ?? null, op, frase: frase ?? (FRASES_DEL_CODIGO.includes(op) ? op : null), prov: PROVEEDOR_W[proveedor] ?? null, api: apiRespuesta, correo: correo ?? null, mercado: mercadoDelTitular(r.json) };
   // (ORQ-52) The page where the person types the code, ONLY as the Worker names it (`pagina`: a Nonimo page, https, never the signed link
   // of the email): opened in their browser, never shown to the assistant. A Worker that does not send it → the email, as before.
-  if (typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }
+  // (0.2.7) Never in the no-code way: the person goes back to the tab they already have.
+  if (!sinCodigo && typeof r.json.pagina === 'string') { const a = await abrirEnlace(env, r.json.pagina, 'confirmar', 'confirmar'); p.abierta = a.opened === true; }
   pend[clave] = p; escribirJ(fPendientes(env), pend);
   return { si: false, r: mostrar(p) };
 }

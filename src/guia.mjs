@@ -47,6 +47,18 @@ export function guiaSinClave(ctx, { prov = null, panel = {}, version = null, pri
 }
 
 /**
+ * (0.2.7, decisión 27) After ONE click on the «Tu Gateway» card (no code), that SAME card asks for the provider key: the connector opens
+ * nothing. The lines for the person: paste it in the card (never in the chat), where to create one (the 5 links), «I carry on». Shown in
+ * every run of the wait (some assistants clear what they showed before). `boton` = the card's button as the person saw it. → { lineas, orden }.
+ */
+export function guiaTarjeta(ctx, { prov = null, boton } = {}) {
+  const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
+  const orden = prov ? [prov, ...Object.keys(PAGINAS_DE_CLAVES).filter((x) => x !== prov)] : Object.keys(PAGINAS_DE_CLAVES);
+  const lineas = [P(prov ? 'uk_pegar' : 'uk_pegar_gen', { prov: prov ? nombreDe(prov) : '', boton }), ...orden.map(lineaDeProveedor), '', P('uk_sigo')];
+  return { lineas, orden };
+}
+
+/**
  * (0.2.6, Antigravity 6) change_provider_key when the OLD key is in the panel and the new one is not in the project: where to replace
  * it (Settings → AI providers → Replace key, the same in panels 0.1.12 and 0.1.13). Nothing to wait for: the panel cannot tell an old
  * key from a new one, so the person says when it is done. → { lineas, orden }.

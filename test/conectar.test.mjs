@@ -716,7 +716,7 @@ test('0.2.5 Antigravity 2 planted reds: the dead end of 3800973, no «your turn�
     ['callejón sin salida (como 3800973)', 'src/mas.mjs', 'if (k.sinClave) {', 'if (false) {'],
     ['sin avisar a la página', 'src/herramientas.mjs', "  await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });", ''],
     ['sin marca para status', 'src/herramientas.mjs', '  marcarEspera(ctx.env, gw.id, prov);', ''],
-    ['sin abrir el panel', 'src/herramientas.mjs', '  const pa = await abrirElPanel(ctx);', '  const pa = {};'],
+    ['sin abrir el panel', 'src/herramientas.mjs', '  const pa = enLaTarjeta ? { opened: false } : await abrirElPanel(ctx);', '  const pa = {};'],
     ['clave ya en el panel ignorada', 'src/herramientas.mjs', '  if (tieneClave) {', '  if (false) {'],
     ['set_provider_key otra vez callejón', 'src/herramientas.mjs', '    if (k.sinClave) {', '    if (false) {'],
     ['sin «he dejado de esperar»', 'src/herramientas.mjs', '    else if (esperaAgotada(marca)) {', '    else if (false) {'],

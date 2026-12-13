@@ -22,11 +22,14 @@ import { Secretos } from './secretos.mjs';
 import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mjs';
 import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
-import { avance } from './confirmar.mjs';
-import { texto as T, lenguaDe, paraLaPersona } from './textos.mjs';
-import { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE, nombreDe, lineaDeProveedor, versionAlMenos, guiaSinClave } from './guia.mjs';
+import { avance, tarjetaPideLaClave, asistenteDelEntorno } from './confirmar.mjs';
+import { texto as T, lenguaDe, paraLaPersona, nombresDelMercado } from './textos.mjs';
+import { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE, nombreDe, lineaDeProveedor, versionAlMenos, guiaSinClave, guiaTarjeta } from './guia.mjs';
 
 export { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE };
+
+/** (0.2.7) The 13-dic test: an assistant said «I opened a page for you» when nothing had been opened. Said in every run that opens nothing. */
+const NO_ABRIO = 'No browser tab was opened. Do NOT say you opened any page.';
 
 /** What the Gateway answers when the ACCESS key (not the provider's) is not valid any more. */
 export const CLAVE_DE_ACCESO_RECHAZADA = Object.freeze(['nonimo_unauthorized', 'nonimo_no_autorizado', 'wrong_key']);
@@ -68,7 +71,7 @@ export function leerOpciones(argv) {
 /** After the 30 minutes, how long the «stopped waiting» mark is kept (no panel opened again, no notice sent again) before a new wait. */
 const HORAS_DE_LA_MARCA_DEL_TOPE = 24;
 /** How long ONE run waits before handing back (under the time many assistants give a shell command), unless --esperar says otherwise. */
-const SEGUNDOS_POR_VUELTA = 50;
+const SEGUNDOS_POR_VUELTA = 90;
 /** Seconds between two looks at the Gateway while waiting for the key. */
 const SEGUNDOS_ENTRE_MIRADAS = 4;
 
@@ -96,16 +99,24 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   if (o.ayuda) { escribir(USO); return 0; }
   const dir = path.resolve(cwd, o.proyecto ?? env.NONIMO_PROJECT_DIR ?? '.');
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { alAsistente(`Project folder not found: ${path.basename(dir)}`); return fin(1, { ok: false, error: 'project_folder_not_found' }); }
-  const asistente = o.asistente ?? (env.CLAUDECODE === '1' ? 'claude-code' : null);
+  // (0.2.7, plan v2 H5) --asistente wins (the copied text may carry it); otherwise the variables the assistant's shell sets.
+  const asistente = o.asistente ?? asistenteDelEntorno(env);
   // (0.2.5, revisión) ONE deadline for this whole run, from now: the confirmation wait (link_account) and the key wait share it.
-  const plazo = Date.now() + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA);
+  const inicio = Date.now();
+  const plazo = inicio + 1000 * (o.esperar !== undefined ? Number(o.esperar) : SEGUNDOS_POR_VUELTA);
   const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistente, idioma: o.idioma ?? null, plazo };
   const P = (clave, vars) => T(lenguaDe(ctx), clave, vars);
   const llamar = async (nombre, args) => {
     const r = await ejecutar(nombre, Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null)), ctx);
     try { return JSON.parse(r.content[0].text); } catch { return { ok: false, error: 'internal_error' }; }
   };
-  const fallo = (paso, r) => { alAsistente(`✗ ${paso}: ${r.error ?? r.status ?? 'error'}${r.hint ? ` — ${r.hint}` : ''}`); return fin(1, { ok: false, step: paso, result: r }); };
+  const fallo = (paso, r) => {
+    alAsistente(`✗ ${paso}: ${r.error ?? r.status ?? 'error'}${r.hint ? ` — ${r.hint}` : ''}`);
+    // (0.2.7) Never a bare code: when the tool has a sentence for the person (declined, limits…), it goes out with what to do next.
+    if (r.tell_the_person) { alAsistente('Show the person this message exactly as it is (it is already in their language):'); decir(r.tell_the_person); }
+    if (r.next) alAsistente(`Next: ${r.next}`);
+    return fin(1, { ok: false, step: paso, result: r });
+  };
   const idiomaParaTerminar = o.idioma ? `--idioma ${o.idioma}` : '--idioma <the person\'s language>';
 
   // Which provider, and the NAME of the variable that holds its key (never the key).
@@ -140,6 +151,9 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   // 1 · Link + keys, unless this project already has them. (POSPAGO 2a) Also when the Gateway REJECTS the access key this project has (keys
   // rotated): the same single confirmation on the Nonimo page, then the Gateway keys again (the NONIMO_ lines, never the provider key).
   // (0.2.5, B-01) The provider is ALWAYS named when linking, so the Nonimo page knows which key the person will need.
+  /** The guided message of src/guia.mjs, as it is (the only lines of it the person reads). */
+  const decirLaGuia = (guia) => { decir(guia.lineas.join('\n')); };
+  const pausa = () => new Promise((ok) => setTimeout(ok, env.NODE_TEST_CONTEXT ? 20 : 250));
   let enEsteFlujo = false;   // this run linked or waited: it may tell the Nonimo page how it goes (never step back a finished page)
   const enlazarYClaves = async (conProv) => {
     enEsteFlujo = true;
@@ -147,16 +161,29 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     let l;
     for (;;) {
       l = await llamar('link_account', enlazar);   // eslint-disable-line no-await-in-loop
+      // (0.2.7, decisión 27) No code: ONE click on the «Tu Gateway» card. The sentence for the person goes out in EVERY run (some
+      // assistants clear what they showed before), and the assistant is told plainly that nothing was opened.
+      if (l.status === 'confirm_on_the_nonimo_page' && l.no_code) {
+        if (l.waiting && Date.now() < plazo && !l.error) { await pausa(); continue; }   // eslint-disable-line no-await-in-loop
+        return esperaSinCodigo(l);
+      }
+      if (l.status === 'gateway_not_ready') {
+        if (l.waiting && !l.stopped && Date.now() < plazo) { await pausa(); continue; }   // eslint-disable-line no-await-in-loop
+        return gatewayNoListo(l);
+      }
+      if (l.status === 'request_expired') return caducadaSinCodigo(l);
       if (l.status !== 'confirm_on_the_nonimo_page') break;
       // (ORQ-52) A NEW code goes to the person at once (the assistant can only show it once this command ends); the next run waits.
       if (!l.waiting) {
         alAsistente(`Code: ${l.code_to_show_the_person}`);
         alAsistente(`Tell the person (already in their language): ${l.tell_the_person}`);
+        if (!l.page_opened) alAsistente(NO_ABRIO);
         alAsistente('Then run this same command again right away: it waits for the confirmation. Do not ask the person to tell you when they have confirmed.');
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, page_opened: l.page_opened === true, expires_in_minutes: l.expires_in_minutes });
       }
       if (Date.now() >= plazo) {
         alAsistente(`Still waiting for the person to confirm code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
+        alAsistente(NO_ABRIO);
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, expires_in_minutes: l.expires_in_minutes });
       }
     }
@@ -249,6 +276,36 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
   alAsistente('Never delete Nonimo\'s configuration.');
   return fin(0, { ok: true, step: 'tested', provider: prov, variable, files_to_change: ficheros, change: cambio });
 
+  /** (0.2.7) Waiting for the ONE click on the «Tu Gateway» card (no code). Exit 2: the assistant shows the sentence and runs it again. */
+  function esperaSinCodigo(l) {
+    alAsistente('Tell the person, exactly as it is (already in their language), now even if you already told them before:');
+    decir(l.tell_the_person);
+    alAsistente(NO_ABRIO);
+    alAsistente(`Run exactly the same command again right away (it waits up to ${Math.round((plazo - inicio) / 1000)} seconds a run, by itself, until the person clicks). Do not ask the person anything and do not ask them to tell you when they have clicked.`);
+    if (!l.waiting && !(Number(o.esperar) >= 540)) alAsistente('If your shell tool lets one command run for up to 10 minutes, run it with --esperar 540 to wait in fewer runs; otherwise run it exactly as it is.');
+    return fin(2, { ok: false, status: 'waiting_for_the_click_on_the_nonimo_page', no_code: true, tell_the_person: l.tell_the_person, page_opened: false,
+      backup_email_sent: l.backup_email_sent === true, expires_in_minutes: l.expires_in_minutes, next: 'run this same command again right away' });
+  }
+  /** (0.2.7) The Gateway is still being created: exit 2 while it is worth waiting, exit 3 after 30 minutes («tell me when the email comes»). */
+  function gatewayNoListo(l) {
+    alAsistente('Tell the person, exactly as it is (already in their language):');
+    decir(l.tell_the_person);
+    alAsistente(NO_ABRIO);
+    if (l.stopped) {
+      alAsistente('Do NOT run this command again on your own: run it again only when the person says the Nonimo email saying the Gateway is ready arrived.');
+      return fin(3, { ok: false, status: 'gateway_not_ready', stopped: true, tell_the_person: l.tell_the_person, next: 'run this same command again when the person says the email arrived' });
+    }
+    alAsistente('Run exactly the same command again right away: it waits for the Gateway by itself. Do not ask the person anything.');
+    return fin(2, { ok: false, status: 'gateway_not_ready', tell_the_person: l.tell_the_person, next: 'run this same command again right away' });
+  }
+  /** (0.2.7) Nobody clicked before the request expired: nothing changed; exit 3, and the next run asks for a new one by itself. */
+  function caducadaSinCodigo(l) {
+    alAsistente('Tell the person, exactly as it is (already in their language):');
+    decir(l.tell_the_person);
+    alAsistente('Do NOT run this command again on your own: when the person says they are ready, run it again; it asks for a new one by itself (no code).');
+    return fin(3, { ok: false, status: 'request_expired', nothing_changed: true, tell_the_person: l.tell_the_person, next: 'run this same command again when the person says they are ready' });
+  }
+
   /** (0.2.5, segunda revisión) The project's provider is not in this Gateway yet: say which, and the two ways to add it. Exit 4. */
   function noServido() {
     alAsistente('Show the person the message below exactly as it is.');
@@ -294,19 +351,34 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const agotada = () => {
       esperas[clave] = { ...w, agotada: true, hasta: Date.now() }; guardarEsperas(env, esperas);
       alAsistente('Show the person the message below exactly as it is. Do NOT run this command again on your own: run it again only when the person says the key is saved (it then checks once).');
-      decir(Pk(w.agotada ? 'sk_tope_sigue' : 'sk_tope'));
+      decir(Pk(w.tarjeta ? 'uk_tope' : (w.agotada ? 'sk_tope_sigue' : 'sk_tope')));
       enlaces();
       return fin(3, { ok: false, status: 'provider_key_wait_timed_out', provider: prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE, key_pages: paginas,
         next: 'run this same command again only when the person says the key is saved' });
     };
+    // (0.2.7, decisión 27) Linked with ONE click on the «Tu Gateway» card: the SAME card asks for the key right after «Sí, conectar».
+    // Nothing is opened; the panel is only plan B, if the person prefers it. The sentence goes out in EVERY run.
+    const tarjeta = w ? w.tarjeta === true : Boolean(gw1 && tarjetaPideLaClave(env, gw1.id));
+    const enLaTarjeta = (primera) => {
+      alAsistente('Show the person the message below exactly as it is (it is already in their language), now even if you already showed it. Never ask for the key in the chat and never edit .env for it.');
+      const guia = guiaTarjeta(ctx, { prov, boton: nombresDelMercado(env, o.idioma).boton });
+      decirLaGuia(guia);
+      alAsistente(NO_ABRIO);
+      alAsistente(`Only if the person prefers their dashboard: ${NPX} tool open_panel (it opens it already signed in; say it is open only if it answers opened).`);
+      alAsistente(`Then run this same command again right away: it waits for the key by itself (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all) and goes on alone. Do not ask the person anything and do not ask them to tell you when it is saved.`);
+      const quedan = primera ? MINUTOS_ESPERANDO_LA_CLAVE : Math.max(1, Math.ceil((tope(w.desde) - Date.now()) / 60000));
+      return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: primera, provider: prov, in_the_nonimo_card: true, panel_opened: false, key_pages: paginas, minutes_left: quedan });
+    };
     if (!w) {
-      // First run without the key: the panel, the Nonimo page and the message for the person, ONCE; then back at once.
-      const op = await llamar('open_panel', {});
+      // First run without the key: the panel (never after a click on the card), the Nonimo page and the message for the person, ONCE
+      // (in the card way the message goes out in every run); then back at once.
+      const op = tarjeta ? { opened: false } : await llamar('open_panel', {});
       if (gw1) await avance(ctx, gw1, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // the ONLY notice that says «I am waiting»
+      if (tarjeta) { esperas[clave] = { desde: ahora, abierto: false, tarjeta: true, prov }; guardarEsperas(env, esperas); return enLaTarjeta(true); }
       alAsistente('Show the person the message below exactly as it is (it is already in their language). Never ask for the key in the chat and never edit .env for it.');
       // (0.2.5, Antigravity 2) The SAME guided message as install_keys over MCP (src/guia.mjs): one place, never two versions.
       const guia = guiaSinClave(ctx, { prov, panel: op, version: s1.gateway_version, principal: s1.main_provider, salidas: s1.openai_style_outputs });
-      decir(guia.lineas.join('\n'));
+      decirLaGuia(guia);
       if (guia.pasoUnoNoSirve) alAsistente(`This Gateway (${s1.gateway_version ?? 'version unknown'}) cannot take a ${prov} key in step 1. If the person asks you to update it: ${NPX} tool gateway_action '{"action":"update"}' (they confirm it once; the keys stay). Never tell them to paste the key in step 1.`);
       esperas[clave] = { desde: ahora, abierto: op.opened === true, prov }; guardarEsperas(env, esperas);
       alAsistente(`Then run this same command again right away: it waits for the key (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything.`);
@@ -327,6 +399,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       await new Promise((ok) => setTimeout(ok, paso));   // eslint-disable-line no-await-in-loop
     }
     if (Date.now() >= tope(w.desde)) return agotada();
+    if (tarjeta) return enLaTarjeta(false);
     decir(Pk('sk_espera'));
     enlaces();
     alAsistente(`Still waiting for the person to save the key in their panel. Run this same command again right away: it keeps waiting (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). If the person needs the links again, show the lines above. Do not ask the person anything and never ask for the key in the chat.`);
@@ -352,7 +425,7 @@ export async function herramienta(argv, { env, cwd, escribir = (l) => process.st
     if (lista && !lista.includes(v)) { escribir(JSON.stringify({ ok: false, error: 'bad_argument_value', argument: k, allowed: lista }, null, 2)); return 1; }
   }
   const dir = path.resolve(cwd, env.NONIMO_PROJECT_DIR ?? '.');
-  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: env.CLAUDECODE === '1' ? 'claude-code' : null };
+  const ctx = { env, cwd: dir, secretos: new Secretos(), pendientes: new Map(), preguntar: async () => null, elicitacion: false, nombreDelCliente: asistenteDelEntorno(env) };
   const r = await ejecutar(nombre, args, ctx);
   escribir(r.content[0].text);
   return r.isError ? 1 : 0;

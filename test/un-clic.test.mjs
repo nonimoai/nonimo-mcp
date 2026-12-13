@@ -1,0 +1,338 @@
+// 0.2.7 · decisión 27 (13-dic-2026) · Conectar con UN clic en «Tu Gateway», sin código de 6 letras. Contra un Worker y un Gateway FALSOS
+// en 127.0.0.1. Lo que se comprueba: el camino nuevo entero (sin código → espera sola, la frase en cada vuelta → clic → claves → la clave
+// en la MISMA tarjeta, sin abrir el panel → prueba → solo entonces «cambia la app» → el final con la oferta en llano); el Worker viejo
+// (campo_desconocido → el código de siempre); gateway_no_listo; rechazado; caducado; el panel solo como en 0.2.6 cuando la tarjeta no
+// pide la clave; la ruta MCP (link_account / install_keys); y que nada diga «te he abierto una página» ni enseñe un código.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ACCESO = 'a'.repeat(30) + 'ACCESO' + '1'.repeat(28);
+const PANEL = 'p'.repeat(30) + 'PANELX' + '2'.repeat(28);
+const OPENAI = 'sk-proj-' + 'z'.repeat(40);
+const DISP = 'd'.repeat(64);
+const TESTIGO = `ag.NLG-${'1'.repeat(8)}-${'2'.repeat(4)}-${'3'.repeat(4)}-${'4'.repeat(4)}-${'5'.repeat(12)}.1765000000000.1.${'e'.repeat(32)}`;
+const SECRETOS = [ACCESO, PANEL, OPENAI, DISP, TESTIGO];
+const BIN = fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url));
+let servidor, host;
+const G = {};
+// modo: 'nuevo' (Worker con decisión 27), 'viejo' (producción 38c8e6e60: 400 campo_desconocido), 'nuevo_con_codigo' (trae un código: se ignora).
+const reiniciar = () => Object.assign(G, { modo: 'nuevo', noListo: false, estado: 'pendiente', respaldoTras: 2, recogidas: 0, pegarClave: true, caduca: 60 * 60000,
+  recibido: [], iniciar: [], vistas: false, claveOpenai: false, nApps: 0, appKeys: new Set() });
+reiniciar();
+
+before(async () => {
+  servidor = http.createServer((q, r) => {
+    let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => {
+      const c = b ? JSON.parse(b) : null;
+      G.recibido.push({ url: q.url, cuerpo: c });
+      const j = (code, o) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+      if (q.url === '/health') return G.noListo ? j(503, { status: 'starting' }) : j(200, { status: 'ok' });
+      if (q.url === '/v1/gwagente') {
+        if (c.accion === 'iniciar') {
+          G.iniciar.push(c);
+          if ('sin_codigo' in c && c.sin_codigo !== true) return j(400, { ok: false, error: 'campo_invalido' });
+          if (G.modo === 'viejo') return 'sin_codigo' in c ? j(400, { ok: false, error: 'campo_desconocido' }) : j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
+          if (!c.sin_codigo) return j(200, { ok: true, dispositivo: DISP, codigo: 'KVNCXW', caduca_ms: Date.now() + 900000, intervalo: 5 });
+          if (G.noListo) return j(409, { ok: false, error: 'gateway_no_listo' });
+          G.recogidas = 0;
+          return j(200, { ok: true, dispositivo: DISP, caduca_ms: Date.now() + G.caduca, intervalo: 5, sin_codigo: true, respaldo_ms: Date.now() + 120000, lengua: 'es',
+            ...(G.modo === 'nuevo_con_codigo' ? { codigo: 'ZQXWVY' } : {}) });
+        }
+        if (c.accion === 'recoger') {
+          G.recogidas += 1;
+          if (G.estado === 'aprobado') return j(200, { ok: true, testigo_agente: TESTIGO, caduca_ms: Date.now() + 45 * 86400000, confirmado_en_la_pagina: true, operacion: 'conectar', ...(G.pegarClave !== undefined ? { pegar_clave: G.pegarClave } : {}) });
+          if (G.estado === 'rechazado') return j(403, { ok: false, error: 'rechazado' });
+          if (G.estado === 'caducado') return j(410, { ok: false, error: 'caducado' });
+          return j(409, { ok: false, error: 'pendiente', ...(G.recogidas >= G.respaldoTras ? { correo_respaldo: true } : {}) });
+        }
+        if (c.accion === 'avance') return j(200, { ok: true });
+        if (c.testigo_agente !== TESTIGO) return j(403, { ok: false, error: 'enlace_caducado' });
+        if (c.accion === 'entrada_panel') return j(200, { ok: true, url: `http://${host}/#entrada=${'E'.repeat(32)}` });
+        if (c.accion === 'estado') return j(200, { ok: true, estado: 'en_uso', url_base: `http://${host}/v1` });
+        if (c.accion === 'claves') { if (G.vistas) return j(409, { ok: false, error: 'claves_ya_vistas' }); G.vistas = true; return j(200, { ok: true, clave_de_acceso: ACCESO, clave_del_panel: PANEL, url_base: `http://${host}/v1` }); }
+        if (c.accion === 'claves_guardadas') return j(200, { ok: true });
+        return j(400, { ok: false, error: 'accion_desconocida' });
+      }
+      if (q.url.startsWith('/api/')) {
+        if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
+        if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
+        if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.13', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: false } });
+        if (q.url === '/api/aplicaciones' && c?.accion === 'crear') { G.nApps += 1; const clave = `nmo_${String(G.nApps).padStart(40, '0')}`; G.appKeys.add(clave); return j(200, { ok: true, id: `app_${String(G.nApps).padStart(8, '0')}`, nombre: c.nombre, fin: clave.slice(-4), clave }); }
+        if (q.url === '/api/aplicaciones') return j(200, { aplicaciones: [] });
+        if (q.url === '/api/clave-proveedor') { G.claveOpenai = c.clave === OPENAI; return j(200, { ok: true }); }
+        if (q.url.startsWith('/api/salud')) return j(200, { proveedores: { openai: { estado: 'ok' } } });
+        return j(404, { error: 'not_found' });
+      }
+      if (q.url === '/v1/chat/completions') {
+        const quien = String(q.headers.authorization ?? '').replace(/^Bearer /, '');
+        if (quien !== ACCESO && !G.appKeys.has(quien)) return j(401, { error: { type: 'nonimo_unauthorized' } });
+        if (!G.claveOpenai) return j(401, { error: { type: 'nonimo_provider_rejected_key' } });
+        r.writeHead(200, { 'content-type': 'application/json', 'x-nonimo-tapados': '3', 'x-nonimo-devueltos': '3' });
+        return r.end(JSON.stringify({ choices: [{ message: { content: 'Lucía Fernández Ortega lucia.fernandez.ortega@example.com ES9121000418450200051332' } }] }));
+      }
+      return j(404, {});
+    });
+  });
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  host = `127.0.0.1:${servidor.address().port}`;
+});
+after(() => servidor.close());
+
+function proyecto({ conClave = false } = {}) {
+  const h = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-unclic-')));
+  const d = path.join(h, 'mi-app'); fs.mkdirSync(d);
+  fs.writeFileSync(path.join(d, 'app.py'), 'from openai import OpenAI\nclient = OpenAI()\n');
+  if (conClave) fs.writeFileSync(path.join(d, '.env'), `OPENAI_API_KEY=${OPENAI}\n`);
+  return { h, d };
+}
+/** The assistant-detection variables of the machine running the tests must not leak in (this suite runs inside assistants too). */
+const SIN_ASISTENTE = Object.fromEntries(['AI_AGENT', 'CLAUDECODE', 'CLAUDE_CODE', 'ANTIGRAVITY_AGENT', 'GEMINI_CLI', 'CODEX_SANDBOX', 'CODEX_CI', 'CODEX_THREAD_ID',
+  'COPILOT_MODEL', 'COPILOT_ALLOW_ALL', 'COPILOT_GITHUB_TOKEN', 'CURSOR_AGENT', 'CURSOR_TRACE_ID', 'CURSOR_EXTENSION_HOST_ROLE'].map((k) => [k, '']));
+function correr(sub, args, { h, cwd, extra = {} }) {
+  const env = { ...process.env, ...SIN_ASISTENTE, NONIMO_LANG: 'es', NONIMO_API: `http://${host}`, NONIMO_ALLOW_HOST: host, NONIMO_CONFIG_DIR: path.join(h, 'conf'), NONIMO_LINK_WAIT_MS: '150',
+    NODE_TEST_CONTEXT: '1', NONIMO_TEST_DIALOG: '', NONIMO_TEST_CONFIRM: '', NONIMO_TEST_OPEN: 'yes', NONIMO_GATEWAY_URL: '', NONIMO_GATEWAY_KEY: '', NONIMO_PANEL_KEY: '', NONIMO_PROJECT_DIR: '', NONIMO_REGION: '', OPENAI_API_KEY: '',
+    NONIMO_POLL_MS: '40', LANG: 'es_ES.UTF-8', LC_ALL: '', LC_MESSAGES: '', ...extra };
+  return new Promise((ok) => {
+    const p = spawn(process.execPath, [BIN, sub, ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let salida = ''; p.stdout.on('data', (x) => (salida += x)); p.stderr.on('data', (x) => (salida += x));
+    p.on('close', (codigo) => ok({ codigo, salida }));
+  });
+}
+const conectar = (args, o) => correr('conectar', ['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'es', ...args], o);
+const abiertos = (h) => { try { return fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+const sinSecretos = (t) => { for (const s of SECRETOS) assert.ok(!t.includes(s), `printed a secret: ${s.slice(0, 12)}`); assert.doesNotMatch(t, /nmo_[0-9a-f]{40}|#entrada=/); };
+/** Never a code, never «I opened a page» (in any language), never an rm -rf, in the no-code way. */
+export function sinCodigoNiPagina(t) {
+  const mal = [];
+  if (/KVNCXW|ZQXWVY|Code: |Código de seguridad|code_to_show_the_person/.test(t)) mal.push('a code');
+  if (/(he abierto|te abrí|I have opened|I opened|ich habe .*geöffnet|j’ai ouvert|ti ho aperto|abri o|abri seu) (una |la |tu |a |the |your )?(página|pestaña|page|tab|Seite|pagina|página)/i.test(t)) mal.push('an opened page');
+  if (/rm -rf/.test(t)) mal.push('rm -rf');
+  return mal;
+}
+const NO_ABRIO = 'No browser tab was opened. Do NOT say you opened any page.';
+
+test('0.2.7 el camino nuevo entero: sin código, espera sola con la frase en cada vuelta, clic, la clave en la tarjeta (sin panel), prueba, «cambia la app», final con la oferta', { timeout: 90000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const app = fs.readFileSync(path.join(d, 'app.py'), 'utf8');
+  // 1 · La primera vuelta vuelve en seguida (salida 2) con la frase para la persona; nada escrito ni abierto.
+  const a = await conectar(['--asistente', 'antigravity'], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.equal(G.iniciar.length, 1); assert.equal(G.iniciar[0].sin_codigo, true, 'pide sin código (el booleano true)'); assert.equal(G.iniciar[0].cliente, 'antigravity');
+  assert.ok(a.salida.includes('Vuelve a la pestaña «Tu Gateway» de Nonimo, donde copiaste esto, y haz clic en «Sí, conectar». Si la cerraste, en unos minutos te llegará un correo de Nonimo con un botón para abrirla. En cuanto hagas clic, sigo yo solo.'), a.salida);
+  assert.ok(a.salida.includes(NO_ABRIO));
+  assert.match(a.salida, /Run exactly the same command again right away.*Do not ask the person anything/);
+  assert.match(a.salida, /--esperar 540/, 'ofrece la forma de una sola orden larga');
+  assert.deepEqual(sinCodigoNiPagina(a.salida), []);
+  assert.deepEqual(abiertos(h), [], 'no abre nada para enlazar');
+  assert.ok(!fs.existsSync(path.join(d, '.env')), 'nada escrito antes del clic');
+  // 2 · Vueltas de espera: recoger (que dispara el correo de respaldo en el Worker), y la MISMA frase otra vez en cada vuelta.
+  const b = await conectar([], { h, cwd: d });
+  assert.equal(b.codigo, 2, b.salida); assert.ok(b.salida.includes('en unos minutos te llegará un correo de Nonimo'), 'todavía no se habla del correo como si estuviera');
+  assert.ok(b.salida.includes(NO_ABRIO)); assert.doesNotMatch(b.salida, /--esperar 540/, 'la oferta de la orden larga, solo la primera vez');
+  const c = await conectar([], { h, cwd: d });
+  assert.equal(c.codigo, 2, c.salida);
+  assert.ok(c.salida.includes('Si la cerraste, abre el correo de Nonimo «Conecta tu asistente de IA a tu Gateway» y haz clic en su botón.'), `correo_respaldo:true → el correo ya está: ${c.salida}`);
+  assert.equal(G.iniciar.length, 1, 'una sola petición en todas las vueltas');
+  assert.ok(G.recogidas >= 2, 'sigue llamando a recoger');
+  for (const x of [b, c]) assert.deepEqual(sinCodigoNiPagina(x.salida), []);
+  // 3 · El clic («Sí, conectar»), la tarjeta pide la clave: claves al proyecto, y la espera de la clave EN LA TARJETA, sin abrir el panel.
+  G.estado = 'aprobado';
+  const e = await conectar([], { h, cwd: d });
+  assert.equal(e.codigo, 2, e.salida);
+  assert.match(fs.readFileSync(path.join(d, '.env'), 'utf8'), /NONIMO_GATEWAY_KEY=nmo_/);
+  assert.ok(e.salida.includes('Ahora pega tu clave de OpenAI en la tarjeta de Nonimo, en la misma pestaña donde hiciste clic en «Sí, conectar» (nunca en este chat). Si aún no tienes una, créala aquí:'), e.salida);
+  assert.ok(e.salida.includes('  • OpenAI: https://platform.openai.com/api-keys'));
+  assert.ok(e.salida.includes('En cuanto la guardes, la pruebo y sigo yo solo.'));
+  assert.match(e.salida, /Only if the person prefers their dashboard: npx -y @nonimo\/mcp@[0-9.]+ tool open_panel/);
+  assert.deepEqual(abiertos(h), [], 'la tarjeta pide la clave: el panel NO se abre');
+  assert.ok(!G.recibido.some((x) => x.cuerpo?.accion === 'entrada_panel'));
+  assert.ok(G.recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo.motivo === 'sin_clave' && x.cuerpo.espera === true));
+  assert.doesNotMatch(e.salida, /Now change the app/, 'nunca la app antes de la clave (8-dic, 401)');
+  // 4 · Sigue sin la clave: la frase entera otra vez (Antigravity borra lo anterior).
+  const f = await conectar([], { h, cwd: d });
+  assert.equal(f.codigo, 2, f.salida); assert.ok(f.salida.includes('Ahora pega tu clave de OpenAI en la tarjeta de Nonimo'));
+  assert.deepEqual(abiertos(h), []);
+  // 5 · La persona la pega en la tarjeta MIENTRAS espera: sigue sola, prueba, y solo entonces «cambia la app».
+  setTimeout(() => { G.claveOpenai = true; }, 300);
+  const g = await correr('conectar', ['--esperar', '5', '--idioma', 'es'], { h, cwd: d });
+  assert.equal(g.codigo, 0, g.salida);
+  const iPrueba = g.salida.indexOf('✓ Prueba a través del Gateway'); const iApp = g.salida.indexOf('Now change the app');
+  assert.ok(iPrueba >= 0 && iApp > iPrueba, g.salida);
+  assert.equal(fs.readFileSync(path.join(d, 'app.py'), 'utf8'), app, 'la orden nunca toca la app');
+  // 6 · El final: la pregunta llana con la oferta, y cómo actuar si dice que sí.
+  const t = await correr('conectar', ['--terminar', '--idioma', 'es'], { h, cwd: d });
+  assert.equal(t.codigo, 0, t.salida);
+  assert.match(t.salida, /¿Quieres que también tape los nombres propios de tu empresa \(clientes, proyectos, productos\) y te instale la extensión de Nonimo en el navegador\? Dime «sí» y me pongo\./);
+  assert.match(t.salida, /If they answer yes to its question: .*tool import_custom_terms .*tool install_extension/);
+  for (const x of [a, b, c, e, f, g, t]) { sinSecretos(x.salida); assert.doesNotMatch(x.salida, /rm -rf/); }
+  if (process.env.NONIMO_VER_SALIDA) for (const [n, x] of Object.entries({ a, b, c, e, f, g, t })) console.log(`\n===== ${n} (salida ${x.codigo}) =====\n${x.salida}`);
+});
+
+test('0.2.7 la tarjeta NO pide la clave (pegar_clave:false) o un Worker que no lo dice: el panel se abre, como en 0.2.6', { timeout: 60000 }, async () => {
+  for (const pk of [false, undefined]) {
+    reiniciar(); G.pegarClave = pk;
+    const { h, d } = proyecto();
+    assert.equal((await conectar([], { h, cwd: d })).codigo, 2);
+    G.estado = 'aprobado';
+    const e = await conectar([], { h, cwd: d });
+    assert.equal(e.codigo, 2, e.salida);
+    assert.equal(abiertos(h).length, 1, `pegar_clave ${pk}: el panel con sesión`); assert.match(abiertos(h)[0], /#entrada=/);
+    assert.match(e.salida, /He abierto tu panel de Nonimo en el navegador/);
+    assert.doesNotMatch(e.salida, /tarjeta de Nonimo/);
+  }
+});
+
+test('0.2.7 con la clave en el proyecto: el clic y todo sigue solo (install_keys la pasa al Gateway), sin panel', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto({ conClave: true });
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2); assert.equal(G.iniciar[0].clave_en_proyecto, true);
+  G.estado = 'aprobado';
+  const b = await conectar([], { h, cwd: d });
+  assert.equal(b.codigo, 0, b.salida); assert.ok(G.claveOpenai); assert.match(b.salida, /Now change the app/); assert.deepEqual(abiertos(h), []);
+});
+
+test('0.2.7 Worker viejo (400 campo_desconocido): la misma petición sin sin_codigo y el código de 6 letras, todo como 0.2.6', { timeout: 60000 }, async () => {
+  reiniciar(); G.modo = 'viejo';
+  const { h, d } = proyecto({ conClave: true });
+  const a = await conectar([], { h, cwd: d });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.deepEqual(G.iniciar.map((x) => x.sin_codigo ?? null), [true, null], 'primero con sin_codigo, luego sin él');
+  assert.match(a.salida, /Code: KVNCXW/); assert.match(a.salida, /Código de seguridad: KVNCXW/);
+  assert.ok(a.salida.includes(NO_ABRIO), 'también en el camino viejo: no se abrió ninguna página');
+  G.estado = 'aprobado';
+  const b = await conectar([], { h, cwd: d });
+  assert.equal(b.codigo, 0, b.salida); assert.equal(G.iniciar.length, 2);
+});
+
+test('0.2.7 un Worker nuevo que aún manda un código: se ignora y nunca se enseña', { timeout: 30000 }, async () => {
+  reiniciar(); G.modo = 'nuevo_con_codigo';
+  const { h, d } = proyecto();
+  const a = await conectar(['--json'], { h, cwd: d });
+  assert.equal(a.codigo, 2);
+  assert.deepEqual(sinCodigoNiPagina(a.salida), []);
+  const j = JSON.parse(a.salida.trim().split('\n').at(-1));
+  assert.equal(j.no_code, true); assert.equal(j.code_to_show_the_person, undefined);
+});
+
+test('0.2.7 caduca_ms del Worker (60 min), con techo de 60 min; el camino viejo sigue en 15', { timeout: 30000 }, async () => {
+  for (const [min, esperado] of [[60, 60], [45, 45], [300, 60]]) {
+    reiniciar(); G.caduca = min * 60000;
+    const { h, d } = proyecto();
+    const j = JSON.parse((await conectar(['--json'], { h, cwd: d })).salida.trim().split('\n').at(-1));
+    assert.ok(Math.abs(j.expires_in_minutes - esperado) <= 1, `${min} → ${j.expires_in_minutes}`);
+  }
+  reiniciar(); G.modo = 'viejo';
+  const { h, d } = proyecto();
+  const j = JSON.parse((await conectar(['--json'], { h, cwd: d })).salida.trim().split('\n').at(-1));
+  assert.ok(j.expires_in_minutes <= 15, `camino viejo: ${j.expires_in_minutes}`);
+});
+
+test('0.2.7 gateway_no_listo: «se está preparando», espera sola sin gastar inicios mientras /health no responde; listo → la petición sin código', { timeout: 60000 }, async () => {
+  reiniciar(); G.noListo = true;
+  const { h, d } = proyecto();
+  const extra = { NONIMO_TEST_MINUTE_MS: '150' };
+  const a = await conectar([], { h, cwd: d, extra });
+  assert.equal(a.codigo, 2, a.salida);
+  assert.ok(a.salida.includes('Tu Gateway todavía se está preparando. Nonimo te mandará un correo cuando esté listo; mientras tanto, sigo esperando yo solo.'));
+  assert.ok(a.salida.includes(NO_ABRIO)); assert.deepEqual(sinCodigoNiPagina(a.salida), []);
+  const b = await conectar([], { h, cwd: d, extra });
+  assert.equal(b.codigo, 2); assert.equal(G.iniciar.length, 1, 'no pide otra vez al Worker mientras no haya pasado el tiempo');
+  await new Promise((ok) => setTimeout(ok, 400));
+  const c = await conectar([], { h, cwd: d, extra });
+  assert.equal(c.codigo, 2); assert.equal(G.iniciar.length, 1, '/health no responde: sigue sin gastar inicios');
+  G.noListo = false;
+  const e = await conectar([], { h, cwd: d, extra });
+  assert.equal(e.codigo, 2, e.salida); assert.equal(G.iniciar.length, 2, 'listo → la petición');
+  assert.ok(e.salida.includes('haz clic en «Sí, conectar»'), e.salida);
+  // Tope: 30 «minutos» sin estar listo → salida 3, «dímelo cuando llegue el correo».
+  reiniciar(); G.noListo = true;
+  const p = proyecto();
+  const x = { NONIMO_TEST_MINUTE_MS: '20' };
+  await conectar([], { ...p, extra: x });
+  await new Promise((ok) => setTimeout(ok, 700));
+  const t = await conectar([], { ...p, extra: x });
+  assert.equal(t.codigo, 3, t.salida);
+  assert.ok(t.salida.includes('Tu Gateway sigue preparándose, así que dejo de esperar por ahora.'));
+  assert.match(t.salida, /Do NOT run this command again on your own/);
+});
+
+test('0.2.7 «No he sido yo» → nada escrito, salida 1 con el siguiente paso en llano; caducada → salida 3 y la siguiente vez pide otra sola', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  await conectar([], { h, cwd: d });
+  G.estado = 'rechazado';
+  const r = await conectar([], { h, cwd: d });
+  assert.equal(r.codigo, 1, r.salida);
+  assert.ok(r.salida.includes('Has dicho que no en la página de Nonimo, así que no se ha conectado nada. Si fue un error, dímelo y lo pido otra vez.'), r.salida);
+  assert.ok(!fs.existsSync(path.join(d, '.env')));
+  reiniciar();
+  const p = proyecto();
+  await conectar([], p.h ? { h: p.h, cwd: p.d } : p);
+  G.estado = 'caducado';
+  const c = await conectar([], { h: p.h, cwd: p.d });
+  assert.equal(c.codigo, 3, c.salida);
+  assert.ok(c.salida.includes('La solicitud para conectar caducó sin que nadie hiciera clic en «Sí, conectar». No ha cambiado nada. Cuando quieras, dímelo y pido otra.'), c.salida);
+  G.estado = 'pendiente';
+  const n = await conectar([], { h: p.h, cwd: p.d });
+  assert.equal(n.codigo, 2); assert.equal(G.iniciar.length, 2, 'al relanzar, una petición nueva sola');
+  for (const x of [r, c, n]) assert.deepEqual(sinCodigoNiPagina(x.salida), []);
+});
+
+test('0.2.7 ruta MCP: link_account sin código (la frase, «no se abrió nada»), clic → enlazado; install_keys sin la clave → la tarjeta, sin panel', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto();
+  const tool = (n, a) => correr('tool', [n, JSON.stringify(a)], { h, cwd: d });
+  const l1 = JSON.parse((await tool('link_account', { gateway: `http://${host}`, provider: 'openai', variable: 'OPENAI_API_KEY' })).salida);
+  assert.equal(l1.status, 'confirm_on_the_nonimo_page'); assert.equal(l1.no_code, true); assert.equal(l1.code_to_show_the_person, undefined); assert.equal(l1.page_opened, false);
+  assert.match(l1.tell_the_person, /^Vuelve a la pestaña «Tu Gateway» de Nonimo/);
+  assert.match(l1.next, /did not open any page: never say you opened anything/); assert.match(l1.next, /again after every call/);
+  assert.deepEqual(sinCodigoNiPagina(JSON.stringify(l1)), []);
+  G.estado = 'aprobado';
+  const l2 = JSON.parse((await tool('link_account', { gateway: `http://${host}`, provider: 'openai', variable: 'OPENAI_API_KEY' })).salida);
+  assert.equal(l2.linked, true, JSON.stringify(l2));
+  const k = JSON.parse((await tool('install_keys', { provider: 'openai', variable: 'OPENAI_API_KEY' })).salida);
+  assert.equal(k.ok, true, JSON.stringify(k)); assert.equal(k.in_the_nonimo_card, true); assert.equal(k.panel_opened, false);
+  assert.match(k.tell_the_person, /^Ahora pega tu clave de OpenAI en la tarjeta de Nonimo/);
+  assert.match(k.next, /Only if the person prefers their dashboard: open_panel/);
+  assert.equal(G.iniciar.length, 1, 'install_keys no pregunta otra vez'); assert.deepEqual(abiertos(h), []);
+});
+
+test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --asistente; --asistente manda', { timeout: 60000 }, async () => {
+  const { asistenteDelEntorno } = await import('../src/confirmar.mjs');
+  for (const [e, n] of [[{ GEMINI_CLI: '1' }, 'gemini-cli'], [{ CURSOR_AGENT: '1' }, 'cursor'], [{ CURSOR_TRACE_ID: 'x', CLAUDECODE: '1' }, 'claude-code'], [{ CODEX_SANDBOX: 'seatbelt' }, 'codex'],
+    [{ ANTIGRAVITY_AGENT: '1' }, 'antigravity'], [{ AI_AGENT: 'claude-code_2-1-345_agent' }, 'claude-code'], [{ AI_AGENT: 'github-copilot-cli' }, 'github-copilot'], [{ COPILOT_MODEL: 'x' }, 'github-copilot'], [{}, null]]) {
+    assert.equal(asistenteDelEntorno(e), n, JSON.stringify(e));
+  }
+  reiniciar();
+  const p = proyecto();
+  await conectar([], { h: p.h, cwd: p.d, extra: { GEMINI_CLI: '1' } });
+  assert.equal(G.iniciar[0].cliente, 'gemini-cli');
+  reiniciar();
+  const q = proyecto();
+  await conectar(['--asistente', 'vibe'], { h: q.h, cwd: q.d, extra: { GEMINI_CLI: '1' } });
+  assert.equal(G.iniciar[0].cliente, 'mistral-vibe');
+});
+
+test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
+  const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
+  const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
+  assert.equal(nuevas.length, 13, nuevas.join(','));
+  for (const l of IDIOMAS) for (const k of nuevas) {
+    const t = catalogo(l)[k];
+    assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
+    if (l !== 'en') assert.notEqual(t, catalogo('en')[k], `${l}.${k} traducida`);
+    assert.doesNotMatch(t, /[—–]/, `${l}.${k}: sin rayas largas`);
+    assert.deepEqual(sinCodigoNiPagina(t), [], `${l}.${k}`);
+  }
+  for (const k of ['un_dos', 'un_correo']) for (const l of IDIOMAS) assert.match(catalogo(l)[k], /\{pagina\}.*\{boton\}/, `${l}.${k}: el nombre REAL de la página y del botón`);
+  // Planted reds: the checker catches a code, an opened page, an rm -rf.
+  for (const malo of ['Código de seguridad: KVNCXW.', 'Te he abierto una página de Nonimo.', 'I have opened the page for you.', 'rm -rf ~/.config/nonimo']) assert.ok(sinCodigoNiPagina(malo).length > 0, malo);
+});

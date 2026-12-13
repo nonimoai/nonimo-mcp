@@ -17,13 +17,13 @@ import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
 import { guardarCopia } from './deshacer.mjs';
 import { escanear, propuesta } from './escanear.mjs';
 import { confirmar } from './confirmar.mjs';
-import { texto as T, paraLaPersona, catalogo, lenguaDe } from './textos.mjs';
+import { texto as T, paraLaPersona, catalogo, lenguaDe, nombresDelMercado } from './textos.mjs';
 import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
-import { avance } from './confirmar.mjs';
-import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, versionAlMenos, OPCION_DEL_PANEL, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
+import { avance, tarjetaPideLaClave } from './confirmar.mjs';
+import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, guiaTarjeta, versionAlMenos, OPCION_DEL_PANEL, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 // ── providers ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -240,7 +240,7 @@ const H = {
       // (revisión de 782abfa) 30 minutes without the key: «I have stopped waiting; tell me when it is saved», once, as conectar does (exit 3).
       agotarEspera(ctx.env, gw.id);
       finDeLaEspera = { provider_key_wait_timed_out: true, provider: marca.prov, minutes_waited: MINUTOS_ESPERANDO_LA_CLAVE,
-        tell_the_person: paraLaPersona(ctx, 'sk_tope', { prov: nombreDe(marca.prov) }),
+        tell_the_person: paraLaPersona(ctx, tarjetaPideLaClave(ctx.env, gw.id) ? 'uk_tope' : 'sk_tope', { prov: nombreDe(marca.prov) }),
         next_for_the_wait: 'Show tell_the_person exactly as it is and stop calling status. When the person says the key is saved, call status once, then test.' };
     }
     return res(ctx, { ...out, ...finDeLaEspera,
@@ -726,9 +726,19 @@ async function esperarLaClave(ctx, gw, pk, prov, variable, op = 'poner_clave') {
     await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // already saved in the panel: step 1 is true
     return { provider_key: { provider: prov, in_gateway: true, from: 'the_panel' }, next: `test with provider ${prov}. Only when it passes, change the app's code (connect_project says how), then finish_connection.` };
   }
-  const pa = await abrirElPanel(ctx);
+  // (0.2.7, decisión 27) Linked with ONE click on the «Tu Gateway» card: that SAME card asks for the key. Nothing is opened; the panel
+  // is plan B (open_panel), only if the person prefers it.
+  const enLaTarjeta = tarjetaPideLaClave(ctx.env, gw.id);
+  const pa = enLaTarjeta ? { opened: false } : await abrirElPanel(ctx);
   await avance(ctx, gw, { hechos: 0, motivo: 'sin_clave', proveedor: prov, espera: true });   // «your turn» on the Nonimo page
   marcarEspera(ctx.env, gw.id, prov);
+  if (enLaTarjeta) {
+    const guia = guiaTarjeta(ctx, { prov, boton: nombresDelMercado(ctx.env, ctx.idioma).boton });
+    return { provider_key: { provider: prov, variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true, in_the_nonimo_card: true,
+      panel_opened: false, key_pages: Object.fromEntries(guia.orden.map((p) => [p, PAGINAS_DE_CLAVES[p][1]])),
+      tell_the_person: guia.lineas.join('\n'),
+      next: `Show the person tell_the_person exactly as it is (it is already in their language); show it again whenever you speak to them while waiting. This tool did not open any page: never say you opened anything. Never ask for the key in the chat and never edit .env for it. Then call status every 15 seconds or so, for up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes, until provider_key_in_gateway.${prov} is true; do not ask the person anything meanwhile. Only if the person prefers their dashboard: open_panel. Then test with provider ${prov}; only when it passes, change the app's code (connect_project says how), then finish_connection. If status answers provider_key_wait_timed_out, show its tell_the_person and stop calling status until the person says the key is saved.` };
+  }
   const guia = guiaSinClave(ctx, { prov, panel: pa, version: /^\d+\.\d+\.\d+$/.test(A.version_gateway ?? '') ? A.version_gateway : null,
     principal: (provs.find((x) => x.principal) ?? provs[0])?.id ?? null, salidas });
   return { provider_key: { provider: prov, variable, in_project: false, in_gateway: false }, waiting_for_the_provider_key: true,

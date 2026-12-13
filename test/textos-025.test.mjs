@@ -57,7 +57,7 @@ export function frasesFijas(src) {
   }
   // 3 · (0.2.5, Antigravity 2) `guia` is ONLY the guided message of src/guia.mjs (built from the catalogue), never a variable of its own.
   for (const m of sinComentarios.matchAll(/\b(?:const|let|var)\s+guia\s*=\s*/g)) {
-    if (!/^guia(SinClave|CambiarClave)\(/.test(sinComentarios.slice(m.index + m[0].length))) malas.push(`${linea(src, m.index)}: guia = ${expresion(sinComentarios, m.index + m[0].length).trim().slice(0, 100)}`);
+    if (!/^guia(SinClave|CambiarClave|Tarjeta)\(/.test(sinComentarios.slice(m.index + m[0].length))) malas.push(`${linea(src, m.index)}: guia = ${expresion(sinComentarios, m.index + m[0].length).trim().slice(0, 100)}`);
   }
   for (const m of sinComentarios.matchAll(/\bguia\s*=(?!=)/g)) if (!/(const|let|var)\s+$/.test(sinComentarios.slice(Math.max(0, m.index - 8), m.index))) malas.push(`${linea(src, m.index)}: guia reassigned`);
   return malas;
