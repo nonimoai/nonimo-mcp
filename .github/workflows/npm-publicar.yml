@@ -44,7 +44,7 @@ jobs:
           for f in server.json mcpb/manifest.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json; do
             node -e "const j=require('./'+process.argv[1]);const v=j.version??j.plugins?.[0]?.version;if(v!==process.argv[2]){console.error(process.argv[1],v);process.exit(1)}" "$f" "$V"
           done
-          grep -q "\"@nonimo/mcp@${V%.*}\"" plugin/.mcp.json || { echo "plugin/.mcp.json != the ${V%.*} line"; exit 1; }
+          grep -q "\"@nonimo/mcp@${V}\"" plugin/.mcp.json || { echo "plugin/.mcp.json != the pinned version ${V}"; exit 1; }   # 0.2.7: install lines pin the exact version
       - run: npm test
       - run: npm pack --dry-run
       - name: Publish with provenance, no token (OIDC)
