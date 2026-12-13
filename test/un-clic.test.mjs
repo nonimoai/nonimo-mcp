@@ -584,7 +584,18 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
     }
   }
   assert.equal(frases.size, 32, 'una frase por acción y por idioma');
-  assert.match(errorDeCuenta({ env: { NONIMO_LANG: 'es' }, idioma: 'es' }, h, null, r, 'pagar').tell_the_person, /^Por seguridad, el pago solo lo puede confirmar el titular de la cuenta, no yo\. Si eres tú, paga directamente en tu página «Tu Gateway»/);
+  const es = (a) => errorDeCuenta({ env: { NONIMO_LANG: 'es' }, idioma: 'es' }, h, null, r, a);
+  assert.equal(es('pagar').tell_the_person, 'Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.');
+  assert.equal(es('invitar').tell_the_person, 'Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No he enviado ninguna invitación.');
+  assert.match(es('invitar').next, /Only if the person then asks to invite their team anyway, offer the classic link .*link_account with classic "true".*Never offer it on your own/);
+  assert.match(es('pagar').next, /No email was sent/); assert.doesNotMatch(es('pagar').next, /classic/);
+  // «Tu Gateway» no tiene pagar, gestionar, invitar ni baja (respuestas del Worker): ninguna frase lo nombra, ni dice que ya se mandó un correo.
+  const { NOMBRES_DEL_MERCADO } = await import('../src/textos.mjs');
+  const paginas = Object.values(NOMBRES_DEL_MERCADO).map((x) => x[0]);
+  for (const t of frases) { for (const n of paginas) assert.ok(!t.includes(n), `nombra «${n}»: ${t}`); }
+  const SUSCRIPCION = { en: 'Manage or cancel subscription', es: 'Gestionar o cancelar la suscripción', 'es-vos': 'Gestionar o cancelar la suscripción', de: 'Abo verwalten oder kündigen', fr: 'Gérer ou résilier l’abonnement', it: 'Gestisci o disdici l’abbonamento', pt: 'Gerir ou cancelar a subscrição', 'pt-br': 'Gerenciar ou cancelar a assinatura' };
+  for (const l of IDIOMAS) for (const a of ['tit_pagar', 'tit_gestionar', 'tit_pedir_baja']) assert.ok(catalogo(l)[a].includes(SUSCRIPCION[l]), `${l}.${a}: la página «${SUSCRIPCION[l]}»`);
+  for (const l of IDIOMAS) assert.ok(!Object.values(SUSCRIPCION).some((n) => catalogo(l).tit_invitar.includes(n)), `${l}.tit_invitar no manda a la página de la suscripción`);
   // De punta a punta: enlazado con UN clic, billing portal y cancel_subscription → la frase y el error, una sola llamada al Worker cada una.
   reiniciar();
   const { h: home, d } = proyecto();
@@ -595,10 +606,10 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
   assert.equal(l2.linked, true, JSON.stringify(l2));
   const p = JSON.parse((await tool('billing', { action: 'portal' })).salida);
   assert.equal(p.error, 'needs_account_holder_email', JSON.stringify(p));
-  assert.match(p.tell_the_person, /^Por seguridad, la suscripción \(plan, tarjeta y facturas\) solo la puede gestionar el titular de la cuenta/);
+  assert.match(p.tell_the_person, /^Por seguridad, la suscripción \(plan, tarjeta y facturas\) solo la puede gestionar el titular de la cuenta, no yo\. Si eres tú, entra en «Gestionar o cancelar la suscripción»/);
   const b = JSON.parse((await tool('cancel_subscription', {})).salida);
   assert.equal(b.error, 'needs_account_holder_email', JSON.stringify(b));
-  assert.match(b.tell_the_person, /^Por seguridad, la baja solo la puede confirmar el titular de la cuenta, así que no ha cambiado nada\./);
+  assert.match(b.tell_the_person, /^Por seguridad, la baja solo la puede pedir el titular de la cuenta, no yo, así que no ha cambiado nada\./);
   assert.deepEqual(G.recortadas, ['gestionar', 'pedir_baja'], 'una llamada por acción, sin reintentos');
   assert.deepEqual(abiertos(home), [], 'nada abierto');
 });

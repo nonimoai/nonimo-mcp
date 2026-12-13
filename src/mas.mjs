@@ -145,12 +145,15 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
 const LO_HACE_EL_TITULAR = Object.freeze({ pagar: 'tit_pagar', gestionar: 'tit_gestionar', invitar: 'tit_invitar', pedir_baja: 'tit_pedir_baja' });
 export function errorDeCuenta(ctx, h, gw, r, accion = null) {
   const e = W(r.json?.error ?? r.json?.motivo ?? r.error);
-  // (0.2.7, correcciones del contrato) A link made with ONE click (no code) only connects and tests: paying, managing the subscription,
-  // inviting and cancelling are confirmed by the account holder (their Nonimo email, or their own «Your Gateway» page). Said plainly,
-  // never retried, and nothing else tried to get around it.
+  // (0.2.7, correcciones del contrato y respuestas del Worker) A link made with ONE click (no code) only connects and tests. Paying, the
+  // subscription and cancelling: the account holder, from the website's «Manage or cancel subscription» page (it emails them the link;
+  // the 403 itself sends nothing). Inviting: not with this quick link; the classic link with a code only if the person asks for it.
+  // Said plainly, never retried.
   if (r.codigo === 403 && e === 'necesita_correo_del_titular') return h.mal(ctx, 'needs_account_holder_email', { http: 403, nothing_changed: true, retry: false,
     tell_the_person: paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar'),
-    next: 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. The account holder does this from their Nonimo email or on their own "Your Gateway" page.' });
+    next: accion === 'invitar'
+      ? 'Do not retry. Show the person tell_the_person exactly as it is. Only if the person then asks to invite their team anyway, offer the classic link with a 6-letter code: link_account with classic "true" (show its code as it says), and once linked, invite again. Never offer it on your own.'
+      : 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. No email was sent: the account holder asks for the link on the website page it names.' });
   if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: paraLaPersona(ctx, 'err_not_available_yet') });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited') });

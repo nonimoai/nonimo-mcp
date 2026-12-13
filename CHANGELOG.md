@@ -18,8 +18,9 @@
   hour». The pending request belongs to one folder (and one named assistant): another folder is its own card.
   `intervalo` is always read as seconds (1 to 600). An older `tope` with an `intervalo` on this path is the same quiet wait.
 - An assistant linked with one click (no code) only connects and tests: paying, the subscription portal, team invitations and
-  cancelling answer 403 `necesita_correo_del_titular`. The tools say so plainly in the person's language (the account holder does it
-  from their Nonimo email or their own «Your Gateway» page), with `needs_account_holder_email` and «do not retry» for the assistant.
+  cancelling answer 403 `necesita_correo_del_titular` (no email is sent). The tools say so plainly in the person's language: paying,
+  the subscription and cancelling, from the website's «Manage or cancel subscription» page (it emails the account holder the link);
+  inviting the team, not with this quick link. The assistant gets `needs_account_holder_email` and «do not retry».
 - `link_account` with `classic: "true"` asks for the classic link with a 6-letter code, as in 0.2.6: offered only when the person asks
   to invite their team.
 - After the click, when the project has no provider key and Nonimo says the card asks for it (`pegar_clave: true`), the person
