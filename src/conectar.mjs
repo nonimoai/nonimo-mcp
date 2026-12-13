@@ -283,7 +283,8 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     alAsistente('Tell the person, exactly as it is (already in their language), now even if you already told them before:');
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
-    alAsistente(`Run exactly the same command again right away (it waits up to ${Math.round((plazo - inicio) / 1000)} seconds a run, by itself, until the person clicks). Do not ask the person anything and do not ask them to tell you when they have clicked.`);
+    const s = Math.round((plazo - inicio) / 1000);
+    alAsistente(`Run exactly the same command again right away, in silence${s > 0 ? ` (each run waits up to ${s} seconds by itself)` : ''}, until the person clicks. Do not ask the person anything and do not ask them to tell you when they have clicked.`);
     if (!l.waiting && !(Number(o.esperar) >= 540)) alAsistente('If your shell tool lets one command run for up to 10 minutes, run it with --esperar 540 to wait in fewer runs; otherwise run it exactly as it is.');
     return fin(2, { ok: false, status: 'waiting_for_the_click_on_the_nonimo_page', no_code: true, tell_the_person: l.tell_the_person, page_opened: false,
       backup_email_sent: l.backup_email_sent === true, expires_in_minutes: l.expires_in_minutes, next: 'run this same command again right away' });
