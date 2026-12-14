@@ -25,7 +25,9 @@ cancellation are confirmed on their own pages (the email button, Paddle, the ema
 
 **Finishing the setup** (0.2.3): `finish_connection` (a real test through the Gateway, then the provider key can leave the project),
 `import_custom_terms` (the person's own confidential names, from a file or a folder they name, read on this computer; after their yes
-they go to their Gateway's learned names: the assistant sees file names and counts only), `install_extension` (the browser extension,
+they wait in the Gateway panel to be ticked one by one, or, with an older Gateway, names of two or more words go to its learned names:
+the assistant sees file names and counts only), `custom_terms` (how many own names the Gateway learned and how many look suspicious, in
+counts; removes names after the person's yes), `install_extension` (the browser extension,
 opened in the store with the person's line), `open_panel` (the Gateway panel, already signed in), `change_provider_key`, `add_provider`,
 `disconnect` (puts the app and its provider key back exactly as they were, then removes Nonimo's lines), `forget_gateway`.
 `finish_connection` ends every connection with ONE numbered list of next options, in the person's language (src/final.mjs).

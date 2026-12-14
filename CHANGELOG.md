@@ -4,7 +4,7 @@
 
 - `import_custom_terms` learns the company's own names the right way (the real test of 14-dic-2026 let half of them out and learned
   rubbish). Every table is read by its HEADER, in six languages: csv and tsv, Markdown tables, and now the tables of docx and xlsx
-  (read on this computer; the Gateway only keeps people and companies from the text of a document, so a product catalogue gave 0).
+  (read on this computer when the Gateway can hold them for review; the Gateway only keeps people and companies from the text of a document, so a product catalogue gave 0).
   Only the columns of clients, companies, projects/works, code names, nicknames, machines/assets, products and services, plus the
   company's own codes when they mix letters and digits (GT-40); never contacts, people, phones, e-mails, tax IDs, bank accounts,
   amounts, dates, plates, serials, addresses, types or descriptions.
@@ -14,6 +14,15 @@
 - Markdown: tables by header; titles, separators (`|---|`) and prose are skipped; a quoted name in a note («Cliente Delta») is kept.
 - E-mails and prose are not lists: a file with e-mail headers, or mostly sentences, or named like a letter/e-mail, gives nothing and is
   listed apart (`files_left_out`, with the reason).
+- Nothing the connector sends is masked before the person has seen it. With a Gateway that holds names for review (`proponer` in
+  `GET /api/personalizar`, Gateway 0.1.14), every name, from lists and from the tables of docx and xlsx, waits in the panel until the
+  person ticks it and saves. With an older Gateway, only names of two or more words go after the yes (masked at once); one-word names
+  (nicknames, first names) are not sent and are said; the tables of documents are not read here (the document goes to the Gateway and
+  its names wait in the panel). The first call says which of the two will happen (`what_happens_after_the_yes`).
+- New tool `custom_terms`: how many names the Gateway learned, by kind (company, person, doubtful), how many wait for review and how
+  many look like a common or technical word that could get in the way of an app (with the reason), in counts only; removes the names
+  the person typed, or all the suspicious ones, after their yes (`POST /api/personalizar/quitar`). Pausing is not in the Gateway yet:
+  said, never faked.
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.

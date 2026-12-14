@@ -70,8 +70,11 @@ Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.9 t
    `add_provider`, `import_custom_terms` (a file or a folder the person names: the connector finds the lists and reads tables by their
    header (clients, projects, code names, nicknames, machines, products, services; never contacts, phones, e-mails, tax IDs, amounts,
    dates, plates or addresses; never a header or a common/technical word), leaves e-mails and prose out and says why; you get file
-   names, counts and the columns used; show ONE short table, the person says yes, they go to the Gateway's learned names; you never
-   read the files yourself; to test afterwards, use a text that was NOT imported), `install_extension` (opens
+   names, counts and the columns used; show ONE short table, the person says yes; with a Gateway that holds names for review they
+   wait in the panel until the person ticks them one by one, with an older one names of two or more words go to the learned names
+   and one-word names are not sent; you never read the files yourself; to test afterwards, use a text that was NOT imported),
+   `custom_terms` (how many own names the Gateway learned, by kind, and how many look like a common or technical word, in counts
+   only; removes the names the person typed or the suspicious ones after their yes; pausing is not available yet), `install_extension` (opens
    the browser extension in the store with the person's line to connect it), `open_panel` (the Gateway panel already signed in),
    `disconnect` ("disconnect Nonimo": the app and its key back exactly as they were, then Nonimo's lines out), `forget_gateway`.
    `team` gives colleagues the browser extension: `invite` (their work emails, the account holder's own domain only: Nonimo emails each one

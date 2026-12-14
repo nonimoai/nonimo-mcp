@@ -21,7 +21,7 @@ import { motivoDelFallo } from './herramientas.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
 import { codigo } from './secretos.mjs';
-import { terminosDeFichero, filasCsv, separadorCsv } from './vocabulario.mjs';
+import { terminosDeFichero, filasCsv, separadorCsv, porQueNo, plegar } from './vocabulario.mjs';
 import { tablasDe } from './tablas-ofimatica.mjs';
 
 export { filasCsv, separadorCsv };
@@ -48,10 +48,16 @@ const PARECE_LISTA = /client|customer|kunde|proyect|project|projekt|product|prod
 
 export const DEFS_R1 = [
   { name: 'import_custom_terms', title: 'Nonimo Gateway: find and add the person\'s own confidential names (read here, never shown to you)', annotations: ESCRIBIR,
-    description: 'Finds and adds the person\'s own confidential names (clients, projects, products, internal code names) to THEIR Gateway\'s learned list, so they are always covered. path = a FILE or a FOLDER the person names (e.g. ~/Documents/Clients); without path it searches this project for files whose names look like such lists. In a folder it looks (4 levels at most, no hidden folders, no node_modules or .git) for txt, md, csv, tsv and docx, xlsx, pptx, odt, ods, odp, pdf, rtf. Tables (csv, tsv, xlsx, Markdown and docx tables) are read by their HEADER: only the columns of clients, projects, code names, nicknames, machines, products and services, never contacts, phones, e-mails, tax IDs, amounts, dates, plates or addresses; a header is never a name, and common or technical words (code, user, model, status…) never go in. E-mails and prose are left out and said so. The text of documents is read by the Gateway: the people and companies it finds wait in the panel until the person ticks them. This connector reads them on this computer and sends them only to the Gateway; you only get file names and counts. Two calls: the first one sends NOTHING and returns the files it found, their counts and a confirmation_code; show the person the list and ask; only after their yes call again with the same path and kind plus confirmation_code (and, if they want only some files, only = those file names, comma-separated). NEVER open, read, summarise or quote these files yourself, and never ask the person to paste names into the chat. Needs the Gateway keys in this project.',
+    description: 'Finds and adds the person\'s own confidential names (clients, projects, products, internal code names) to THEIR Gateway\'s learned list, so they are always covered. path = a FILE or a FOLDER the person names (e.g. ~/Documents/Clients); without path it searches this project for files whose names look like such lists. In a folder it looks (4 levels at most, no hidden folders, no node_modules or .git) for txt, md, csv, tsv and docx, xlsx, pptx, odt, ods, odp, pdf, rtf. Tables (csv, tsv, xlsx, Markdown and docx tables) are read by their HEADER: only the columns of clients, projects, code names, nicknames, machines, products and services, never contacts, phones, e-mails, tax IDs, amounts, dates, plates or addresses; a header is never a name, and common or technical words (code, user, model, status…) never go in. E-mails and prose are left out and said so. The text of documents is read by the Gateway: the people and companies it finds wait in the panel until the person ticks them. When the Gateway can hold names for review, EVERY name (lists and the tables of documents) waits in the panel and nothing is masked until the person ticks them one by one and saves; with an older Gateway, names of two or more words are masked after the yes (custom_terms removes any of them) and one-word names are not sent (the person adds them in the panel). The first call says which of the two will happen. This connector reads the files on this computer and sends the names only to the Gateway; you only get file names and counts. Two calls: the first one sends NOTHING and returns the files it found, their counts and a confirmation_code; show the person the list and ask; only after their yes call again with the same path and kind plus confirmation_code (and, if they want only some files, only = those file names, comma-separated). NEVER open, read, summarise or quote these files yourself, and never ask the person to paste names into the chat. Needs the Gateway keys in this project.',
     inputSchema: obj({ path: { type: 'string', description: 'A file or folder the person named, inside their home folder (not hidden). Default: search this project.' },
       kind: { type: 'string', enum: ['company', 'person'], description: 'For plain lists: company/organisation names (default) or people\'s names.' },
       only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
+      confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
+  { name: 'custom_terms', title: 'Nonimo Gateway: see how many own names the Gateway learned, and remove some (never shown to you)', annotations: { ...ESCRIBIR, destructiveHint: true },
+    description: 'The names the person\'s Gateway has learned (their own clients, projects, products). action "summary" (default): counts only — how many, of which kind (company, person, doubtful), how many wait for review in the panel, and how many look like a common word or a technical term (code, status, token, «Un saludo»…) that could be masked inside the person\'s apps, with the reason. You never get the names: to SEE them, open_panel. action "remove": names = the names the PERSON typed (comma-separated), or which = "suspicious" for every learned name that looks like a common or technical word. Two calls, like import_custom_terms: the first removes NOTHING and returns how many it would remove and a confirmation_code; ask the person; only after their yes call again with the same arguments plus confirmation_code. A removed name is no longer masked. action "pause": not available yet (say so; remove and add again later). Needs the Gateway keys in this project.',
+    inputSchema: obj({ action: { type: 'string', enum: ['summary', 'remove', 'pause'], description: 'summary (default), remove or pause.' },
+      names: { type: 'string', description: 'For remove: the names the person typed, comma-separated. Never names you guessed or read in a file.' },
+      which: { type: 'string', enum: ['suspicious'], description: 'For remove, instead of names: every learned name that looks like a common or technical word.' },
       confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
     description: 'Opens the Gateway panel in the person\'s browser, already signed in. The link is never shown to you. Use it whenever the person needs the panel (review names, settings, people).',
@@ -187,37 +193,56 @@ async function importarTerminos(ctx, args, h) {
   }
   const base = esCarpeta ? r0.real : path.dirname(r0.real);
   const visible = (x) => nombreVisible(path.relative(base, x.real) || path.basename(x.real));
+  // (0.2.9, VOCABULARIO-EMPRESA-14DIC) Nothing the connector sends is masked before the person has SEEN it, name by name, when the
+  // Gateway can hold names for review (0.1.14: `proponer: true` in GET /api/personalizar → POST /api/personalizar/proponer: they wait
+  // in the panel, the person ticks and saves). An older Gateway (0.1.13 and before) only has «save» (`guardar`), which activates
+  // everything, the doubtful ones too: there only names of two or more words go (after the yes), one-word names are NOT sent (said,
+  // with the reason), and the tables of documents are not read here (the promise stays: the person chooses them in the panel).
+  const pz = await k.p.get('/api/personalizar');
+  if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
+  const aRevision = pz.codigo === 200 && pz.json?.proponer === true;
   for (const x of fichs) {
     x.bytes = fs.readFileSync(x.real);
     x.nombre = visible(x);
-    // (0.2.9) A document goes to the Gateway (people and companies in its text, reviewed in the panel); the TABLES of a docx/xlsx
-    // are also read here, by their header, as a list (the Gateway only keeps people and companies: never «Hormigón Vallecem H-30»).
+    // A document goes to the Gateway (people and companies in its text, reviewed in the panel). With a Gateway that holds names for
+    // review, the TABLES of a docx/xlsx are also read here, by their header (the Gateway keeps only people and companies: never
+    // «Hormigón Vallecem H-30»), and they wait in the same review.
     x.alGateway = EXT_DEL_GATEWAY.includes(x.ext);
-    const tablas = x.alGateway ? tablasDe(x.bytes, x.ext) : null;
+    const tablas = x.alGateway && aRevision ? tablasDe(x.bytes, x.ext) : null;
     x.lista = (!x.alGateway || tablas?.length) ? terminosDeLista(x.alGateway ? '' : x.bytes.toString('utf8'), x.ext, { kind, tablas, nombre: path.basename(x.real) }) : null;
+    // What goes: everything to the review; to an older Gateway only names of two or more words.
+    x.van = (x.lista?.terminos ?? []).filter((t) => aRevision || /\s/.test(t));
+    x.sueltas = (x.lista?.terminos.length ?? 0) - x.van.length;
   }
   const conNombres = (x) => (x.lista?.terminos.length ?? 0) > 0;
   const utiles = fichs.filter((x) => conNombres(x) || x.alGateway);
-  // (0.2.9) What was looked at and left out, and why: an e-mail, prose, or a list where nothing passed (said, never hidden).
+  // What was looked at and left out, and why: an e-mail, prose, or a list where nothing passed (said, never hidden).
   const fuera = fichs.filter((x) => !utiles.includes(x)).map((x) => ({ file: x.nombre, why: x.lista?.saltado ?? 'no_names_in_it', ...(x.lista?.descartados ? { left_out: x.lista.descartados, why_left_out: x.lista.motivos } : {}) }));
   if (!utiles.length) return h.mal(ctx, 'no_terms_found', { files_left_out: fuera, left_out: fichs.reduce((n, x) => n + (x.lista?.descartados ?? 0), 0), hint: 'Lists of the company\'s own names: one per line, or a table (csv, xlsx, Markdown) whose header says what each column is (client, project, code name, nickname, machine, product, service). E-mails and prose are not lists.' });
   // (F06) Explicit confirmation before anything leaves this computer: the first call sends nothing and says what would go.
   const cod = codigoDeImportar(k.gw, r0.real, kind, utiles);
-  const cuantos = (xs) => { const v = new Set(); for (const x of xs) for (const t of x.lista?.terminos ?? []) v.add(t.toLocaleLowerCase()); return Math.min(v.size, MAX_TERMINOS); };
+  const unicos = (xs, f) => { const v = new Set(); for (const x of xs) for (const t of f(x)) v.add(t.toLocaleLowerCase()); return Math.min(v.size, MAX_TERMINOS); };
+  const sueltas = (xs) => unicos(xs, (x) => (x.lista?.terminos ?? []).filter((t) => !x.van.includes(t)));
+  const queHara = aRevision
+    ? 'After the yes, every name WAITS in the person\'s panel: nothing is masked until they tick the names, one by one, and save. Offer open_panel then.'
+    : 'This Gateway cannot hold names for review: after the yes, names of two or more words are masked at once (the person can remove any of them later with custom_terms or in the panel). One-word names are NOT sent (they would be masked wherever that word appears): the person can add them in the panel. The tables of documents are not read here.';
   if (args.confirmation_code !== cod) {
-    const n = cuantos(utiles); const docs = utiles.filter((x) => x.alGateway).length;
-    const L = lenguaDe(ctx); const nl = utiles.filter(conNombres).length;
+    const n = unicos(utiles, (x) => x.van); const docs = utiles.filter((x) => x.alGateway).length;
+    const L = lenguaDe(ctx); const nl = utiles.filter((x) => x.van.length).length;
     const que = [n ? T(L, nl === 1 ? 'im_nombres_1' : 'im_nombres_n', { n, l: nl }) : null, docs ? T(L, docs === 1 ? 'im_docs_1' : 'im_docs_n', { d: docs }) : null].filter(Boolean).join(T(L, 'im_y'));
     const donde = utiles.length === 1 ? T(L, 'im_en_uno', { f: utiles[0].nombre }) : T(L, 'im_en_varios', { n: utiles.length, lista: `${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''}` });
+    const ns = sueltas(utiles);
     return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, gateway: k.gw.base, terms_found: n, ...(docs ? { documents: docs } : {}), searched: esCarpeta ? (enProyecto ? 'this project' : nombreVisible(path.basename(r0.real))) : undefined,
+      what_happens_after_the_yes: queHara, reviewed_name_by_name_in_the_panel: aRevision,
       files: utiles.map(resumenDelFichero),
       ...(fuera.length ? { files_left_out: fuera } : {}),
-      ...(unaPalabra(utiles) ? { one_word_names: unaPalabra(utiles), one_word_note: 'A one-word name (a nickname, a first name) is covered wherever that word appears, in any case. Tell the person in one line; they can remove it later in the panel.' } : {}),
+      ...(ns ? { one_word_names_not_sent: ns } : {}),
+      ...(aRevision && unaPalabra(utiles) ? { one_word_names: unaPalabra(utiles), one_word_note: 'A one-word name (a nickname, a first name) would be masked wherever that word appears: the person decides in the panel.' } : {}),
       ...(noIncluidos ? { more_files_not_included: noIncluidos } : {}),
       ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The files, their kind or the Gateway changed: ask again with this new code.' } : {}),
       confirmation_code: cod,
-      tell_the_person: T(L, 'im_encontre', { donde, que }),
-      next: 'Show the person ONE short table: file, names, columns used. Say in one line which files were left out and why (files_left_out: e-mails and prose are never lists; the Gateway already covers people, e-mails, phones and IDs). Ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer). To test afterwards, use a text that was NOT imported.' });
+      tell_the_person: [T(L, 'im_encontre', { donde, que }), !aRevision && ns ? T(L, 'im_sueltas', { n: ns }) : null].filter(Boolean).join(' '),
+      next: 'Show the person ONE short table: file, names, columns used. Say in one line which files were left out and why (files_left_out: e-mails and prose are never lists; the Gateway already covers people, e-mails, phones and IDs), and what happens after the yes (what_happens_after_the_yes). Ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer). To test afterwards, use a text that was NOT imported.' });
   }
   let elegidos = utiles;
   if (args.only !== undefined) {
@@ -225,34 +250,45 @@ async function importarTerminos(ctx, args, h) {
     elegidos = utiles.filter((x) => quiero.has(x.nombre) || quiero.has(path.basename(x.real)));
     if (!elegidos.length) return h.mal(ctx, 'only_matches_no_file', { files: utiles.map((x) => x.nombre) });
   }
-  const listas = elegidos.filter(conNombres);
+  const listas = elegidos.filter((x) => x.van.length);
   const docs = elegidos.filter((x) => x.alGateway);
-  const out = { ok: true, gateway: k.gw.base, read_by: listas.length ? 'this connector, on this computer' : 'your Gateway', added_to: 'your Gateway\'s learned names (the same list as "Personalise" in the panel)' };
-  // 1 · Plain lists → the Gateway's LEARNED list (POST /api/personalizar/guardar, as the panel's «Save»), never a separate own list.
-  //     That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
-  if (listas.length) {
-    const pz = await k.p.get('/api/personalizar');
-    if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
+  const L = lenguaDe(ctx);
+  const out = { ok: true, gateway: k.gw.base, read_by: listas.length ? 'this connector, on this computer' : 'your Gateway', reviewed_name_by_name_in_the_panel: aRevision };
+  const vistos = new Set(); const lote = [];
+  for (const x of listas) for (const t of x.van) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
+  let propuestos = 0;
+  if (lote.length && aRevision) {
+    // 1a · To the REVIEW of the panel: nothing is masked until the person ticks and saves (Gateway 0.1.14).
+    const r = await k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector' });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
+    if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
+    propuestos = Number.isFinite(r.json?.propuestos) ? r.json.propuestos : lote.length;
+    Object.assign(out, { sent_for_review: propuestos, ...(Number.isFinite(r.json?.descartados) && r.json.descartados ? { left_out_by_your_gateway: r.json.descartados } : {}) });
+  } else if (lote.length) {
+    // 1b · An older Gateway: its LEARNED list (POST /api/personalizar/guardar, as the panel's «Save»), names of two or more words only.
+    //      That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
     const pendientes = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
     if (pz.codigo === 200 && pendientes > 0) return h.res(ctx, { ok: false, status: 'review_waiting_in_the_panel', waiting_for_review: pendientes, sent: 0,
-      tell_the_person: T(lenguaDe(ctx), 'im_revision', { n: pendientes }), next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
-    const vistos = new Set(); const lote = [];
-    for (const x of listas) for (const t of x.lista.terminos) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
+      tell_the_person: T(L, 'im_revision', { n: pendientes }), next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
     const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
     if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
     out.sent = lote.length;
-    out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.lista.terminos.length, 0) - lote.length);
-    out.left_out = listas.reduce((n, x) => n + x.lista.descartados, 0);
-    out.files = listas.map(resumenDelFichero);
     out.total_in_your_gateway = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
   }
-  // 2 · Documents → read INSIDE the Gateway; their names wait for the person's review in the panel (after the lists: the save above
+  if (listas.length) {
+    out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.van.length, 0) - lote.length);
+    out.left_out = listas.reduce((n, x) => n + x.lista.descartados, 0);
+    out.files = listas.map(resumenDelFichero);
+  }
+  const ns = aRevision ? 0 : sueltas(elegidos);
+  if (ns) out.one_word_names_not_sent = ns;
+  // 2 · Documents → read INSIDE the Gateway; their names wait for the person's review in the panel (after the lists: a save above
   //     would otherwise empty that review).
   let candidatos = 0; let pendiente = null; const sinLeer = [];
   for (const x of docs) {
     const r = await k.p.subir(`/api/personalizar/documento?ext=${x.ext}`, x.bytes);   // eslint-disable-line no-await-in-loop
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(lenguaDe(ctx), 'im_lista_fija') });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
     if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
     if (r.json?.leido !== true) { sinLeer.push(x.nombre); continue; }
     // (Gateway 0.1.11) `nuevos` = what THIS document added; `candidatos` = everything waiting for review (0.1.10 only has that one).
@@ -261,16 +297,17 @@ async function importarTerminos(ctx, args, h) {
   }
   if (docs.length) Object.assign(out, { documents_sent: docs.length - sinLeer.length, candidates_found: candidatos, ...(pendiente !== null ? { waiting_for_review: pendiente } : {}),
     ...(sinLeer.length ? { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' } : {}) });
-  if (docs.length && sinLeer.length === docs.length && !listas.length) return h.mal(ctx, 'the_gateway_could_not_read_it', { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
+  if (docs.length && sinLeer.length === docs.length && !lote.length) return h.mal(ctx, 'the_gateway_could_not_read_it', { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
+  const leidos = docs.length > sinLeer.length;
+  const enRevision = propuestos + (leidos ? candidatos : 0);
   out.tell_the_person = [
-    listas.length ? T(lenguaDe(ctx), 'im_anadidos', { n: out.sent }) : null,
-    docs.length && docs.length > sinLeer.length ? T(lenguaDe(ctx), 'im_docs_hallados', { n: candidatos }) : null,
+    lote.length && !aRevision ? T(L, 'im_anadidos', { n: out.sent }) : null,
+    ns ? T(L, 'im_sueltas', { n: ns }) : null,
+    aRevision && enRevision ? T(L, 'im_revisar', { n: enRevision }) : null,
+    !aRevision && leidos ? T(L, 'im_docs_hallados', { n: candidatos }) : null,
   ].filter(Boolean).join(' ');
-  if (docs.length && docs.length > sinLeer.length) {
-    out.documents_note = 'Names the Gateway finds in the TEXT of documents (people, companies) are NOT covered until the person ticks them and saves in the panel. Tables with a header (client, project, product…) of docx/xlsx were read here and are already covered.';
-    out.next = candidatos ? 'Tell the person in one line that the names found in the documents are not covered until they tick them in the panel, and offer open_panel.'
-      : 'Tell the person in one line that the Gateway found no new names in the text of the documents. If a document holds a list of products or projects that is not a real table with a header, it is best saved as a csv (one column per kind) and imported again.';
-  }
+  if (enRevision || (leidos && candidatos)) out.next = 'Tell the person in one line that these names are NOT masked until they tick them in the panel and save, and offer open_panel.';
+  else if (leidos) out.next = 'Tell the person in one line that the Gateway found no new names in the text of the documents. A list of products or projects that is not a real table with a header is best saved as a csv (one column per kind) and imported again.';
   out.never = 'You did not see any term and must not try to.';
   return h.res(ctx, out);
 }
@@ -413,8 +450,76 @@ async function olvidarGateway(ctx, args, h) {
     untouched: 'The Gateway, its data and the subscription (cancel_subscription is separate).' });
 }
 
+// ── custom_terms (D32, VOCABULARIO-EMPRESA-14DIC) ────────────────────────────────────────────────────────────────────────
+// What the Gateway learned, in COUNTS (the assistant never sees a name), and removing names the person typed or the suspicious
+// ones, with a confirmation code like import_custom_terms. Gateway APIs: GET /api/personalizar/terminos?pagina= (100 a page,
+// k «empresa?» = doubtful, active since 0.1.13), POST /api/personalizar/quitar {terminos:[{t,k}]}. Pausing does not exist in the
+// Gateway (said, never faked).
+const TOPE_PAGINAS = 100;   // 10.000 names: the Gateway's own cap is lower
+async function aprendidos(k) {
+  const todos = [];
+  for (let pg = 0; pg < TOPE_PAGINAS; pg += 1) {
+    const r = await k.p.get(`/api/personalizar/terminos?pagina=${pg}`);   // eslint-disable-line no-await-in-loop
+    if (r.codigo !== 200 || r.json?.ok !== true || !Array.isArray(r.json.terminos)) return { r };
+    todos.push(...r.json.terminos.filter((x) => x && typeof x.t === 'string' && typeof x.k === 'string'));
+    if (r.json.terminos.length < (r.json.por_pagina ?? 100) || todos.length >= (r.json.total ?? Infinity)) break;
+  }
+  return { todos };
+}
+const sospecha = (x) => porQueNo(x.t);
+async function terminosAprendidos(ctx, args, h) {
+  const k = conPanel(ctx, h); if (k.r) return k.r;
+  const L = lenguaDe(ctx);
+  const accion = args.action ?? 'summary';
+  if (!['summary', 'remove', 'pause'].includes(accion)) return h.mal(ctx, 'bad_action', { allowed: ['summary', 'remove', 'pause'] });
+  if (accion === 'pause') return h.res(ctx, { ok: false, status: 'not_available', tell_the_person: T(L, 'vt_pausar'), next: 'If the person wants, offer remove (they can add the name again later with import_custom_terms or in the panel).' }, true);
+  const pz = await k.p.get('/api/personalizar');
+  if (pz.codigo === 200 && pz.json?.propia === true) return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
+  const a = await aprendidos(k); if (a.r) return errorDelPanel(ctx, h, a.r);
+  const { todos } = a;
+  if (accion === 'summary') {
+    const motivos = {}; let sos = 0;
+    for (const x of todos) { const m = sospecha(x); if (m) { sos += 1; motivos[m] = (motivos[m] ?? 0) + 1; } }
+    const tipo = { company: todos.filter((x) => x.k === 'empresa').length, person: todos.filter((x) => x.k === 'persona').length, doubtful: todos.filter((x) => x.k.endsWith('?')).length };
+    const espera = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
+    return h.res(ctx, { ok: true, gateway: k.gw.base, learned: todos.length, by_kind: tipo, waiting_for_review: espera, suspicious: sos, ...(sos ? { suspicious_why: motivos } : {}),
+      note: 'doubtful = the Gateway was not sure, but it masks them anyway. waiting_for_review = not masked until the person ticks them in the panel.',
+      tell_the_person: T(L, 'vt_resumen', { n: todos.length, s: sos }),
+      next: `${sos ? 'Offer to remove the suspicious ones (action remove, which suspicious) or to look at them in the panel (open_panel). ' : ''}To see the names, open_panel: you never get them.`,
+      never: 'You did not see any name and must not try to.' });
+  }
+  // remove
+  let quitar; let noEstan = [];
+  if (args.which === 'suspicious') quitar = todos.filter(sospecha);
+  else {
+    const pedidos = String(args.names ?? '').split(/[,\n;]/).map((x) => x.trim()).filter(Boolean).slice(0, 500);
+    if (!pedidos.length) return h.mal(ctx, 'names_or_which_needed', { hint: 'names = the names the person typed (comma-separated), or which = "suspicious".' });
+    const porClave = new Map(); for (const x of todos) { const c = plegar(x.t); if (!porClave.has(c)) porClave.set(c, []); porClave.get(c).push(x); }
+    quitar = []; for (const n of pedidos) { const hay = porClave.get(plegar(n)); if (hay) quitar.push(...hay); else noEstan.push(n); }
+    noEstan = [...new Set(noEstan)];
+  }
+  const vistos = new Set(); quitar = quitar.filter((x) => { const c = `${x.k}|${x.t}`; if (vistos.has(c)) return false; vistos.add(c); return true; });
+  const lista = noEstan.slice(0, 20).join(', ');
+  const noEsta = noEstan.length ? T(L, 'vt_no_estan', { lista }) : null;
+  const yaNo = noEsta ? { not_found: noEstan.length, tell_the_person_not_found: noEsta } : {};
+  if (!quitar.length) return h.res(ctx, { ok: false, status: 'nothing_to_remove', removed: 0, ...yaNo, tell_the_person: T(L, noEsta ? 'vt_no_estan' : 'vt_quitados', { lista, n: 0 }) }, true);
+  const cod = crypto.createHash('sha256').update(JSON.stringify([k.gw.base, quitar.map((x) => [x.k, x.t]).sort()])).digest('hex').slice(0, 12);
+  if (args.confirmation_code !== cod) {
+    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0, would_remove: quitar.length, ...yaNo, confirmation_code: cod,
+      ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The learned names changed: ask again with this new code.' } : {}),
+      next: `Tell the person how many names would be removed (${args.which === 'suspicious' ? 'the ones that look like a common or technical word; they can look at them first with open_panel' : 'the ones they typed'}) and that a removed name is no longer masked. Ask. Only after a yes, call custom_terms again with the same arguments and this confirmation_code.` });
+  }
+  const r = await k.p.post('/api/personalizar/quitar', { terminos: quitar.map(({ t, k: kk }) => ({ t, k: kk })) });
+  if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
+  if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
+  const n = Number.isFinite(r.json?.quitados) ? r.json.quitados : quitar.length;
+  return h.res(ctx, { ok: true, removed: n, learned_now: Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null, ...yaNo,
+    tell_the_person: [T(L, 'vt_quitados', { n }), yaNo.tell_the_person_not_found].filter(Boolean).join(' '), never: 'You did not see any name and must not try to.' });
+}
+
 export const H_R1 = {
   import_custom_terms: importarTerminos,
+  custom_terms: terminosAprendidos,
   open_panel: abrirPanel,
   finish_connection: terminarConexion,
   forget_gateway: olvidarGateway,

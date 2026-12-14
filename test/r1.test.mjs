@@ -53,7 +53,10 @@ before(async () => {
         if (q.url === '/api/personas/alta') { if (S.lleno) return j(409, { error: 'seats_full' }); if ((S.personas ??= []).some((x) => x.alias === c.alias)) return j(409, { error: 'alias_taken' }); S.personas.push({ id: `p${S.personas.length + 1}`, alias: c.alias }); return j(200, { ok: true, codigo: 'NGA-TEST-1234' }); }
         if (q.url === '/api/personas') return j(200, { tope: 30, personas: S.personas ?? [] });
         if (q.url === '/api/personas/codigo') return j(200, { ok: true, codigo: 'NGA-TEST-5678' });
-        if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
+        if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, ...(S.proponer ? { proponer: true } : {}), aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
+        if (q.url === '/api/personalizar/proponer') { if (!S.proponer) return j(404, { error: 'not_found' }); if (S.propia) return j(409, { error: 'own_list' }); (S.propuestos ??= []).push(...c.candidatos); return j(200, { ok: true, propuestos: c.candidatos.length, candidatos: S.propuestos.length }); }
+        if (q.url.startsWith('/api/personalizar/terminos')) { const u = new URL(q.url, 'http://x'); const pg = Number(u.searchParams.get('pagina') ?? 0); const todos = S.guardados; return j(200, { ok: true, total: todos.length, guardados: todos.length, pagina: pg, por_pagina: 100, terminos: todos.slice(pg * 100, pg * 100 + 100) }); }
+        if (q.url === '/api/personalizar/quitar') { const fuera = new Set((c.terminos ?? []).map((x) => `${x.k}|${x.t.toLowerCase()}`)); const antes = S.guardados.length; S.guardados = S.guardados.filter((x) => !fuera.has(`${x.k}|${x.t.toLowerCase()}`)); const n = antes - S.guardados.length; return n ? j(200, { ok: true, quitados: n, aprendidos: S.guardados.length, lista: true }) : j(404, { error: 'not_found' }); }
         if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
         return j(404, { error: 'not_found' });
       }
@@ -95,7 +98,7 @@ function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
 /** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
 async function conectado() {
   const { h, d } = casa();
-  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.personas = []; S.lleno = false;
+  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.proponer = false; S.propuestos = []; S.personas = []; S.lleno = false;
   const c = cliente(h, d); await c.init();
   const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirm_on_the_nonimo_page');
@@ -204,10 +207,28 @@ async function comprobaciones(dir) {
   S.rutas.length = 0;
   const qc = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'Clientes') }, ctxI)).content[0].text);
   ok(qc.status === 'confirmation_needed' && JSON.stringify((qc.files ?? []).map((x) => x.file)) === '["proyectos.txt"]', `ORQ-52 folder search proposes only the list (${JSON.stringify(qc.files)})`);
-  ok(S.guardados.length === antes && !S.rutas.length, 'ORQ-52: a folder sends nothing (and asks nothing of the Gateway) before the yes');
+  ok(S.guardados.length === antes && S.rutas.every((u) => u === '/api/personalizar'), 'ORQ-52: a folder sends nothing before the yes (it only reads what the Gateway can do)');
   const sc = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'Clientes'), confirmation_code: String(qc.confirmation_code) }, ctxI)).content[0].text);
   ok(sc.ok === true && S.guardados.length === antes + 1, 'ORQ-52: the folder is sent after the yes');
   ok(S.rutas.includes('/api/personalizar/guardar') && S.rutas.every((u) => ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'].includes(u)), `ORQ-52: the learned list (panel «Save»), never an own list: ${S.rutas.join(' ')}`);
+  S.guardados.length = antes;
+  // REVIEW-14DIC: with a Gateway that holds names for review, nothing is activated (it waits in the panel); with an older one a one-word
+  // name never goes.
+  fs.writeFileSync(path.join(casaI, 'motes.txt'), 'Pepa\nGrupo Albarelo\n');
+  const qm = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt') }, ctxI)).content[0].text);
+  await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt'), confirmation_code: String(qm.confirmation_code) }, ctxI);
+  ok(S.guardados.length === antes + 1 && S.guardados[antes]?.t === 'Grupo Albarelo', 'REV an older Gateway: a one-word name is never activated');
+  S.guardados.length = antes; S.proponer = true; S.propuestos = [];
+  const qp = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt') }, ctxI)).content[0].text);
+  await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt'), confirmation_code: String(qp.confirmation_code) }, ctxI);
+  ok(S.guardados.length === antes && S.propuestos.length === 2, 'REV a Gateway with a review: everything waits there, nothing activated');
+  S.guardados.length = antes; S.proponer = false; S.propuestos = [];
+  // D32 custom_terms: counts only, never a name; nothing removed before the yes.
+  S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' });
+  const vs = JSON.parse((await H.ejecutar('custom_terms', {}, ctxI)).content[0].text);
+  ok(vs.learned === antes + 2 && vs.suspicious >= 1 && !/Albarelo|codigo/.test(JSON.stringify(vs)), `D32 summary in counts only (${JSON.stringify(vs).slice(0, 200)})`);
+  const vq2 = JSON.parse((await H.ejecutar('custom_terms', { action: 'remove', which: 'suspicious' }, ctxI)).content[0].text);
+  ok(vq2.status === 'confirmation_needed' && S.guardados.length === antes + 2, 'D32 nothing removed before the yes');
   S.guardados.length = antes;
   fs.rmSync(casaI, { recursive: true, force: true });
   // ORQ-52 (P10): «disconnect» puts the app back BEFORE removing Nonimo's lines, and changes nothing when it cannot.
@@ -307,7 +328,7 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   const r = await c.llamar('import_custom_terms', { path: '~/Documentos', confirmation_code: q.confirmation_code, only: 'clientes.csv, contrato.docx' });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
   assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort());
-  assert.deepEqual(S.rutas, ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'], 'the learned list first, then the document (the save empties the review)');
+  assert.deepEqual(S.rutas.slice(-3), ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'], 'the learned list first, then the document (the save empties the review)');
   assert.match(r.tell_the_person, /Added 3 names .* choose which to keep in your dashboard/);
   // No path: this project, only files whose names look like lists.
   fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
@@ -506,9 +527,13 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['F11 gateway= no se entiende', 'ordenes.mjs', ".replace(/^-{0,2}gateway\\s*[=:]?\\s*/i, '')", ''],
     ['F11 el Gateway en otra casilla se pierde', 'ordenes.mjs', ' ?? Object.values(a).map(gatewayDeTexto).find(Boolean) ?? (typeof', ' ?? (typeof'],
     ['F16 UK sin normalizar', 'herramientas.mjs', "const p = c === 'UK' ? 'GB' : c;", 'const p = c;'],
-    ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
+    ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (false) {\n    const n = unicos('],
+    ['REV la revisión se salta', 'r1.mjs', "const aRevision = pz.codigo === 200 && pz.json?.proponer === true;", 'const aRevision = false;'],
+    ['REV las sueltas se activan', 'r1.mjs', "x.van = (x.lista?.terminos ?? []).filter((t) => aRevision || /\\s/.test(t));", 'x.van = x.lista?.terminos ?? [];'],
+    ['D32 quita sin preguntar', 'r1.mjs', "if (args.confirmation_code !== cod) {\n    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0", "if (false) {\n    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0"],
+    ['D32 el resumen enseña los nombres', 'r1.mjs', 'learned: todos.length, by_kind', 'learned: todos.length, names: todos.map((x) => x.t), by_kind'],
     ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/guardar', { aceptados: lote })", "k.p.post('/api/personalizar/terminos', { aceptados: lote })"],
-    ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {', 'if (args.confirmation_code !== cod && !esCarpeta) {'],
+    ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (args.confirmation_code !== cod && !esCarpeta) {\n    const n = unicos('],
     ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
     ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
     ['ORQ-52 desconectar sin comprobar', 'deshacer.mjs', 'if (p.aMano.length || p.faltan.length) {', 'if (false) {'],
@@ -594,19 +619,60 @@ test('VOCABULARIO-EMPRESA-14DIC: the Vallelozano folder end to end — the right
   const antes = S.guardados.length;
   const q = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta }, ctx)).content[0].text);
   assert.equal(q.status, 'confirmation_needed'); assert.equal(S.guardados.length, antes, 'nothing sent before the yes');
-  assert.deepEqual(q.files.map((x) => x.file).sort(), ['clientes.csv', 'maquinaria-y-flota.csv', 'obras-y-proyectos.md']);
+  assert.deepEqual(q.files.map((x) => x.file).sort(), ['clientes.csv', 'maquinaria-y-flota.csv', 'obras-y-proyectos.md', 'productos-y-tarifas.docx']);
   assert.deepEqual(q.files_left_out.map((x) => x.file).sort(), ['correo-obra-ribera.txt', 'texto-5-correo-espanol.txt']);
   assert.equal(q.files_left_out.find((x) => x.file === 'correo-obra-ribera.txt').why, 'looks_like_an_email');
   assert.deepEqual(q.files.find((x) => x.file === 'maquinaria-y-flota.csv').columns_used, ['codigo', 'mote', 'obra_actual']);
   // The assistant gets counts and column names, never a term.
   const dicho = JSON.stringify(q);
   for (const t of ['Albarelo', 'Tortuga', 'Halcón', 'Delta', 'GT-40', 'Pepa']) assert.ok(!dicho.includes(t), `a term reached the assistant: ${t}`);
+  // A Gateway with no review (0.1.13): names of two or more words go after the yes; one-word names are NOT sent (said), and the
+  // tables of the documents are not read here (the document goes to the Gateway, whose names wait in the panel).
+  assert.equal(q.reviewed_name_by_name_in_the_panel, false); assert.ok(q.one_word_names_not_sent >= 1, JSON.stringify(q));
+  assert.equal(q.documents, 1); assert.ok(!q.files.find((x) => x.file === 'productos-y-tarifas.docx').names, 'no table read here without a review');
   const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta, confirmation_code: q.confirmation_code }, ctx)).content[0].text);
-  assert.equal(si.ok, true, JSON.stringify(si));
+  assert.equal(si.ok, true, JSON.stringify(si)); assert.equal(si.documents_sent, 1);
   const ido = S.guardados.slice(antes).map((x) => x.t);
-  for (const t of ['Grupo Albarelo', 'Proyecto Ribera Azul', 'Nave Logística Quart-3', 'Plan Halcón', 'Cliente Delta', 'La Tortuga', 'Pepa', 'GT-40', 'EX-27', 'Operación Naranjo', 'Obra Torre Marjal']) assert.ok(ido.includes(t), `missing ${t}`);
-  for (const t of ido) assert.ok(!/^(codigo|mote|cliente|proyecto)$|\||^-+$|Obras en curso|Un saludo|Hola|Buenos|@|Belda|Ferrándiz|Llopis/i.test(t), `rubbish sent: ${t}`);
+  for (const t of ['Grupo Albarelo', 'Proyecto Ribera Azul', 'Nave Logística Quart-3', 'Plan Halcón', 'Cliente Delta', 'La Tortuga', 'Operación Naranjo', 'Obra Torre Marjal']) assert.ok(ido.includes(t), `missing ${t}`);
+  for (const t of ido) assert.ok(/\s/.test(t), `a one-word name was activated without review: ${t}`);
+  for (const t of ido) assert.ok(!/^(codigo|mote|cliente|proyecto)$|\||^-+$|Obras en curso|Un saludo|Hola|Buenos|@|Belda|Ferrándiz|Llopis|Hormigón|Termoblock/i.test(t), `rubbish sent: ${t}`);
   assert.equal(new Set(ido.map((t) => t.toLowerCase())).size, ido.length, 'each name once');
   S.guardados.length = antes;
+  // A Gateway with a review (0.1.14, `proponer`): EVERYTHING waits in the panel, nothing is activated; the docx table is read here.
+  S.proponer = true; S.propuestos = []; S.rutas.length = 0;
+  const q2 = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta }, ctx)).content[0].text);
+  assert.equal(q2.reviewed_name_by_name_in_the_panel, true); assert.ok(!q2.one_word_names_not_sent);
+  assert.deepEqual(q2.files.find((x) => x.file === 'productos-y-tarifas.docx').columns_used, ['Producto']);
+  for (const t of ['Hormigón', 'Termoblock', 'Irene', 'Lucía']) assert.ok(!JSON.stringify(q2).includes(t), `a term reached the assistant: ${t}`);
+  const si2 = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta, confirmation_code: q2.confirmation_code }, ctx)).content[0].text);
+  assert.equal(si2.ok, true, JSON.stringify(si2)); assert.equal(S.guardados.length, antes, 'nothing activated: it all waits for review');
+  assert.ok(!S.rutas.includes('/api/personalizar/guardar'));
+  const prop = S.propuestos.map((x) => x.t);
+  for (const t of ['Pepa', 'GT-40', 'EX-27', 'La Tortuga', 'Hormigón Vallecem H-30', 'Panel Termoblock 80', 'Mantenimiento Oro', 'Kit Fachada Naranjo']) assert.ok(prop.includes(t), `missing in the review: ${t}`);
+  for (const t of prop) assert.ok(!/^(codigo|mote|producto|descripción|precio)$|Irene|Lucía|€/i.test(t), `rubbish proposed: ${t}`);
+  assert.equal(si2.sent_for_review, prop.length); assert.match(si2.tell_the_person, /esperando en tu panel/);
+  S.proponer = false; S.propuestos = [];
+  S.guardados.length = antes;
   fs.rmSync(casa, { recursive: true, force: true });
+});
+
+test('D32 custom_terms: counts only (never a name), the suspicious ones said with their reason, remove after a yes, pause said honestly', async () => {
+  const { c } = await conectado();
+  S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' }, { t: 'GT-40', k: 'empresa?' }, { t: 'Un saludo,', k: 'empresa' }, { t: 'Irene Sanchís', k: 'persona' });
+  const s = await c.llamar('custom_terms', {});
+  assert.equal(s.learned, 5); assert.deepEqual(s.by_kind, { company: 3, person: 1, doubtful: 1 }); assert.equal(s.suspicious, 2, JSON.stringify(s));
+  assert.deepEqual(s.suspicious_why, { common_or_technical_word: 1, prose: 1 });
+  for (const t of ['Albarelo', 'codigo', 'GT-40', 'saludo', 'Irene']) assert.ok(!JSON.stringify(s).includes(t), `a name reached the assistant: ${t}`);
+  const q = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious' });
+  assert.equal(q.status, 'confirmation_needed'); assert.equal(q.would_remove, 2); assert.equal(S.guardados.length, 5, 'nothing removed before the yes');
+  const r = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious', confirmation_code: q.confirmation_code });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.removed, 2); assert.deepEqual(S.guardados.map((x) => x.t).sort(), ['GT-40', 'Grupo Albarelo', 'Irene Sanchís']);
+  // Names the person typed: matched without case or accents; one that is not there is said.
+  const q2 = await c.llamar('custom_terms', { action: 'remove', names: 'gt-40, Proyecto Inventado' });
+  assert.equal(q2.would_remove, 1); assert.equal(q2.not_found, 1);
+  const r2 = await c.llamar('custom_terms', { action: 'remove', names: 'gt-40, Proyecto Inventado', confirmation_code: q2.confirmation_code });
+  assert.equal(r2.removed, 1); assert.match(r2.tell_the_person, /Proyecto Inventado/);
+  assert.equal((await c.llamar('custom_terms', { action: 'remove', names: 'x', confirmation_code: 'abc' })).status, 'nothing_to_remove');
+  const p = await c.llamar('custom_terms', { action: 'pause' }); assert.equal(p.status, 'not_available');
+  S.guardados.length = 0; c.p.kill(); nadaSecreto(c);
 });
