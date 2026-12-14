@@ -28,6 +28,14 @@
 - `open_panel` takes `section: "customize"`: with Gateway 0.1.14 the one-time entry opens straight at Customise (D37); an older
   Gateway opens at the start (it would read the section as an expired link).
 - With one name the sentences never say «1 names / 1 nombres», in any language: the count goes after the noun, or «one name».
+- What the assistant promises has a way that works (review «promesas del asistente», 14-dic):
+  the instructions say billing and cancelling need a link made with a code (with one click they are the account holder's);
+  paying, the subscription and cancelling, with a one-click link, also offer to link again with a 6-letter code and do it from here;
+  a trial that ended never sends the assistant to billing pay when that would fail;
+  «you decide which are added» is true with every Gateway (an older one opens Customise, nothing is activated from the chat);
+  no names found, a document the Gateway could not read, an expired link (never asking for an email), already paid, audit log off,
+  a country not in the report and an AI the Gateway does not serve now say what to do, in 8 languages;
+  and saying no on the Nonimo page is said for what was asked («nothing was done»), with the offer to ask again.
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.

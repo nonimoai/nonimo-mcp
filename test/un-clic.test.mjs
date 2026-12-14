@@ -612,10 +612,12 @@ test('corrección del contrato: testigo recortado → 403 necesita_correo_del_ti
   }
   assert.equal(frases.size, 32, 'una frase por acción y por idioma');
   const es = (a) => errorDeCuenta({ env: { NONIMO_LANG: 'es' }, idioma: 'es' }, h, null, r, a);
-  assert.equal(es('pagar').tell_the_person, 'Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular.');
+  assert.equal(es('pagar').tell_the_person, 'Por seguridad, el pago solo lo puede hacer el titular de la cuenta, no yo. Si eres tú, entra en «Gestionar o cancelar la suscripción», al pie de la web de Nonimo, y te llegará un enlace a tu correo; si no, pídeselo al titular. Si eres el titular, también puedo hacerlo desde aquí: vuelvo a conectarme con un código de 6 letras que confirmas en la página de Nonimo, y después lo hago.');
   assert.equal(es('invitar').tell_the_person, 'Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No he enviado ninguna invitación.');
   assert.match(es('invitar').next, /Only if the person then asks to invite their team anyway, offer the classic link .*link_account with classic "true".*Never offer it on your own/);
-  assert.match(es('pagar').next, /No email was sent/); assert.doesNotMatch(es('pagar').next, /classic/);
+  // (0.2.9, promesa 2) Paying offers the way that works from here: the classic link with a code, only if the person says they are the holder.
+  assert.match(es('pagar').next, /no email was sent/); assert.match(es('pagar').next, /Only if the person then says they are the account holder.*link_account with classic "true"/);
+  assert.doesNotMatch(es('invitar').tell_the_person, /código de 6 letras/, 'inviting keeps its own rule: the code only if the person asks');
   // «Tu Gateway» no tiene pagar, gestionar, invitar ni baja (respuestas del Worker): ninguna frase lo nombra, ni dice que ya se mandó un correo.
   const { NOMBRES_DEL_MERCADO } = await import('../src/textos.mjs');
   const paginas = Object.values(NOMBRES_DEL_MERCADO).map((x) => x[0]);

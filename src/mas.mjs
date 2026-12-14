@@ -120,7 +120,8 @@ export function conPanel(ctx, h) {
 }
 export function errorDelPanel(ctx, h, r) {
   if (r.codigo === 401) return h.mal(ctx, 'panel_key_rejected', { hint: 'The panel key saved here no longer works (keys regenerated?). Get the new keys: install_keys, or save_keys with a new keys file.' });
-  if (r.codigo === 402) return h.mal(ctx, 'trial_ended', { next: 'billing with action pay.' });
+  // (0.2.9, C11) Linked with one click, billing pay is the account holder's (403): never send the assistant there.
+  if (r.codigo === 402) return h.mal(ctx, 'trial_ended', { next: sinCodigoAqui(ctx, h.proyecto(ctx).gw) ? 'Do not call billing: show tell_the_person (the account holder adds a payment method on the Your Gateway page), or offer to link again with a code (link_account classic "true") and then billing pay.' : 'billing with action pay.' });
   if (r.codigo === 0) return h.mal(ctx, 'gateway_unreachable');
   let e = r.json?.error;
   if (e === undefined && r.bytes) { try { e = JSON.parse(r.bytes.toString('utf8')).error; } catch { /* binary */ } }
@@ -133,7 +134,7 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
   const g = gw ?? (sinGatewayVale ? leerUltima(ctx.env, ctx.cwd) : null);
   if (!g) return { r: h.mal(ctx, h.SIN_GATEWAY.error, { next: 'link_account with the account holder\'s email, then install_keys.' }) };
   const testigo = leerCuenta(ctx.env, g);
-  if (!testigo) return { r: h.mal(ctx, 'account_not_linked', { gateway: g.base, next: 'Call link_account with the account holder\'s email.' }) };
+  if (!testigo) return { r: h.mal(ctx, 'account_not_linked', { gateway: g.base, next: 'Call link_account with this Gateway address (never ask the person for an email).' }) };
   ctx.secretos.apuntar(testigo);
   const base = apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, g));   // (0.2.3) the API this account lives in (EU or AU)
   if (!base) return { r: h.mal(ctx, 'api_not_allowed') };
@@ -148,10 +149,12 @@ const LO_HACE_EL_TITULAR = Object.freeze({ pagar: 'tit_pagar', gestionar: 'tit_g
 function loHaceElTitular(ctx, h, gw, accion) {
   const { mercado } = marcasDeLaCuenta(ctx.env, gw);
   return h.mal(ctx, 'needs_account_holder_email', { http: 403, nothing_changed: true, retry: false,
-    tell_the_person: paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar', { enlace: enlaceDeSuscripcion(idiomaDe(lenguaDe(ctx)), mercado) }),
+    // (0.2.9, promesa 2) Paying, the subscription and cancelling also have the way that works from here: the classic link with a code.
+    tell_the_person: [paraLaPersona(ctx, LO_HACE_EL_TITULAR[accion] ?? 'tit_gestionar', { enlace: enlaceDeSuscripcion(idiomaDe(lenguaDe(ctx)), mercado) }),
+      accion === 'invitar' ? null : paraLaPersona(ctx, 'tit_o_codigo')].filter(Boolean).join(' '),
     next: accion === 'invitar'
       ? 'Do not retry. Show the person tell_the_person exactly as it is. Only if the person then asks to invite their team anyway, offer the classic link with a 6-letter code: link_account with classic "true" (show its code as it says), and once linked, invite again. Never offer it on your own.'
-      : 'Do not retry, and do not try another tool or way to do it: show the person tell_the_person exactly as it is. No email was sent: the account holder asks for the link on the website page it names.' });
+      : 'Do not retry now: show the person tell_the_person exactly as it is (no email was sent). Only if the person then says they are the account holder and want it done from here: link_account with classic "true" (show its code as it says), and once linked, call this tool again with the same arguments.' });
 }
 /** (tercera revisión I-A) Linked with no code on this computer: the holder's own steps are said before any question or call. */
 const sinCodigoAqui = (ctx, gw) => marcasDeLaCuenta(ctx.env, gw).sinCodigo;
@@ -162,7 +165,7 @@ export function errorDeCuenta(ctx, h, gw, r, accion = null) {
   // the 403 itself sends nothing). Inviting: not with this quick link; the classic link with a code only if the person asks for it.
   // Said plainly, never retried.
   if (r.codigo === 403 && e === 'necesita_correo_del_titular') return loHaceElTitular(ctx, h, gw, accion);
-  if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Call link_account again with the account holder\'s email.' }); }
+  if (e === 'enlace_caducado') { borrarCuenta(ctx.env, gw); return h.mal(ctx, 'account_link_expired_or_revoked', { next: 'Show tell_the_person. If the person says yes, call link_account again with the Gateway address (never ask the person for an email).' }); }
   if (r.codigo === 404 && e === 'other') return h.mal(ctx, 'not_available_yet', { tell_the_person: paraLaPersona(ctx, 'err_not_available_yet') });
   if (e === 'tope') return h.mal(ctx, 'rate_limited', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited') });
   // (0.2.3, hallazgo b) A hosted Gateway created without saved state cannot be updated in place (nor have its providers changed): say so, not «other».

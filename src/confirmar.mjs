@@ -375,7 +375,9 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
         tell_the_person: T(tl, 'un_no_comprobado'),
         next: `Show the person tell_the_person exactly as it is, then call again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };
     }
-    if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', tell_the_person: T(tl, 'cod_rechazado') }) };
+    // (0.2.9, promesa 8 / C19) What was said no to: connecting, or inviting, rotating, removing… Never «nothing was connected» for those.
+    if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', nothing_changed: true, tell_the_person: T(tl, op === 'conectar' ? 'cod_rechazado' : 'cod_rechazado_otro'),
+      next: 'Show the person tell_the_person exactly as it is. Call this tool again (same arguments) only if the person asks you to try again.' }) };
     if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
       tell_the_person: T(tl, e === 'caducado' ? 'cod_caducado' : 'cod_no_comprobado'),
       next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };

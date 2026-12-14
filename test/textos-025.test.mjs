@@ -105,7 +105,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: `I can't find ${nombre} in this project.`"],
   ]) { const src = leer(f); assert.equal(src.split(de).length, 2, de); assert.ok(frasesFijas(src.replace(de, a)).length > 0, `🌱 ${f}: ${a} → NOT caught`); }
   const k = leer('src/confirmar.mjs');
-  const dk = "tell_the_person: T(tl, 'cod_rechazado')";
+  const dk = "tell_the_person: T(tl, op === 'conectar' ? 'cod_rechazado' : 'cod_rechazado_otro')";
   assert.equal(k.split(dk).length, 2);
   assert.ok(frasesFijas(k.replace(dk, "tell_the_person: 'Nothing was done.'")).length > 0, '🌱 confirmar literal → NOT caught');
 });

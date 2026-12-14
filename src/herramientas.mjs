@@ -190,7 +190,9 @@ const res = (ctx, obj, error = false) => ({ content: [{ type: 'text', text: ctx.
  * «Gateway down»: the app sends nothing to the AI while it is down, so nothing leaves uncovered.
  */
 // (0.2.5) The sentences live in the catalogue (`err_<error>`, 8 languages); this English copy is for the hint to the assistant and the tests.
-const ERRORES_CON_FRASE = ['gateway_unreachable', 'panel_key_rejected', 'trial_ended', 'rate_limited_here', 'internal_error'];
+// (0.2.9, promesas del asistente C7/C12/C15/C17/C18) Each of these also carries the way out, in the person's words.
+const ERRORES_CON_FRASE = ['gateway_unreachable', 'panel_key_rejected', 'trial_ended', 'rate_limited_here', 'internal_error', 'no_terms_found',
+  'the_gateway_could_not_read_it', 'account_link_expired_or_revoked', 'already_paid', 'audit_off', 'bad_country', 'provider_not_served_by_this_gateway'];
 export const PARA_LA_PERSONA = Object.freeze(Object.fromEntries(ERRORES_CON_FRASE.map((e) => [e, catalogo('en')[`err_${e}`].replace('{pagina}', 'Your Gateway')])));
 export const mal = (ctx, error, mas = {}) => res(ctx, { ok: false, error, ...mas, ...(mas.tell_the_person === undefined && PARA_LA_PERSONA[error] ? { tell_the_person: paraLaPersona(ctx, `err_${error}`) } : {}) }, true);
 const huellaDe = (v) => crypto.createHash('sha256').update(String(v)).digest('hex').slice(0, 16);
