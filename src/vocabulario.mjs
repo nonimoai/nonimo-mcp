@@ -89,7 +89,18 @@ const COMUNES = conjunto(`
   servicio servicios obra obras plan plans planes precio price total fecha date nota notas note notes texto text titulo title
   hola hello gracias thanks saludo saludos regards atentamente dear estimado estimada
   openai anthropic claude gemini mistral gpt chatgpt copilot llama deepseek sonnet opus haiku azure google microsoft apple amazon aws
-  github stripe slack whatsapp excel word outlook gmail nonimo`);
+  github stripe slack whatsapp excel word outlook gmail nonimo
+  uid uuid codice statut stato nom nome payload body header version result index delta chunk stream format schema enum ok pending
+  active draft done failed success join group order limit class return import export const async await string number boolean array
+  object dict map panel host port path url uri env prod dev staging debug info warn
+  proveedor tarifa importe factura pedido cuenta contacto correo telefono direccion grupo oro plata bronce norte sur este oeste alta
+  baja media normal general interno externo vendor supplier rate amount invoice account contact email phone address gold silver
+  bronze north south east west high low medium internal external kunde lieferant projekt produkt preis betrag datum rechnung auftrag
+  konto kontakt adresse firma gruppe silber fehler fournisseur projet produit prix montant facture commande compte societe groupe
+  argent erreur fornitore progetto prodotto servizio prezzo importo totale fattura ordine conto contatto indirizzo azienda gruppo
+  argento errore fornecedor projeto produto servico preco fatura conta morada ouro prata erro
+  gpt-4 gpt-4o gpt-5 o1 o3 flash qwen cloudflare gitlab salesforce sap oracle notion jira confluence hubspot zendesk twilio datadog
+  docker kubernetes vercel netlify supabase postgresql mysql redis mongodb`);
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g;
 const limpio = (c) => String(c ?? '').normalize('NFC').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
