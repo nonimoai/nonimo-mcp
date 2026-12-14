@@ -46,6 +46,8 @@
 - The text for the person no longer says «click the Nonimo icon»: once added, a Nonimo tab opens by itself; paste the line there.
 - `install_extension` with `check: "yes"`: the Gateway's own state of the person's seat (connected, pending, waiting for approval). An
   expired line is replaced on the spot (same seat).
+- `install_extension`: if Chrome or Edge cannot be opened here, the store is never opened in the default browser (which may be Safari):
+  the person gets the store link and the line instead.
 - `team invite` linked with one click (or an account holder on a personal email): instead of «not with this quick link», a seat and a
   ready-to-forward message per colleague (`to_forward`), sent by the person. Nonimo emails nobody and nothing is invited through the Worker;
   like every invite, the seats are created only after the person confirms on the Nonimo page (`team_forward`). `team add` and `new_code`

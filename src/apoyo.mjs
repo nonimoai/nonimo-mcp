@@ -57,8 +57,17 @@ export async function abrirEnlace(env, url, nombre, tipo, en = null) {
   const prueba = EN_EL_REPO && env.NODE_TEST_CONTEXT && env.NONIMO_TEST_OPEN ? env.NONIMO_TEST_OPEN : null;
   let abierto = false;
   if (prueba === 'yes') { fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened.log'), bueno + '\n'); if (en) fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened-in.log'), en + '\n'); abierto = true; }
-  else if (prueba !== 'no' && env.NONIMO_NO_BROWSER !== '1') abierto = (en && await enNavegador(en, bueno)) || await navegador(bueno);
+  else if (prueba !== 'no' && env.NONIMO_NO_BROWSER !== '1') {
+    // Test hook `only_default`: that browser cannot be opened here, the default one can (and the test sees where it went).
+    const soloDefecto = prueba === 'only_default';
+    const abrirEn = soloDefecto ? async () => false : enNavegador;
+    const abrirDefecto = soloDefecto ? async (u) => { fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened.log'), u + '\n'); return true; } : navegador;
+    // (Antigravity, publicación 14-dic, n.º 8) A browser was asked for (the store of Chrome or Edge): never fall back to the default one, which
+    // may be Safari. Not opened → the person gets the link and the steps.
+    abierto = en ? await abrirEn(en, bueno) : await abrirDefecto(bueno);
+  }
   if (abierto) return { opened: true, in: 'your browser' };
+  if (en) return { opened: false, link: bueno };
   // (ORQ-50, 1-dic: never send a person to a file) No browser here: the caller asks Nonimo to EMAIL the link to the account holder.
   void nombre;
   return { opened: false, needs_email: true };
