@@ -982,10 +982,32 @@ const MOTIVOS_DEL_GATEWAY = ['too_many_attempts', 'bad_email', 'not_sent', 'not_
  * here: if the email does not go out, the way on is «copy instructions» (copy_instructions yes), which the person asks for.
  * Returns null when the Gateway is older (no /api/personas/invitar): the caller goes the old way.
  */
-async function invitarPorElGateway(ctx, args, h, k, correos) {
+async function invitarPorElGateway(ctx, args, h, k, correosPedidos) {
+  let correos = correosPedidos;
   const sonda = await k.p.get('/api/personas/invitar');
   if (sonda.codigo !== 405) return null;   // a POST-only route answers GET with 405; an older Gateway has no such route
   const l = lenguaDe(ctx);
+  // (D43, Joaquín) From the assistant, only addresses of the account holder's own domain; the panel takes any address. The Worker says
+  // which (`invitar_comprobar`). Any other address: never a bare no, the panel's People, where it works (D42).
+  const cu = conCuenta(ctx, h, { sinGatewayVale: false }); if (cu.r) return cu.r;
+  if (cu.gw.base !== k.gw.base) return h.mal(ctx, 'account_is_for_another_gateway');
+  if (sinCodigoAqui(ctx, cu.gw)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
+  const pre = await cu.w('invitar_comprobar', { correos });
+  if (pre.codigo === 403 && W(pre.json?.error ?? pre.json?.motivo ?? pre.error) === 'necesita_correo_del_titular') return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
+  if (pre.codigo !== 200) return errorDeCuenta(ctx, h, cu.gw, pre);
+  const deDominio = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map(String).filter((x) => correos.includes(x));
+  const rechazados = correos.filter((x) => !deDominio.includes(x)).map((x) => {
+    const m = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).find((y) => String(y?.correo) === x);
+    return { email: x, reason: MOTIVO_VISIBLE[codigo(m?.motivo, MOTIVOS_INVITAR)] ?? 'other' };
+  });
+  const alPanel = rechazados.filter((x) => ['not_your_email_domain', 'account_holder_uses_a_personal_email'].includes(x.reason)).map((x) => x.email);
+  const paraElPanel = alPanel.length ? T(l, 'eq_inv_al_panel', { quien: alPanel.map((x) => (correos.length === 1 && args.alias !== undefined ? `${etiqueta(args.alias)} (${x})` : x)).join(', ') }) : null;
+  if (!deDominio.length) {
+    return h.res(ctx, { ok: false, invited: [], skipped: rechazados, ...(alPanel.length ? { invite_in_the_panel: alPanel } : {}),
+      tell_the_person: [paraElPanel, rechazados.length > alPanel.length ? T(l, 'eq_inv_nadie') : null].filter(Boolean).join(' '),
+      next: alPanel.length ? 'Show tell_the_person as it is, then call open_panel: the person invites them in People and extension, where any address works. Never send anything yourself.' : 'Show tell_the_person as it is.' });
+  }
+  correos = deDominio;
   const nombre = correos.length === 1 && args.alias !== undefined ? etiqueta(args.alias) : null;
   const quienEs = (x) => (nombre ? `${nombre} (${x})` : x);
   const quien = correos.map(quienEs).join(', ');
@@ -996,7 +1018,7 @@ async function invitarPorElGateway(ctx, args, h, k, correos) {
   const L = await k.p.get('/api/personas');
   if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
   const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];
-  const invited = [], skipped = [], noSalio = [];
+  const invited = [], skipped = [...rechazados], noSalio = [];
   for (const x of correos) {
     const ya = gente.find((q) => correoDe(q) === x);
     if (ya && (ya.estado === 'connected' || ya.estado === 'waiting')) { skipped.push({ email: x, reason: ya.estado === 'connected' ? 'already_connected' : 'waiting_for_approval' }); continue; }
@@ -1021,11 +1043,24 @@ async function invitarPorElGateway(ctx, args, h, k, correos) {
     tell_the_person: [
       invited.length ? T(l, 'eq_inv_hecho', { quien: invited.map(quienEs).join(', ') }) : null,
       ...noSalio.map((f) => T(l, 'eq_inv_no_salio', { quien: quienEs(f.email), porque: porque(f.reason) })),
-      !invited.length && !noSalio.length ? T(l, 'eq_inv_nadie') : null,
+      paraElPanel,
+      await sinPuestos(l, k, skipped, quienEs),
+      !invited.length && !noSalio.length && !paraElPanel && !skipped.some((x) => x.reason === 'no_seats_left') ? T(l, 'eq_inv_nadie') : null,
     ].filter(Boolean).join(' '),
-    next: noSalio.length
-      ? 'Show tell_the_person as it is. If the person wants the instructions, call team invite again with the emails in not_sent and copy_instructions yes. Never send anything yourself.'
-      : 'Show tell_the_person as it is. To see who has connected: team list.' });
+    ...(alPanel.length ? { invite_in_the_panel: alPanel } : {}),
+    next: [noSalio.length ? 'If the person wants the instructions, call team invite again with the emails in not_sent and copy_instructions yes.' : null,
+      alPanel.length ? 'For invite_in_the_panel: call open_panel; the person invites them in People and extension.' : null,
+      'Show tell_the_person as it is. Never send anything yourself. To see who has connected: team list.'].filter(Boolean).join(' ') });
+}
+
+/** (D43) No seats left: «No seats left (15 of 15)» and the way on (remove someone, or a bigger plan). Null when that did not happen. */
+async function sinPuestos(l, k, skipped, quienEs = (x) => x) {
+  const sin = skipped.filter((x) => x.reason === 'no_seats_left' && x.email);
+  if (!sin.length) return null;
+  const L = await k.p.get('/api/personas').catch(() => ({}));
+  const tope = Number(L.json?.tope), usadas = (Array.isArray(L.json?.personas) ? L.json.personas : []).filter((q) => q?.estado !== 'waiting').length;
+  const cuenta = L.codigo === 200 && Number.isInteger(tope) && tope >= 1 ? { usadas: Math.min(usadas, tope), total: tope } : null;
+  return T(l, cuenta ? 'eq_sin_puestos' : 'eq_sin_puestos_n', { ...(cuenta ?? {}), quien: sin.map((x) => quienEs(x.email)).join(', ') });
 }
 
 /** What the Worker may answer per address (nonimo-web `gw-invitar.js`). */
@@ -1070,7 +1105,10 @@ async function invitar(ctx, args, h, k) {
   // An account holder on gmail/outlook/icloud…: "their domain" would be half the world, so the Worker invites nobody by email. `add` still works.
   // (EXTENSION-CLIENTE-NUEVO-14DIC) The same ready-to-forward messages instead of «use team add».
   if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) return invitarParaReenviar(ctx, args, h, k, correos, 'account_holder_uses_a_personal_email');
-  if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, next: 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
+  // (D42) Another domain: never a bare no. The ready-to-forward message (copy_instructions yes) or People in the panel.
+  const ajenos = skipped.filter((x) => x.email && x.reason === 'not_your_email_domain').map((x) => x.email);
+  if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, ...(ajenos.length ? { tell_the_person: T(lenguaDe(ctx), 'eq_inv_al_panel_viejo', { quien: ajenos.join(', ') }) } : {}),
+    next: ajenos.length ? 'Show tell_the_person as it is. If the person wants the message to forward, call team invite again with those emails and copy_instructions yes; or open_panel.' : 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
   const conf = await confirmar(ctx, 'team', { ...args, emails: validos }, T(ctx.env, 'team_invite', { n: validos.length, correos: validos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos }, (o, e) => h.res(ctx, o, e));
   if (!conf.si) return conf.r;
   const L = await k.p.get('/api/personas');
@@ -1101,7 +1139,7 @@ async function invitar(ctx, args, h, k) {
     for (const q of (Array.isArray(L2.json?.personas) ? L2.json.personas : [])) { const x = correoDeAlias(q?.alias); if (x && nuevos.has(x)) nuevos.set(x, q.id); }
   }
   const devolver = async (x) => { const id = nuevos.get(x); if (id && /^[A-Za-z0-9_-]{1,64}$/.test(String(id))) await k.p.post('/api/personas/baja', { id }).catch(() => null); };
-  if (!invitaciones.length) return h.res(ctx, { ok: false, invited: [], skipped });
+  if (!invitaciones.length) return h.res(ctx, { ok: false, invited: [], skipped, ...(skipped.some((x) => x.reason === 'no_seats_left') ? { tell_the_person: [await sinPuestos(lenguaDe(ctx), k, skipped)].join(' ') } : {}) });
   // The seats as the Gateway counts them (everyone but those waiting for approval), for the holder's summary. Two integers, nothing else.
   const L1 = await k.p.get('/api/personas');
   const tope = Number(L1.json?.tope);
@@ -1118,7 +1156,7 @@ async function invitar(ctx, args, h, k) {
   const L3 = await k.p.get('/api/personas');
   const seats = Number.isFinite(L3.json?.tope) ? { used: (Array.isArray(L3.json?.personas) ? L3.json.personas : []).filter((q) => q?.estado !== 'waiting').length, of: L3.json.tope } : null;
   return h.res(ctx, { ok: enviados.length > 0, invited: enviados, skipped, ...(seats ? { seats } : {}), summary_to_account_holder: env.json?.resumen_al_titular === true,
-    tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });
+    tell_the_person: [paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie'), await sinPuestos(lenguaDe(ctx), k, skipped)].filter(Boolean).join(' ') });
 }
 
 /**
@@ -1152,7 +1190,7 @@ async function invitarParaReenviar(ctx, args, h, k, correos, porque) {
     mensajes.push({ email: x, message: T(l, 'eq_mensaje', { chrome: `https://chromewebstore.google.com/detail/${ID_CHROME}`, edge: `https://microsoftedge.microsoft.com/addons/detail/${ID_EDGE}`, linea: `${base} ${c}` }) });
   }
   return h.res(ctx, { ok: mensajes.length > 0, invited: [], to_forward: mensajes, skipped, why_no_email: porque,
-    tell_the_person: T(l, mensajes.length ? (porque === 'asked_for_instructions' ? 'eq_reenviar_pedidas' : 'eq_reenviar') : 'eq_nadie_reenviar', { n: mensajes.length }),
+    tell_the_person: [T(l, mensajes.length ? (porque === 'asked_for_instructions' ? 'eq_reenviar_pedidas' : 'eq_reenviar') : 'eq_nadie_reenviar', { n: mensajes.length }), await sinPuestos(l, k, skipped)].filter(Boolean).join(' '),
     how_to_show: 'Show tell_the_person, then each message under its email, each in its own block so the person can copy it as it is. Each line works once and lasts 7 days. To check who connected: team list.',
     never: 'Show the messages only to the person, in this chat. Never put them in a file, ticket or other tool, and never send them yourself.' });
 }
