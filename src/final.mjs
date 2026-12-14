@@ -24,6 +24,7 @@ const TEXTOS = {
   en: {
     equipoTitular: 'Invite your team: the account holder does that, or I can with the classic link if you ask.',
     listo: (n) => `Done: your app now goes through your Gateway. In the test, ${n === 1 ? '1 personal detail was' : `${n} personal details were`} covered and came back correctly.`,
+    alcance: "Your Gateway protects what your app sends; this conversation with me does not go through it.",
     pregunta: 'Shall I also protect your company\'s own names (clients, projects, products) and install the Nonimo extension in your browser? Just say yes. Or tell me the number of anything else:',
     opciones: [
       'Protect your company\'s own names too (clients, projects, products): I look for the lists in a folder you choose, and you decide which ones to add.',
@@ -39,6 +40,7 @@ const TEXTOS = {
   es: {
     equipoTitular: 'Invitar a tu equipo: lo hace el titular de la cuenta, o yo con el enlace clásico si me lo pides.',
     listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
+    alcance: "Tu Gateway protege lo que manda tu aplicación; esta conversación conmigo no pasa por él.",
     pregunta: '¿Quieres que también tape los nombres propios de tu empresa (clientes, proyectos, productos) y te instale la extensión de Nonimo en el navegador? Dime «sí» y me pongo. O dime el número de lo que prefieras:',
     opciones: [
       'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y tú decides cuáles se añaden.',
@@ -54,6 +56,7 @@ const TEXTOS = {
   'es-vos': {
     equipoTitular: 'Invitar a tu equipo: lo hace el titular de la cuenta, o yo con el enlace clásico si me lo pedís.',
     listo: (n) => `Listo: tu aplicación ya pasa por tu Gateway. En la prueba ${n === 1 ? 'se tapó 1 dato personal y volvió' : `se taparon ${n} datos personales y volvieron`} bien.`,
+    alcance: "Tu Gateway protege lo que manda tu aplicación; esta conversación conmigo no pasa por él.",
     pregunta: '¿Querés que también tape los nombres propios de tu empresa (clientes, proyectos, productos) y te instale la extensión de Nonimo en el navegador? Decime «sí» y me pongo. O decime el número de lo que prefieras:',
     opciones: [
       'Tapar también los nombres propios de tu empresa (clientes, proyectos, productos): busco las listas en la carpeta que me digas y vos decidís cuáles se agregan.',
@@ -69,6 +72,7 @@ const TEXTOS = {
   de: {
     equipoTitular: 'Ihr Team einladen: Das macht der Kontoinhaber, oder ich mit der klassischen Verbindung, wenn Sie es wünschen.',
     listo: (n) => `Fertig: Ihre Anwendung läuft jetzt über Ihr Gateway. Im Test ${n === 1 ? 'wurde 1 personenbezogene Angabe' : `wurden ${n} personenbezogene Angaben`} geschützt und korrekt zurückgegeben.`,
+    alcance: "Ihr Gateway schützt, was Ihre Anwendung sendet; dieses Gespräch mit mir läuft nicht darüber.",
     pregunta: 'Soll ich auch die Namen Ihres Unternehmens (Kunden, Projekte, Produkte) schützen und die Nonimo-Erweiterung im Browser installieren? Sagen Sie einfach „Ja“, oder nennen Sie eine Nummer:',
     opciones: [
       'Auch die internen Namen Ihres Unternehmens schützen: Ich suche in einem Ordner Ihrer Wahl nach Listen, und Sie entscheiden, welche aufgenommen werden.',
@@ -84,6 +88,7 @@ const TEXTOS = {
   'fr': {
     equipoTitular: 'Inviter votre équipe : c\'est le titulaire qui s\'en charge, ou moi avec le lien classique si vous le demandez.',
     listo: (n) => (n === 1 ? 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, 1 donnée personnelle a été masquée, puis restituée correctement.' : 'C\'est fait : votre application passe désormais par votre Gateway. Pendant le test, {n} données personnelles ont été masquées, puis restituées correctement.'.replace('{n}', String(n))),
+    alcance: "Votre Gateway protège ce qu’envoie votre application ; cette conversation avec moi n’y passe pas.",
     pregunta: 'Voulez-vous que je protège aussi les noms de votre entreprise (clients, projets, produits) et que j\'installe l\'extension Nonimo dans votre navigateur ? Dites « oui », ou dites-moi un numéro :',
     opciones: [
       'Protéger aussi les noms propres à votre entreprise : je cherche les listes dans un dossier de votre choix, et vous décidez lesquelles ajouter.',
@@ -99,6 +104,7 @@ const TEXTOS = {
   'it': {
     equipoTitular: 'Invitare il tuo team: lo fa il titolare dell\'account, oppure io con il collegamento classico se me lo chiedi.',
     listo: (n) => (n === 1 ? 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova è stato coperto 1 dato personale, ed è tornato al suo posto senza errori.' : 'Fatto: la tua app ora passa dal tuo Gateway. Nella prova sono stati coperti {n} dati personali, e sono tornati al loro posto senza errori.'.replace('{n}', String(n))),
+    alcance: "Il tuo Gateway protegge ciò che manda la tua app; questa conversazione con me non ci passa.",
     pregunta: 'Vuoi che protegga anche i nomi della tua azienda (clienti, progetti, prodotti) e che installi l\'estensione Nonimo nel browser? Dimmi solo «sì». Oppure dimmi il numero di un\'altra opzione:',
     opciones: [
       'Proteggere anche i nomi della tua azienda (clienti, progetti, prodotti): cerco gli elenchi in una cartella che scegli tu, e decidi tu quali aggiungere.',
@@ -114,6 +120,7 @@ const TEXTOS = {
   'pt': {
     equipoTitular: 'Convidar a sua equipa: é o titular da conta que o faz, ou eu com a ligação clássica, se me pedir.',
     listo: (n) => (n === 1 ? 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, 1 dado pessoal foi ocultado e voltou corretamente.' : 'Feito: a sua aplicação já passa pelo seu Gateway. No teste, {n} dados pessoais foram ocultados e voltaram corretamente.'.replace('{n}', String(n))),
+    alcance: "O seu Gateway protege o que a sua aplicação envia; esta conversa comigo não passa por ele.",
     pregunta: 'Quer que proteja também os nomes da sua empresa (clientes, projetos, produtos) e instale a extensão Nonimo no seu navegador? Basta dizer «sim». Ou diga-me o número de outra opção:',
     opciones: [
       'Proteger também os nomes da sua empresa (clientes, projetos, produtos): procuro as listas numa pasta à sua escolha e decide quais acrescentar.',
@@ -129,6 +136,7 @@ const TEXTOS = {
   'pt-br': {
     equipoTitular: 'Convidar sua equipe: quem faz isso é o titular da conta, ou eu com o link clássico, se você pedir.',
     listo: (n) => (n === 1 ? 'Pronto: seu app agora passa pelo seu Gateway. No teste, 1 dado pessoal foi coberto e voltou certinho.' : 'Pronto: seu app agora passa pelo seu Gateway. No teste, {n} dados pessoais foram cobertos e voltaram certinho.'.replace('{n}', String(n))),
+    alcance: "Seu Gateway protege o que seu app envia; esta conversa comigo não passa por ele.",
     pregunta: 'Quer que eu proteja também os nomes da sua empresa (clientes, projetos, produtos) e instale a extensão do Nonimo no seu navegador? É só dizer “sim”. Ou me diga o número de outra opção:',
     opciones: [
       'Proteger também os nomes da sua empresa (clientes, projetos, produtos): eu procuro as listas numa pasta que você escolher, e você decide quais entram.',
@@ -171,6 +179,7 @@ export function mensajeFinal(l, n, { sinCodigo = false } = {}) {
   // for everyone, no «the account holder does that». `equipoTitular` stays for an older Worker, unused here.
   void sinCodigo;
   const opciones = t.opciones;
-  return [t.listo(cubiertos), '', t.pregunta, ...opciones.map((o, i) => `${i + 1}. ${o}`), '', t.cierre].join('\n');
+  // (0.2.9, D40) What is protected and what is not: this chat itself never goes through the Gateway.
+  return [t.listo(cubiertos), t.alcance, '', t.pregunta, ...opciones.map((o, i) => `${i + 1}. ${o}`), '', t.cierre].join('\n');
 }
 export const opcionesDe = (l) => (TEXTOS[l] ?? TEXTOS.en).opciones;

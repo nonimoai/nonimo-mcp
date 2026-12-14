@@ -256,6 +256,8 @@ const H = {
       main_provider: (proveedoresDe(A).find((x) => x.principal) ?? proveedoresDe(A)[0])?.id ?? null,
       openai_style_outputs: proveedoresDe(A).filter((x) => x.puerta === 'openai').length,
       account_linked: Boolean(leerCuentaDe(ctx, gw)),
+      // (0.2.9, D40) Said once when the person asks what is protected: this chat itself never goes through the Gateway.
+      what_is_protected: paraLaPersona(ctx, 'd40_alcance'),
       other_providers: 'A Gateway can have several AI providers: gateway_action add_provider adds one, remove_provider removes one (the account holder confirms by email).' });
   },
 
