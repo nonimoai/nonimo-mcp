@@ -80,7 +80,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
   for (const [de, a] of [
     ["tell_the_person: T(lenguaDe(ctx), 'ext_lleno')", "tell_the_person: 'All the seats of your plan are taken.'"],
     ["tell_the_person: T(lenguaDe(ctx), 'p_abierto')", 'tell_the_person: `Your Gateway panel is open.`'],
-    ["lote.length && !aRevision ? T(L, 'im_anadidos', { n: out.sent }) : null,", 'lote.length && !aRevision ? `Added ${out.sent} names to your Gateway.` : null,'],
+    ['    viejo,\n', "    viejo ? 'Nothing was activated: paste the list in your dashboard.' : null,\n"],
   ]) { assert.equal(r1.split(de).length, 2, de); assert.ok(frasesFijas(r1.replace(de, a)).length > 0, `🌱 ${a} → NOT caught`); }
   const c = leer('src/conectar.mjs');
   const de = "decir(P('c_claves'));";

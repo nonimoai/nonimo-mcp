@@ -194,12 +194,12 @@ async function comprobaciones(dir) {
   const casaI = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-imp-')));
   fs.writeFileSync(path.join(casaI, 'lista.csv'), `Nombre\n"${TERMINOS[0]}"\n`);
   const ctxI = { env: { NONIMO_LANG: 'en', NONIMO_ALLOW_HOST: host, NONIMO_GATEWAY_URL: `http://${host}`, NONIMO_PANEL_KEY: PANEL, NONIMO_HOME_FOR_TESTS: casaI, NODE_TEST_CONTEXT: '1', NONIMO_CONFIG_DIR: path.join(casaI, 'conf') }, cwd: casaI, secretos: new SE.Secretos() };
-  const antes = S.guardados.length;
+  const antes = S.guardados.length; S.proponer = true; S.propuestos = [];
   const q = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv') }, ctxI)).content[0].text);
   ok(q.status === 'confirmation_needed' && S.guardados.length === antes, 'F06: nothing sent before the yes');
   const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv'), confirmation_code: String(q.confirmation_code) }, ctxI)).content[0].text);
-  ok(si.ok === true && S.guardados.length === antes + 1, 'F06: sent after the yes');
-  S.guardados.length = antes;
+  ok(si.ok === true && S.propuestos.length === 1 && S.guardados.length === antes, 'F06: sent after the yes (to the review)');
+  S.guardados.length = antes; S.propuestos = [];
   // ORQ-52: a FOLDER the person names is searched (no hidden, no node_modules), proposed, and sent only after the yes, to the LEARNED list.
   fs.mkdirSync(path.join(casaI, 'Clientes', 'node_modules'), { recursive: true }); fs.mkdirSync(path.join(casaI, 'Clientes', '.oculto'));
   fs.writeFileSync(path.join(casaI, 'Clientes', 'proyectos.txt'), `${TERMINOS[1]}\n`); fs.writeFileSync(path.join(casaI, 'Clientes', 'node_modules', 'n.txt'), 'Paquete Npm Cualquiera\n');
@@ -209,15 +209,15 @@ async function comprobaciones(dir) {
   ok(qc.status === 'confirmation_needed' && JSON.stringify((qc.files ?? []).map((x) => x.file)) === '["proyectos.txt"]', `ORQ-52 folder search proposes only the list (${JSON.stringify(qc.files)})`);
   ok(S.guardados.length === antes && S.rutas.every((u) => u === '/api/personalizar'), 'ORQ-52: a folder sends nothing before the yes (it only reads what the Gateway can do)');
   const sc = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'Clientes'), confirmation_code: String(qc.confirmation_code) }, ctxI)).content[0].text);
-  ok(sc.ok === true && S.guardados.length === antes + 1, 'ORQ-52: the folder is sent after the yes');
-  ok(S.rutas.includes('/api/personalizar/guardar') && S.rutas.every((u) => ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'].includes(u)), `ORQ-52: the learned list (panel «Save»), never an own list: ${S.rutas.join(' ')}`);
-  S.guardados.length = antes;
+  ok(sc.ok === true && S.propuestos.length === 1 && S.guardados.length === antes, 'ORQ-52: the folder is sent after the yes (to the review)');
+  ok(S.rutas.includes('/api/personalizar/proponer') && S.rutas.every((u) => ['/api/personalizar', '/api/personalizar/proponer', '/api/personalizar/documento'].includes(u)), `ORQ-52: the panel's review, never an own list: ${S.rutas.join(' ')}`);
+  S.guardados.length = antes; S.proponer = false; S.propuestos = [];
   // REVIEW-14DIC: with a Gateway that holds names for review, nothing is activated (it waits in the panel); with an older one a one-word
   // name never goes.
   fs.writeFileSync(path.join(casaI, 'motes.txt'), 'Pepa\nGrupo Albarelo\n');
   const qm = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt') }, ctxI)).content[0].text);
-  await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt'), confirmation_code: String(qm.confirmation_code) }, ctxI);
-  ok(S.guardados.length === antes + 1 && S.guardados[antes]?.t === 'Grupo Albarelo', 'REV an older Gateway: a one-word name is never activated');
+  const vm = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt'), confirmation_code: String(qm.confirmation_code) }, ctxI)).content[0].text);
+  ok(S.guardados.length === antes && vm.sent === 0 && vm.not_activated === 1 && !S.rutas.includes('/api/personalizar/guardar') && /Customise/.test(vm.tell_the_person), `REV an older Gateway: nothing is activated from the chat; the panel opens (${JSON.stringify(vm).slice(0, 240)})`);
   S.guardados.length = antes; S.proponer = true; S.propuestos = [];
   const qp = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt') }, ctxI)).content[0].text);
   await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'motes.txt'), confirmation_code: String(qp.confirmation_code) }, ctxI);
@@ -227,8 +227,10 @@ async function comprobaciones(dir) {
   S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' });
   const vs = JSON.parse((await H.ejecutar('custom_terms', {}, ctxI)).content[0].text);
   ok(vs.learned === antes + 2 && vs.suspicious >= 1 && !/Albarelo|codigo/.test(JSON.stringify(vs)), `D32 summary in counts only (${JSON.stringify(vs).slice(0, 200)})`);
-  const vq2 = JSON.parse((await H.ejecutar('custom_terms', { action: 'remove', names: 'Grupo Albarelo, codigo' }, ctxI)).content[0].text);
-  ok(vq2.removed === 1 && vq2.left_for_the_panel === 1 && S.guardados.some((x) => x.t === 'Grupo Albarelo') && !S.guardados.some((x) => x.t === 'codigo'), `D32 from the chat only the suspicious go; a normal name is left for the panel (${JSON.stringify(vq2).slice(0, 200)})`);
+  const vq2 = JSON.parse((await H.ejecutar('custom_terms', { action: 'remove', which: 'suspicious' }, ctxI)).content[0].text);
+  const E = 'https://abcdef1234.gw.nonimo.ai/#entrada=' + 'Q'.repeat(43);
+  ok(R.conSeccion(E, 'customize', true) === `${E}&ver=customize` && R.conSeccion(E, 'customize', false) === E && R.conSeccion(E, null, true) === E, 'D37 the panel opens at Customise only on a Gateway that reads it');
+  ok(vq2.removed === 0 && vq2.suspicious >= 1 && S.guardados.some((x) => x.t === 'codigo') && !/Albarelo|codigo/.test(JSON.stringify(vq2)), `D32 nothing is removed from the chat, not even the suspicious; only counts (${JSON.stringify(vq2).slice(0, 200)})`);
   S.guardados.length = antes;
   fs.rmSync(casaI, { recursive: true, force: true });
   // ORQ-52 (P10): «disconnect» puts the app back BEFORE removing Nonimo's lines, and changes nothing when it cannot.
@@ -278,24 +280,24 @@ test('0.2.3 plans: sign-up says Pro/Business (sends the word every Worker knows)
 });
 
 test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, counts only to the assistant; refuses hidden, outside-home and .env files', async () => {
-  const { h, c } = await conectado();
+  const { h, c } = await conectado(); S.proponer = true;
   // (F06) Two calls: the first one sends NOTHING and returns the counts + a confirmation_code bound to this file, kind and Gateway.
   const q = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv' });
   assert.equal(q.status, 'confirmation_needed', JSON.stringify(q)); assert.equal(q.sent, 0); assert.equal(q.terms_found, 3);
-  assert.equal(S.guardados.length, 0, 'F06: nothing sent before the yes');
+  assert.equal(S.propuestos.length, 0, 'F06: nothing sent before the yes');
   assert.match(q.confirmation_code, /^[0-9a-f]{12}$/);
   assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: '000000000000' })).status, 'confirmation_needed', 'a made-up code is not a yes');
-  assert.equal(S.guardados.length, 0);
+  assert.equal(S.propuestos.length, 0);
   const r = await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: q.confirmation_code });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(r.sent, 3, 'the first column without its header; the repeat once'); assert.equal(r.duplicates_skipped, 1); assert.equal(r.left_out, 0);
-  assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort(), 'no header, no cities');
-  assert.ok(S.guardados.every((x) => x.k === 'empresa'));
+  assert.equal(r.sent_for_review, 3, 'the first column without its header; the repeat once'); assert.equal(r.duplicates_skipped, 1); assert.equal(r.left_out, 0);
+  assert.deepEqual(S.propuestos.map((x) => x.t).sort(), [...TERMINOS].sort(), 'no header, no cities');
+  assert.ok(S.propuestos.every((x) => x.k === 'empresa'));
   // The same code for another kind (or a changed file) is a new question.
   const otra = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person', confirmation_code: q.confirmation_code });
   assert.equal(otra.status, 'confirmation_needed'); assert.ok(otra.previous_code_not_valid);
   const p = await c.llamar('import_custom_terms', { path: path.join(h, 'Documentos', 'clientes.csv'), kind: 'person', confirmation_code: otra.confirmation_code });
-  assert.equal(p.ok, true); assert.ok(S.guardados.slice(-3).every((x) => x.k === 'persona'));
+  assert.equal(p.ok, true); assert.ok(S.propuestos.slice(-3).every((x) => x.k === 'persona'));
   fs.appendFileSync(path.join(h, 'Documentos', 'clientes.csv'), 'Otra Empresa Nueva;Vigo\n');
   assert.equal((await c.llamar('import_custom_terms', { path: '~/Documentos/clientes.csv', confirmation_code: q.confirmation_code })).status, 'confirmation_needed', 'a changed file asks again');
   const dq = await c.llamar('import_custom_terms', { path: '~/Documentos/contrato.docx' });
@@ -311,7 +313,7 @@ test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, 
 });
 
 test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files (names and counts only), sends after the yes to the learned list, documents after the lists; pending review and a fixed list are said in plain words', async () => {
-  const { h, d, c } = await conectado();
+  const { h, d, c } = await conectado(); S.proponer = true;
   const D = path.join(h, 'Documentos');
   fs.mkdirSync(path.join(D, 'Proyectos 2026')); fs.writeFileSync(path.join(D, 'Proyectos 2026', 'activos.txt'), `${TERMINOS[1]}\nOtro Proyecto Nuevo\n`);
   fs.mkdirSync(path.join(D, 'node_modules')); fs.writeFileSync(path.join(D, 'node_modules', 'x.txt'), 'Paquete Npm Cualquiera\n');
@@ -323,22 +325,25 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   assert.deepEqual(q.files.map((x) => x.file), ['clientes.csv', 'Proyectos 2026/activos.txt', 'contrato.docx'], 'lists first, then documents; no hidden, node_modules, README or symlink');
   assert.equal(q.terms_found, 4, 'names counted once across the lists'); assert.equal(q.documents, 1);
   assert.match(q.tell_the_person, /In 3 files .* I found 4 names from 2 lists and one document/);
-  assert.equal(S.guardados.length + S.documentos.length, 0, 'nothing before the yes');
+  assert.equal(S.propuestos.length + S.documentos.length, 0, 'nothing before the yes');
   // Only some files: the yes covered the list, «only» narrows it without a new question.
   const r = await c.llamar('import_custom_terms', { path: '~/Documentos', confirmation_code: q.confirmation_code, only: 'clientes.csv, contrato.docx' });
-  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
-  assert.deepEqual(S.guardados.map((x) => x.t).sort(), [...TERMINOS].sort());
-  assert.deepEqual(S.rutas.slice(-3), ['/api/personalizar', '/api/personalizar/guardar', '/api/personalizar/documento'], 'the learned list first, then the document (the save empties the review)');
-  assert.match(r.tell_the_person, /Added 3 names .* choose which to keep in your dashboard/);
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent_for_review, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
+  assert.deepEqual(S.propuestos.map((x) => x.t).sort(), [...TERMINOS].sort());
+  assert.deepEqual(S.rutas.slice(-3), ['/api/personalizar', '/api/personalizar/proponer', '/api/personalizar/documento'], 'the review first, then the document');
+  assert.match(r.tell_the_person, /Names waiting in your dashboard: 10\./);
   // No path: this project, only files whose names look like lists.
   fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
   const p = await c.llamar('import_custom_terms', {});
   assert.deepEqual(p.files.map((x) => x.file), ['docs/clients.md'], JSON.stringify(p));
   // Names waiting for review in the panel are never saved over.
-  S.pendientes = 2;
-  const w = await c.llamar('import_custom_terms', { confirmation_code: p.confirmation_code });
-  assert.equal(w.status, 'review_waiting_in_the_panel', JSON.stringify(w)); assert.equal(S.guardados.length, 3, 'nothing saved over the review');
-  S.pendientes = 0; S.propia = true;
+  // (0.2.9, H2) An older Gateway (no review): NOTHING is activated from the chat; the panel opens at Customise.
+  S.proponer = false; S.rutas.length = 0;
+  const p2 = await c.llamar('import_custom_terms', {});
+  const w = await c.llamar('import_custom_terms', { confirmation_code: p2.confirmation_code });
+  assert.equal(w.sent, 0, JSON.stringify(w)); assert.equal(w.not_activated, 1); assert.ok(!S.rutas.includes('/api/personalizar/guardar'), 'never saved from the chat');
+  assert.equal(S.guardados.length, 0); assert.match(w.tell_the_person, /cannot yet keep names waiting/);
+  S.propia = true;
   const o = await c.llamar('import_custom_terms', { confirmation_code: p.confirmation_code });
   assert.equal(o.error, 'gateway_uses_a_fixed_list'); assert.match(o.tell_the_person, /support@nonimo\.ai/);
   S.propia = false;
@@ -399,6 +404,13 @@ test('0.2.3 open_panel: the one-time entry opens in the browser and never reache
   assert.equal(r.opened, true, JSON.stringify(r)); assert.equal(r.signed_in, true);
   assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim(), ENTRADA);
   assert.ok(!/panel key|clave del panel/i.test(JSON.stringify(r)), 'never «the panel key»');
+  // (0.2.9, D37) Straight to Customise: only a Gateway that holds names for review (0.1.14) reads `&ver=`; an older one opens at the start.
+  S.proponer = true;
+  const rs = await c.llamar('open_panel', { section: 'customize' });
+  assert.equal(rs.section, 'customize', JSON.stringify(rs)); assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim().split('\n').at(-1), `${ENTRADA}&ver=customize`);
+  S.proponer = false;
+  const rv = await c.llamar('open_panel', { section: 'customize' });
+  assert.equal(rv.section, 'start'); assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim().split('\n').at(-1), ENTRADA, 'an older Gateway would read &ver= as an expired link');
   c.p.kill(); nadaSecreto(c);
 });
 
@@ -530,9 +542,12 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (false) {\n    const n = unicos('],
     ['REV la revisión se salta', 'r1.mjs', "const aRevision = pz.codigo === 200 && pz.json?.proponer === true;", 'const aRevision = false;'],
     ['REV las sueltas se activan', 'r1.mjs', "x.van = (x.lista?.terminos ?? []).filter((t) => aRevision || /\\s/.test(t));", 'x.van = x.lista?.terminos ?? [];'],
-    ['D32 un nombre normal se quita desde el chat', 'r1.mjs', 'const quitar = candidatos.filter(sospecha);', 'const quitar = candidatos;'],
+    ['D32 se quita desde el chat', 'r1.mjs', '  const sos = todos.filter(sospecha).length;\n', "  const sos = todos.filter(sospecha).length; await k.p.post('/api/personalizar/quitar', { terminos: todos.filter(sospecha).map(({ t, k: kk }) => ({ t, k: kk })) });\n"],
+    ['H2 un Gateway viejo activa desde el chat', 'r1.mjs', 'out.sent = 0; out.not_activated = lote.length;', "await k.p.post('/api/personalizar/guardar', { aceptados: lote }); out.sent = 0; out.not_activated = lote.length;"],
+    ['D37 sin sección', 'r1.mjs', "? `${url}&ver=${seccion}` : url);", "? url : url);"],
+    ['D37 sección a un Gateway viejo', 'r1.mjs', '(seccion && admite && /#entrada=', '(seccion && /#entrada='],
     ['D32 el resumen enseña los nombres', 'r1.mjs', 'learned: todos.length, by_kind', 'learned: todos.length, names: todos.map((x) => x.t), by_kind'],
-    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/guardar', { aceptados: lote })", "k.p.post('/api/personalizar/terminos', { aceptados: lote })"],
+    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector' })", "k.p.post('/api/personalizar/terminos', { candidatos: lote, origen: 'conector' })"],
     ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (args.confirmation_code !== cod && !esCarpeta) {\n    const n = unicos('],
     ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
     ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
@@ -632,11 +647,9 @@ test('VOCABULARIO-EMPRESA-14DIC: the Vallelozano folder end to end — the right
   assert.equal(q.documents, 1); assert.ok(!q.files.find((x) => x.file === 'productos-y-tarifas.docx').names, 'no table read here without a review');
   const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta, confirmation_code: q.confirmation_code }, ctx)).content[0].text);
   assert.equal(si.ok, true, JSON.stringify(si)); assert.equal(si.documents_sent, 1);
-  const ido = S.guardados.slice(antes).map((x) => x.t);
-  for (const t of ['Grupo Albarelo', 'Proyecto Ribera Azul', 'Nave Logística Quart-3', 'Plan Halcón', 'Cliente Delta', 'La Tortuga', 'Operación Naranjo', 'Obra Torre Marjal']) assert.ok(ido.includes(t), `missing ${t}`);
-  for (const t of ido) assert.ok(/\s/.test(t), `a one-word name was activated without review: ${t}`);
-  for (const t of ido) assert.ok(!/^(codigo|mote|cliente|proyecto)$|\||^-+$|Obras en curso|Un saludo|Hola|Buenos|@|Belda|Ferrándiz|Llopis|Hormigón|Termoblock/i.test(t), `rubbish sent: ${t}`);
-  assert.equal(new Set(ido.map((t) => t.toLowerCase())).size, ido.length, 'each name once');
+  // (0.2.9, H2) …and NOTHING is activated from the chat: the panel opens at Customise, where the person pastes the list.
+  assert.equal(S.guardados.length, antes, 'an older Gateway activates nothing from the chat'); assert.equal(si.sent, 0); assert.ok(si.not_activated >= 8, JSON.stringify(si));
+  assert.match(si.tell_the_person, /no he activado ninguno/);
   S.guardados.length = antes;
   // A Gateway with a review (0.1.14, `proponer`): EVERYTHING waits in the panel, nothing is activated; the docx table is read here.
   S.proponer = true; S.propuestos = []; S.rutas.length = 0;
@@ -650,26 +663,39 @@ test('VOCABULARIO-EMPRESA-14DIC: the Vallelozano folder end to end — the right
   const prop = S.propuestos.map((x) => x.t);
   for (const t of ['Pepa', 'GT-40', 'EX-27', 'La Tortuga', 'Hormigón Vallecem H-30', 'Panel Termoblock 80', 'Mantenimiento Oro', 'Kit Fachada Naranjo']) assert.ok(prop.includes(t), `missing in the review: ${t}`);
   for (const t of prop) assert.ok(!/^(codigo|mote|producto|descripción|precio)$|Irene|Lucía|€/i.test(t), `rubbish proposed: ${t}`);
-  assert.equal(si2.sent_for_review, prop.length); assert.match(si2.tell_the_person, /esperando en tu panel/);
+  assert.equal(si2.sent_for_review, prop.length); assert.match(si2.tell_the_person, /Nombres esperando en tu panel: \d+\./);
   S.proponer = false; S.propuestos = [];
   S.guardados.length = antes;
   fs.rmSync(casa, { recursive: true, force: true });
 });
 
-test('D32 custom_terms: counts only (never a name), the suspicious ones removed at once, a normal name only on the page, pause said honestly', async () => {
-  const { c } = await conectado();
-  S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' }, { t: 'GT-40', k: 'empresa?' }, { t: 'Un saludo,', k: 'empresa' }, { t: 'Irene Sanchís', k: 'persona' });
+test('promesa 5: with one name, no «1 nombres / 1 names» in any language (the count goes after the noun, or «one name»)', async () => {
+  const T = (await import('../src/textos.mjs'));
+  const L = T.IDIOMAS;
+  const plural = /\b1 (names|nombres|Namen|noms|nomi|nomes)\b/;
+  for (const l of L) for (const k of ['vt_resumen', 'im_revisar', 'im_docs_hallados', 'im_sueltas', 'im_un_nombre']) {
+    const x = T.texto({ NONIMO_LANG: l }, k, { n: 1, s: 1, l: 1 });
+    assert.ok(x && !plural.test(x) && !/\{/.test(x), `${l}.${k}: ${x}`);
+  }
+});
+
+test('D32 custom_terms: counts only (never a name); NOTHING removed from the chat — the panel opens at Customise and says if it opened; pause said honestly', async () => {
+  const { h, c } = await conectado();
+  S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' }, { t: 'GT-40', k: 'empresa?' }, { t: 'Un saludo,', k: 'empresa' }, { t: 'Irene Sanchís', k: 'persona' }, { t: 'Oracle', k: 'empresa' });
   const s = await c.llamar('custom_terms', {});
-  assert.equal(s.learned, 5); assert.deepEqual(s.by_kind, { company: 3, person: 1, doubtful: 1 }); assert.equal(s.suspicious, 2, JSON.stringify(s));
-  assert.deepEqual(s.suspicious_why, { common_or_technical_word: 1, prose: 1 });
-  for (const t of ['Albarelo', 'codigo', 'GT-40', 'saludo', 'Irene']) assert.ok(!JSON.stringify(s).includes(t), `a name reached the assistant: ${t}`);
-  // The suspicious ones: removed at once (it only makes the apps safer); no code a planted instruction could replay.
+  assert.equal(s.learned, 6); assert.deepEqual(s.by_kind, { company: 4, person: 1, doubtful: 1 }); assert.equal(s.suspicious, 2, JSON.stringify(s));
+  assert.deepEqual(s.suspicious_why, { common_or_technical_word: 1, prose: 1 }, 'a brand (Oracle) is a client\'s name, never suspicious');
+  assert.match(s.tell_the_person, /learned: 6\..*: 2\./, 'no «1 names»: the number goes after the noun');
+  for (const t of ['Albarelo', 'codigo', 'GT-40', 'saludo', 'Irene', 'Oracle']) assert.ok(!JSON.stringify(s).includes(t), `a name reached the assistant: ${t}`);
+  // remove: not even the suspicious ones go from the chat (a planted instruction could lower the protection); no `names` to guess with.
+  S.proponer = true;
   const r = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious' });
-  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.removed, 2); assert.deepEqual(S.guardados.map((x) => x.t).sort(), ['GT-40', 'Grupo Albarelo', 'Irene Sanchís']);
-  // A normal name the person typed: NOT removed from the chat; the panel is offered (opened when it can), the person removes it there.
-  const q2 = await c.llamar('custom_terms', { action: 'remove', names: 'gt-40, Proyecto Inventado' });
-  assert.equal(q2.removed, 0); assert.equal(q2.left_for_the_panel, 1); assert.equal(q2.not_found, 1, JSON.stringify(q2));
-  assert.equal(S.guardados.length, 3, 'nothing removed from the chat'); assert.match(q2.tell_the_person, /Saved terms/); assert.match(q2.tell_the_person, /Proyecto Inventado/);
+  assert.equal(r.removed, 0, JSON.stringify(r)); assert.equal(S.guardados.length, 6, 'nothing removed from the chat'); assert.equal(r.suspicious, 2);
+  assert.equal(r.panel_opened, true); assert.match(r.tell_the_person, /Saved terms.*opened it/);
+  assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8').trim().split('\n').at(-1), `${ENTRADA}&ver=customize`, 'opened at Customise');
+  assert.equal((await c.llamar('custom_terms', { action: 'remove', names: 'gt-40' })).error, 'unknown_argument', 'names= is gone');
+  for (const t of ['Albarelo', 'codigo', 'GT-40', 'saludo', 'Irene', 'Oracle']) assert.ok(!JSON.stringify(r).includes(t), `a name reached the assistant: ${t}`);
+  S.proponer = false;
   const p = await c.llamar('custom_terms', { action: 'pause' }); assert.equal(p.status, 'not_available');
   S.guardados.length = 0; c.p.kill(); nadaSecreto(c);
 });
