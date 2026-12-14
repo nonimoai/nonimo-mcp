@@ -54,7 +54,7 @@ before(async () => {
         if (q.url === '/api/personas') return j(200, { tope: 30, personas: S.personas ?? [] });
         if (q.url === '/api/personas/codigo') return j(200, { ok: true, codigo: 'NGA-TEST-5678' });
         if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, ...(S.proponer ? { proponer: true } : {}), aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
-        if (q.url === '/api/personalizar/proponer') { if (!S.proponer) return j(404, { error: 'not_found' }); if (S.propia) return j(409, { error: 'own_list' }); (S.propuestos ??= []).push(...c.candidatos); return j(200, { ok: true, propuestos: c.candidatos.length, candidatos: S.propuestos.length }); }
+        if (q.url === '/api/personalizar/proponer') { if (!S.proponer) return j(404, { error: 'not_found' }); if (S.propia) return j(409, { error: 'own_list' }); (S.propuestos ??= []).push(...c.candidatos); S.archivos = c.archivos; return j(200, { ok: true, propuestos: c.candidatos.length, candidatos: S.propuestos.length }); }
         if (q.url.startsWith('/api/personalizar/terminos')) { const u = new URL(q.url, 'http://x'); const pg = Number(u.searchParams.get('pagina') ?? 0); const todos = S.guardados; return j(200, { ok: true, total: todos.length, guardados: todos.length, pagina: pg, por_pagina: 100, terminos: todos.slice(pg * 100, pg * 100 + 100) }); }
         if (q.url === '/api/personalizar/quitar') { const fuera = new Set((c.terminos ?? []).map((x) => `${x.k}|${x.t.toLowerCase()}`)); const antes = S.guardados.length; S.guardados = S.guardados.filter((x) => !fuera.has(`${x.k}|${x.t.toLowerCase()}`)); const n = antes - S.guardados.length; return n ? j(200, { ok: true, quitados: n, aprendidos: S.guardados.length, lista: true }) : j(404, { error: 'not_found' }); }
         if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
@@ -332,7 +332,8 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   assert.deepEqual(S.propuestos.map((x) => x.t).sort(), [...TERMINOS].sort());
   // (D39) then the panel opens at Customise: one more read of what the Gateway can do (does it take the section?).
   assert.deepEqual(S.rutas.slice(-4), ['/api/personalizar', '/api/personalizar/proponer', '/api/personalizar/documento', '/api/personalizar'], 'the review first, then the document, then the panel');
-  assert.ok(typeof r.panel_opened === 'boolean', 'says whether the panel opened'); assert.match(r.tell_the_person, r.panel_opened ? /opened your dashboard at Customise/ : /Review them now in your dashboard, Customise: /);
+  assert.ok(typeof r.panel_opened === 'boolean', 'says whether the panel opened');
+  assert.ok(Number.isInteger(S.archivos) && S.archivos > 0, `(D39) the Gateway gets how many files, never their names: ${S.archivos}`); assert.match(r.tell_the_person, r.panel_opened ? /opened your dashboard at Customise/ : /Review them now in your dashboard, Customise: /);
   assert.match(r.tell_the_person, /Names waiting in your dashboard: 10\./);
   // No path: this project, only files whose names look like lists.
   fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
@@ -611,7 +612,7 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['D37 sin sección', 'r1.mjs', "? `${url}&ver=${seccion}` : url);", "? url : url);"],
     ['D37 sección a un Gateway viejo', 'r1.mjs', '(seccion && admite && /#entrada=', '(seccion && /#entrada='],
     ['D32 el resumen enseña los nombres', 'r1.mjs', 'learned: todos.length, by_kind', 'learned: todos.length, names: todos.map((x) => x.t), by_kind'],
-    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector' })", "k.p.post('/api/personalizar/terminos', { candidatos: lote, origen: 'conector' })"],
+    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector', archivos: listas.length })", "k.p.post('/api/personalizar/terminos', { candidatos: lote, origen: 'conector', archivos: listas.length })"],
     ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (args.confirmation_code !== cod && !esCarpeta) {\n    const n = unicos('],
     ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
     ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
