@@ -916,9 +916,11 @@ export const H_MAS = {
     if (accion === 'deploy_file') return ficheroParaInformatica(ctx, args, h, k);
     const necesita = { add: ['alias'], new_code: ['id'], rename: ['id', 'alias'], remove: ['id'], approve: ['id'] }[accion] ?? [];
     for (const x of necesita) if ((x === 'id' ? id : alias) === undefined) return h.mal(ctx, `${x}_required`);
-    if (accion === 'remove' || accion === 'office_code') {
-      const conf = await confirmar(ctx, 'team', args, T(ctx.env, accion === 'remove' ? 'team_remove' : 'team_office', { id, gw: k.gw.base }),
-        { gw: k.gw.base, id }, (o, e) => h.res(ctx, o, e));
+    // (D35, H2) add and new_code give out a line that connects an extension to this Gateway: the person says yes on the Nonimo page first.
+    if (['remove', 'office_code', 'add', 'new_code'].includes(accion)) {
+      const clave = { remove: 'team_remove', office_code: 'team_office', add: 'team_add', new_code: 'team_new_code' }[accion];
+      const conf = await confirmar(ctx, 'team', args, T(ctx.env, clave, { id, nombre: alias ?? id, gw: k.gw.base }),
+        { gw: k.gw.base, id: id ?? alias }, (o, e) => h.res(ctx, o, e));
       if (!conf.si) return conf.r;
     }
     if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here');
@@ -979,6 +981,9 @@ async function invitar(ctx, args, h, k) {
   // the person. Nothing goes out from Nonimo, and the Worker is never asked.
   if (sinCodigoAqui(ctx, c.gw)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
   const pre = await c.w('invitar_comprobar', { correos });
+  // (D42) The Worker says «only the account holder» (a one-click link this computer did not know about): never a bare no, the forward path.
+  const soloTitular = (r) => r.codigo === 403 && W(r.json?.error ?? r.json?.motivo ?? r.error) === 'necesita_correo_del_titular';
+  if (soloTitular(pre)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
   if (pre.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, pre);
   const validos = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map((x) => String(x)).filter((x) => correos.includes(x));
   const skipped = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).map((x) => ({ email: correos.includes(String(x?.correo)) ? x.correo : null, reason: MOTIVO_VISIBLE[codigo(x?.motivo, MOTIVOS_INVITAR)] ?? 'other' }));
@@ -1023,7 +1028,7 @@ async function invitar(ctx, args, h, k) {
   const usadas = (Array.isArray(L1.json?.personas) ? L1.json.personas : []).filter((q) => q?.estado !== 'waiting').length;
   const plazas = L1.codigo === 200 && Number.isInteger(tope) && tope >= 1 && tope <= 1000 && usadas <= tope ? { plazas: { usadas, total: tope } } : {};
   const env = await c.w('invitar', { invitaciones, ...plazas });
-  if (env.codigo !== 200) { for (const x of nuevos.keys()) await devolver(x); return errorDeCuenta(ctx, h, c.gw, env, 'invitar'); }   // eslint-disable-line no-await-in-loop
+  if (env.codigo !== 200) { for (const x of nuevos.keys()) await devolver(x); return soloTitular(env) ? invitarParaReenviar(ctx, args, h, k, validos, 'one_click_link') : errorDeCuenta(ctx, h, c.gw, env, 'invitar'); }   // eslint-disable-line no-await-in-loop
   const enviados = (Array.isArray(env.json?.enviados) ? env.json.enviados : []).map(String).filter((x) => validos.includes(x));
   for (const f of (Array.isArray(env.json?.fallidos) ? env.json.fallidos : [])) {
     const x = validos.includes(String(f?.correo)) ? String(f.correo) : null;

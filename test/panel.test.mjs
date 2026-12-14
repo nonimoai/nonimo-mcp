@@ -401,6 +401,8 @@ test('the Gateway panel tools: health, spend, audit log, settings, team — coun
   const add = await c.llamar('team', { action: 'add', alias: 'Luis' });
   // (0.2.3, no system windows) The activation code goes in the chat for the admin to hand over, with the warning; never to a file.
   assert.equal(add.code_to_give, CODIGO_EQUIPO);
+  // (D35, H2) The line is given out only after the yes on the Nonimo page: what that page was asked.
+  assert.match(fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8'), /Give Luis a seat on your Gateway .* You get their line to pass on/);
   assert.match(add.never, /Do not paste it into any file/);
   assert.ok(!fs.existsSync(path.join(conf(d), 'shown.log')), 'no system window');
   assert.equal((await c.llamar('team', { action: 'remove', id: 'p1' })).ok, true);
