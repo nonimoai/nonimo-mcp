@@ -96,6 +96,17 @@ before(async () => {
         if (q.url === '/api/verificar') return j(200, { intacto: true, comprobado: '2026-12-01T09:00:00Z' });
         if (q.url === '/api/personas') return j(200, { tope: GENTE.tope, oficina: false, visto_bueno: false, personas: GENTE.lista });
         if (q.url === '/api/personas/oficina' && c?.accion === 'crear') return j(200, { codigo: OFICINA });
+        // (D43) W.gw0114: a Gateway 0.1.14 with «Enviar invitación» (POST only: a GET is 405). tope@ → the email does not go out.
+        if (q.url === '/api/personas/invitar' && W.gw0114) {
+          if (q.method !== 'POST') { r.writeHead(405); return r.end(); }
+          let p = c.id ? GENTE.lista.find((x) => x.id === c.id) : null;
+          if (c.id && !p) return j(404, { error: 'not_found' });
+          if (!p) { GENTE.n += 1; p = { id: `p${GENTE.n + 10}`, alias: c.alias, estado: 'pending' }; GENTE.lista.push(p); }
+          const cod = `${CODIGO_EQUIPO}-i${GENTE.n}`;
+          if (c.correo.startsWith('tope@')) return j(200, { ok: true, id: p.id, enviado: false, motivo: 'too_many_attempts', codigo: cod });
+          Object.assign(p, { correo: c.correo, estado: 'invited' });
+          return j(200, { ok: true, id: p.id, enviado: true });
+        }
         if (q.url === '/api/personas/alta') {
           if (GENTE.lista.filter((x) => x.estado !== 'waiting').length >= GENTE.tope) return j(409, { error: 'seats_full' });
           GENTE.n += 1; GENTE.lista.push({ id: `p${GENTE.n + 10}`, alias: c.alias, estado: 'pending' }); return j(200, { codigo: GENTE.n === 1 && c.alias === 'Luis' ? CODIGO_EQUIPO : `${CODIGO_EQUIPO}-${GENTE.n}` });
@@ -709,6 +720,48 @@ test('0.2.2 team invite: only the holder\'s domain, a seat and a line per collea
   assert.equal(r3.skipped.find((x) => x.email === 'e@empresa.example').reason, 'no_seats_left');
   assert.equal(recibido.filter((x) => x.url === '/v1/gwagente' && x.cuerpo.accion === 'invitar').at(-1).cuerpo.invitaciones.length, 2);
   void d; c.p.kill(); limpio(c);
+});
+
+test('D43 team invite through Gateway 0.1.14: name and email, the person confirms, the email goes out; no code reaches the chat; a failed email offers the instructions', async () => {
+  const { d, c } = await enlazado();
+  await c.llamar('install_keys');
+  W.gw0114 = true; genteInicial(); recibido = [];
+  assert.equal((await c.llamar('team', { action: 'invite', emails: 'a@x.example, b@x.example', alias: 'Ana' })).error, 'alias_only_with_one_email');
+  assert.equal((await c.llamar('team', { action: 'invite', emails: 'a@x.example', language: 'xx' })).error, 'bad_language');
+  assert.equal((await c.llamar('team', { action: 'list', language: 'es' })).error, 'language_only_for_invite');
+  assert.equal((await c.llamar('team', { action: 'list', copy_instructions: 'yes' })).error, 'copy_instructions_only_for_invite');
+  const r = await c.llamar('team', { action: 'invite', emails: 'Luis@Gmail.com', alias: 'Luis Perez', language: 'es' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.invited, ['luis@gmail.com']); assert.equal(r.email_has_no_code, true);
+  assert.match(r.tell_the_person, /^Done: Luis Perez \(luis@gmail\.com\) has the email/);
+  assert.ok(!JSON.stringify(r).includes(CODIGO_EQUIPO), 'no code in the answer');
+  assert.deepEqual(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).at(-1).cuerpo, { correo: 'luis@gmail.com', idioma: 'es', alias: 'Luis Perez' });
+  assert.equal(recibido.filter((x) => x.url === '/v1/gwagente' && /^invitar/.test(x.cuerpo?.accion ?? '')).length, 0, 'a personal address is fine: the Gateway asks Nonimo, not the domain check');
+  assert.match(fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8'), /Invite Luis Perez \(luis@gmail\.com\) to your Gateway .*\(the code is not in the email\)/, 'what the person confirms names who');
+  // Again for Luis (not connected yet): found by the email the Gateway keeps (the alias is his name now): the same seat.
+  recibido = [];
+  const r2 = await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com' });
+  assert.deepEqual(r2.invited, ['luis@gmail.com']);
+  assert.ok(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).at(-1).cuerpo.id, 'the same seat');
+  const l = await c.llamar('team', { action: 'list' });
+  assert.ok(l.people.some((x) => x.invited_email === 'luis@gmail.com' && x.state === 'invited' && x.alias === 'Luis Perez'), JSON.stringify(l.people));
+  // The email does not go out: no code in the chat, and a way on (D42): the instructions, if the person asks.
+  const r3 = await c.llamar('team', { action: 'invite', emails: 'tope@empresa.example', alias: 'Eva' });
+  assert.equal(r3.ok, false); assert.equal(r3.not_sent[0].reason, 'too_many_attempts');
+  assert.match(r3.tell_the_person, /The email to Eva \(tope@empresa\.example\) did not go out: too many invitations for today.*instructions/);
+  assert.match(r3.next, /copy_instructions yes/);
+  assert.ok(!JSON.stringify(r3).includes(CODIGO_EQUIPO), 'no code in the answer');
+  assert.ok(!GENTE.lista.some((x) => x.alias === 'Eva'), 'the seat made for an email that did not go out is given back');
+  recibido = [];
+  const r4 = await c.llamar('team', { action: 'invite', emails: 'tope@empresa.example', alias: 'Eva', copy_instructions: 'yes' });
+  assert.equal(r4.ok, true, JSON.stringify(r4)); assert.equal(r4.why_no_email, 'asked_for_instructions');
+  assert.match(r4.tell_the_person, /^Here is a message for each person \(1\)/);
+  assert.deepEqual(recibido.filter((x) => x.url === '/api/personas/alta').map((x) => x.cuerpo.alias), ['Eva'], 'one seat, with her name');
+  assert.equal(recibido.filter((x) => x.url === '/api/personas/invitar').length, 0, 'and no email');
+  // Already connected: nothing to send.
+  GENTE.lista.find((x) => x.correo === 'luis@gmail.com').estado = 'connected';
+  assert.equal((await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com' })).skipped[0].reason, 'already_connected');
+  W.gw0114 = false; genteInicial(); void d; c.p.kill(); limpio(c);
 });
 
 test('0.2.2 team deploy_file: the IT file in nonimo-deploy/ (git-ignored) with a NEW office code that never reaches the assistant', async () => {
