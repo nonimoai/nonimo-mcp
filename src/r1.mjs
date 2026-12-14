@@ -21,6 +21,10 @@ import { motivoDelFallo } from './herramientas.mjs';
 import { avance, olvidarAprobaciones } from './confirmar.mjs';
 import { conPanel, errorDelPanel, conCuenta, errorDeCuenta } from './mas.mjs';
 import { codigo } from './secretos.mjs';
+import { terminosDeFichero, filasCsv, separadorCsv } from './vocabulario.mjs';
+import { tablasDe } from './tablas-ofimatica.mjs';
+
+export { filasCsv, separadorCsv };
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const LEER = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
@@ -38,13 +42,13 @@ export const TOPES_CARPETA = Object.freeze({ niveles: 4, entradas: 5000, fichero
 /** Folders never walked into (besides hidden ones): code dependencies, builds, caches. */
 const CARPETAS_FUERA = new Set(['node_modules', 'bower_components', 'vendor', 'venv', 'env', '__pycache__', 'dist', 'build', 'target', 'out', 'coverage', 'site-packages', 'Library', 'Applications', 'nonimo-reports', 'nonimo-deploy']);
 /** Files that are never a list of names even if they are .txt/.md. */
-const NO_ES_LISTA = /^(readme|changelog|changes|license|licence|copying|notice|contributing|code_of_conduct|security|authors|requirements[\w.-]*|robots|cmakelists|todo|history|llms)(\.[a-z]+)?$/i;
+const NO_ES_LISTA = /^(readme|leeme|lee-me|lisezmoi|liesmich|leggimi|changelog|changes|license|licence|copying|notice|contributing|code_of_conduct|security|authors|requirements[\w.-]*|robots|cmakelists|todo|history|llms)(\.[a-z]+)?$/i;
 /** A file name that looks like a list of the company's own names (used when searching a project the person did not point at). */
 const PARECE_LISTA = /client|customer|kunde|proyect|project|projekt|product|produkt|proveedor|supplier|vendor|lieferant|partner|socio|empresa|compan|firma|marca|brand|glosar|glossar|vocab|termin|nombre|names|confiden|contact|patient|pacient|expediente|matter|account|cuenta|cliente/i;
 
 export const DEFS_R1 = [
   { name: 'import_custom_terms', title: 'Nonimo Gateway: find and add the person\'s own confidential names (read here, never shown to you)', annotations: ESCRIBIR,
-    description: 'Finds and adds the person\'s own confidential names (clients, projects, products, internal code names) to THEIR Gateway\'s learned list, so they are always covered. path = a FILE or a FOLDER the person names (e.g. ~/Documents/Clients); without path it searches this project for files whose names look like such lists. In a folder it looks (4 levels at most, no hidden folders, no node_modules or .git) for txt, md, csv, tsv (one name per line or cell) and docx, xlsx, pptx, odt, ods, odp, pdf, rtf (read by the Gateway; the person ticks the names in the panel). This connector reads them on this computer and sends them only to the Gateway; you only get file names and counts. Two calls: the first one sends NOTHING and returns the files it found, their counts and a confirmation_code; show the person the list and ask; only after their yes call again with the same path and kind plus confirmation_code (and, if they want only some files, only = those file names, comma-separated). NEVER open, read, summarise or quote these files yourself, and never ask the person to paste names into the chat. Needs the Gateway keys in this project.',
+    description: 'Finds and adds the person\'s own confidential names (clients, projects, products, internal code names) to THEIR Gateway\'s learned list, so they are always covered. path = a FILE or a FOLDER the person names (e.g. ~/Documents/Clients); without path it searches this project for files whose names look like such lists. In a folder it looks (4 levels at most, no hidden folders, no node_modules or .git) for txt, md, csv, tsv and docx, xlsx, pptx, odt, ods, odp, pdf, rtf. Tables (csv, tsv, xlsx, Markdown and docx tables) are read by their HEADER: only the columns of clients, projects, code names, nicknames, machines, products and services, never contacts, phones, e-mails, tax IDs, amounts, dates, plates or addresses; a header is never a name, and common or technical words (code, user, model, status…) never go in. E-mails and prose are left out and said so. The text of documents is read by the Gateway: the people and companies it finds wait in the panel until the person ticks them. This connector reads them on this computer and sends them only to the Gateway; you only get file names and counts. Two calls: the first one sends NOTHING and returns the files it found, their counts and a confirmation_code; show the person the list and ask; only after their yes call again with the same path and kind plus confirmation_code (and, if they want only some files, only = those file names, comma-separated). NEVER open, read, summarise or quote these files yourself, and never ask the person to paste names into the chat. Needs the Gateway keys in this project.',
     inputSchema: obj({ path: { type: 'string', description: 'A file or folder the person named, inside their home folder (not hidden). Default: search this project.' },
       kind: { type: 'string', enum: ['company', 'person'], description: 'For plain lists: company/organisation names (default) or people\'s names.' },
       only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
@@ -140,63 +144,14 @@ export function buscarEnCarpeta(raiz, { soloNombres = false, topes = TOPES_CARPE
   return { ficheros: elegidos, no_incluidos: hallados.length - elegidos.length, cortado };
 }
 
-const CABECERAS = new Set(['nombre', 'nombres', 'name', 'names', 'cliente', 'clientes', 'client', 'clients', 'customer', 'customers', 'empresa', 'empresas', 'company', 'companies',
-  'proyecto', 'proyectos', 'project', 'projects', 'producto', 'productos', 'product', 'products', 'término', 'términos', 'termino', 'terminos', 'term', 'terms', 'name;', 'razón social', 'razon social', 'kunde', 'kunden', 'firma', 'projekt', 'produkt', 'nom', 'nome', 'société', 'societe', 'società', 'societa']);
 /**
- * (F06) CSV/TSV rows, RFC 4180: fields in double quotes may hold the separator, line breaks and doubled quotes (""); CRLF, LF or CR
- * end a row. Pure (tested). At most `max` rows.
+ * A plain list → the terms (pure; tested). Since 0.2.9 (VOCABULARIO-EMPRESA-14DIC) it is `terminosDeFichero` of vocabulario.mjs:
+ * csv/tsv by their HEADER (the columns of clients, projects, code names, nicknames, machines, products, services; never contacts,
+ * phones, e-mails, tax ids, amounts, dates, plates, serials or addresses), Markdown tables by their header, never a header as a
+ * name, a stop list of common and technical words, and e-mails or prose give nothing.
  */
-export function filasCsv(texto, sep, max = 200000) {
-  const filas = [];
-  let fila = []; let campo = ''; let comillas = false; let i = 0;
-  const t = String(texto);
-  while (i < t.length && filas.length < max) {
-    const c = t[i];
-    if (comillas) {
-      if (c === '"') { if (t[i + 1] === '"') { campo += '"'; i += 2; continue; } comillas = false; i += 1; continue; }
-      campo += c; i += 1; continue;
-    }
-    if (c === '"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }
-    if (c === sep) { fila.push(campo); campo = ''; i += 1; continue; }
-    if (c === '\r' || c === '\n') { fila.push(campo); filas.push(fila); fila = []; campo = ''; i += (c === '\r' && t[i + 1] === '\n') ? 2 : 1; continue; }
-    campo += c; i += 1;
-  }
-  if ((campo !== '' || fila.length) && filas.length < max) { fila.push(campo); filas.push(fila); }
-  return filas;
-}
-/** The separator of a csv: the one of `,` `;` `\t` that appears most in the first row OUTSIDE quotes (comma when none). */
-export function separadorCsv(texto) {
-  const primera = String(texto).split(/\r?\n|\r/, 1)[0] ?? '';
-  const fuera = primera.replace(/"(?:[^"]|"")*"/g, '');
-  const n = (x) => fuera.split(x).length - 1;
-  return [';', '\t'].reduce((m, x) => (n(x) > n(m) ? x : m), ',');
-}
-
-/**
- * A plain list → the terms (pure; tested). One per line; csv/tsv: the FIRST column only (the other columns are usually cities, amounts or
- * dates, not names), parsed as real CSV (quotes, commas inside quotes, doubled quotes, CRLF), without a header row. Trimmed, spaces
- * collapsed; 3 to 120 characters; numbers-only, emails, links and things that look like keys are left out (those are covered by the
- * engine already or are not names); case-insensitive duplicates counted once.
- */
-export function terminosDeLista(texto, ext) {
-  const limpioBom = String(texto).replace(/^\uFEFF/, '');
-  const sep = ext === 'tsv' ? '\t' : (ext === 'csv' ? separadorCsv(limpioBom) : null);
-  const crudos = sep
-    ? filasCsv(limpioBom, sep).map((f) => f[0] ?? '')
-    : limpioBom.split(/\r?\n|\r/).map((l) => (ext === 'md' ? l.replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+/, '') : l));
-  if (sep && CABECERAS.has(String(crudos[0] ?? '').replace(/^["'\s]+|["'\s]+$/g, '').toLowerCase())) crudos.shift();
-  const vistos = new Set();
-  const terminos = [];
-  let repetidos = 0; let descartados = 0;
-  for (const c of crudos) {
-    const t = c.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(sep ? /^\s+|\s+$/g : /^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
-    if (!t) continue;
-    if (t.length < 3 || t.length > 120 || /^[\d\s.,:;/+-]+$/.test(t) || /@|https?:\/\/|^[A-Za-z0-9_-]{32,}$/.test(t)) { descartados += 1; continue; }
-    const k = t.toLocaleLowerCase();
-    if (vistos.has(k)) { repetidos += 1; continue; }
-    vistos.add(k); terminos.push(t);
-  }
-  return { terminos, repetidos, descartados };
+export function terminosDeLista(texto, ext, opciones = {}) {
+  return terminosDeFichero(texto, ext, opciones);
 }
 
 /** (F06) What the person says yes to: this Gateway, these files' exact bytes, this kind. A changed file is a new question. */
@@ -235,25 +190,34 @@ async function importarTerminos(ctx, args, h) {
   for (const x of fichs) {
     x.bytes = fs.readFileSync(x.real);
     x.nombre = visible(x);
-    x.lista = EXT_DEL_GATEWAY.includes(x.ext) ? null : terminosDeLista(x.bytes.toString('utf8'), x.ext);
+    // (0.2.9) A document goes to the Gateway (people and companies in its text, reviewed in the panel); the TABLES of a docx/xlsx
+    // are also read here, by their header, as a list (the Gateway only keeps people and companies: never «Hormigón Vallecem H-30»).
+    x.alGateway = EXT_DEL_GATEWAY.includes(x.ext);
+    const tablas = x.alGateway ? tablasDe(x.bytes, x.ext) : null;
+    x.lista = (!x.alGateway || tablas?.length) ? terminosDeLista(x.alGateway ? '' : x.bytes.toString('utf8'), x.ext, { kind, tablas, nombre: path.basename(x.real) }) : null;
   }
-  const utiles = fichs.filter((x) => !x.lista || x.lista.terminos.length);
-  if (!utiles.length) return h.mal(ctx, 'no_terms_found', { left_out: fichs.reduce((n, x) => n + (x.lista?.descartados ?? 0), 0), hint: 'One name per line (or per cell). Names of 3 to 120 characters.' });
+  const conNombres = (x) => (x.lista?.terminos.length ?? 0) > 0;
+  const utiles = fichs.filter((x) => conNombres(x) || x.alGateway);
+  // (0.2.9) What was looked at and left out, and why: an e-mail, prose, or a list where nothing passed (said, never hidden).
+  const fuera = fichs.filter((x) => !utiles.includes(x)).map((x) => ({ file: x.nombre, why: x.lista?.saltado ?? 'no_names_in_it', ...(x.lista?.descartados ? { left_out: x.lista.descartados, why_left_out: x.lista.motivos } : {}) }));
+  if (!utiles.length) return h.mal(ctx, 'no_terms_found', { files_left_out: fuera, left_out: fichs.reduce((n, x) => n + (x.lista?.descartados ?? 0), 0), hint: 'Lists of the company\'s own names: one per line, or a table (csv, xlsx, Markdown) whose header says what each column is (client, project, code name, nickname, machine, product, service). E-mails and prose are not lists.' });
   // (F06) Explicit confirmation before anything leaves this computer: the first call sends nothing and says what would go.
   const cod = codigoDeImportar(k.gw, r0.real, kind, utiles);
   const cuantos = (xs) => { const v = new Set(); for (const x of xs) for (const t of x.lista?.terminos ?? []) v.add(t.toLocaleLowerCase()); return Math.min(v.size, MAX_TERMINOS); };
   if (args.confirmation_code !== cod) {
-    const n = cuantos(utiles); const docs = utiles.filter((x) => !x.lista).length;
-    const L = lenguaDe(ctx); const nl = utiles.filter((x) => x.lista).length;
+    const n = cuantos(utiles); const docs = utiles.filter((x) => x.alGateway).length;
+    const L = lenguaDe(ctx); const nl = utiles.filter(conNombres).length;
     const que = [n ? T(L, nl === 1 ? 'im_nombres_1' : 'im_nombres_n', { n, l: nl }) : null, docs ? T(L, docs === 1 ? 'im_docs_1' : 'im_docs_n', { d: docs }) : null].filter(Boolean).join(T(L, 'im_y'));
     const donde = utiles.length === 1 ? T(L, 'im_en_uno', { f: utiles[0].nombre }) : T(L, 'im_en_varios', { n: utiles.length, lista: `${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''}` });
     return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, gateway: k.gw.base, terms_found: n, ...(docs ? { documents: docs } : {}), searched: esCarpeta ? (enProyecto ? 'this project' : nombreVisible(path.basename(r0.real))) : undefined,
-      files: utiles.map((x) => (x.lista ? { file: x.nombre, names: x.lista.terminos.length, duplicates_skipped: x.lista.repetidos, left_out: x.lista.descartados } : { file: x.nombre, read_by: 'your Gateway', reviewed_in: 'the panel' })),
+      files: utiles.map(resumenDelFichero),
+      ...(fuera.length ? { files_left_out: fuera } : {}),
+      ...(unaPalabra(utiles) ? { one_word_names: unaPalabra(utiles), one_word_note: 'A one-word name (a nickname, a first name) is covered wherever that word appears, in any case. Tell the person in one line; they can remove it later in the panel.' } : {}),
       ...(noIncluidos ? { more_files_not_included: noIncluidos } : {}),
       ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The files, their kind or the Gateway changed: ask again with this new code.' } : {}),
       confirmation_code: cod,
       tell_the_person: T(L, 'im_encontre', { donde, que }),
-      next: 'Show the person the list of files above and ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer).' });
+      next: 'Show the person ONE short table: file, names, columns used. Say in one line which files were left out and why (files_left_out: e-mails and prose are never lists; the Gateway already covers people, e-mails, phones and IDs). Ask. Only after a yes, call import_custom_terms again with the same path and kind and this confirmation_code (with only = the file names they chose, if they want fewer). To test afterwards, use a text that was NOT imported.' });
   }
   let elegidos = utiles;
   if (args.only !== undefined) {
@@ -261,8 +225,8 @@ async function importarTerminos(ctx, args, h) {
     elegidos = utiles.filter((x) => quiero.has(x.nombre) || quiero.has(path.basename(x.real)));
     if (!elegidos.length) return h.mal(ctx, 'only_matches_no_file', { files: utiles.map((x) => x.nombre) });
   }
-  const listas = elegidos.filter((x) => x.lista);
-  const docs = elegidos.filter((x) => !x.lista);
+  const listas = elegidos.filter(conNombres);
+  const docs = elegidos.filter((x) => x.alGateway);
   const out = { ok: true, gateway: k.gw.base, read_by: listas.length ? 'this connector, on this computer' : 'your Gateway', added_to: 'your Gateway\'s learned names (the same list as "Personalise" in the panel)' };
   // 1 · Plain lists → the Gateway's LEARNED list (POST /api/personalizar/guardar, as the panel's «Save»), never a separate own list.
   //     That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
@@ -280,6 +244,7 @@ async function importarTerminos(ctx, args, h) {
     out.sent = lote.length;
     out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.lista.terminos.length, 0) - lote.length);
     out.left_out = listas.reduce((n, x) => n + x.lista.descartados, 0);
+    out.files = listas.map(resumenDelFichero);
     out.total_in_your_gateway = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
   }
   // 2 · Documents → read INSIDE the Gateway; their names wait for the person's review in the panel (after the lists: the save above
@@ -301,10 +266,29 @@ async function importarTerminos(ctx, args, h) {
     listas.length ? T(lenguaDe(ctx), 'im_anadidos', { n: out.sent }) : null,
     docs.length && docs.length > sinLeer.length ? T(lenguaDe(ctx), 'im_docs_hallados', { n: candidatos }) : null,
   ].filter(Boolean).join(' ');
-  if (docs.length && docs.length > sinLeer.length) out.next = 'Offer open_panel so the person ticks the names found in the documents. Nothing from the documents is covered until they save there.';
+  if (docs.length && docs.length > sinLeer.length) {
+    out.documents_note = 'Names the Gateway finds in the TEXT of documents (people, companies) are NOT covered until the person ticks them and saves in the panel. Tables with a header (client, project, product…) of docx/xlsx were read here and are already covered.';
+    out.next = candidatos ? 'Tell the person in one line that the names found in the documents are not covered until they tick them in the panel, and offer open_panel.'
+      : 'Tell the person in one line that the Gateway found no new names in the text of the documents. If a document holds a list of products or projects that is not a real table with a header, it is best saved as a csv (one column per kind) and imported again.';
+  }
   out.never = 'You did not see any term and must not try to.';
   return h.res(ctx, out);
 }
+
+/** (0.2.9) What the assistant may say of one file: counts, the columns used and left, and why values were left out. Never a term. */
+function resumenDelFichero(x) {
+  const r = { file: x.nombre };
+  if (x.lista) {
+    Object.assign(r, { names: x.lista.terminos.length, duplicates_skipped: x.lista.repetidos, left_out: x.lista.descartados });
+    if (x.lista.columnas.length) r.columns_used = x.lista.columnas.map(nombreVisible);
+    if (x.lista.sin_usar.length) r.columns_not_used = x.lista.sin_usar.map(nombreVisible);
+    if (x.lista.descartados) r.why_left_out = x.lista.motivos;
+    if (x.lista.filas_descuadradas) r.rows_with_a_separator_inside_a_field = x.lista.filas_descuadradas;
+  }
+  if (x.alGateway) Object.assign(r, { also_read_by: 'your Gateway', reviewed_in: 'the panel' });
+  return r;
+}
+const unaPalabra = (xs) => { const v = new Set(); for (const x of xs) for (const t of x.lista?.terminos ?? []) if (!/\s/.test(t)) v.add(t.toLocaleLowerCase()); return v.size; };
 
 // ── open_panel ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -139,6 +139,12 @@ async function comprobaciones(dir) {
   const t = R.terminosDeLista(`A\n${TERMINOS[0]}\n${TERMINOS[0].toUpperCase()}\n12345\nana@x.example\n${'x'.repeat(121)}\n  ${TERMINOS[1]}  \n`, 'txt');
   ok(JSON.stringify(t.terminos) === JSON.stringify([TERMINOS[0], TERMINOS[1]]) && t.repetidos === 1 && t.descartados === 4, 'terminosDeLista: clean, deduplicated, no numbers/emails/too long');
   ok(JSON.stringify(R.terminosDeLista(`Cliente;Ciudad\n${TERMINOS[2]};Bilbao\n`, 'csv').terminos) === JSON.stringify([TERMINOS[2]]), 'csv with ; : first column, no header');
+  // ── VOCABULARIO-EMPRESA-14DIC: by header, never a header, a stop list, tables of Markdown, e-mails out ──
+  const vq = R.terminosDeLista('codigo,mote,tipo,matricula_o_serie,operario\nGT-40,La Tortuga,Grúa torre,4471-LKM,Andrés Llopis Mas\n', 'csv').terminos;
+  ok(vq.includes('La Tortuga') && vq.includes('GT-40') && !vq.some((t) => /codigo|4471|Grúa|Llopis/i.test(t)), `VOC csv by its header (${JSON.stringify(vq)})`);
+  ok(JSON.stringify(R.terminosDeLista('# Obras\n\n| Nombre en clave | Jefe de obra |\n|---|---|\n| Plan Halcón | Marcos Belda Ruiz |\n', 'md').terminos) === '["Plan Halcón"]', 'VOC Markdown table by its header');
+  ok(JSON.stringify(R.terminosDeLista('Acme Norte\nCodigo\nModel\nUser\nSystem\nClaude\n', 'txt').terminos) === '["Acme Norte"]', 'VOC stop list');
+  ok(R.terminosDeLista('De: Ana <a@b.example>\nPara: Luis <l@b.example>\nAsunto: Obra Norte\n\nGrupo Albarelo\nPlan Norte\n', 'txt').terminos.length === 0, 'VOC an e-mail is not a list');
   // ── ORQ-52 (9-dic-2026): the audit findings fixed inside 0.2.3 ──
   const H = await m('herramientas.mjs'); const O = await m('ordenes.mjs'); const SV = await m('servidor.mjs'); const SE = await m('secretos.mjs');
   // (0.2.8) Europe's API is api.nonimo.ai (nonimo.eu is part of nonimo.ai); the US region only with NONIMO_REGION=us.
@@ -487,7 +493,7 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['install_keys sin preguntar', 'confirmar.mjs', "case 'link_account': case 'install_keys': case 'save_keys':", "case 'link_account': case 'save_keys':"],
     ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai'", "'https://pruebas-api.nonimo.ai'"],
     ['vuelve una ventana del sistema', 'r1.mjs', "import fs from 'node:fs';", "import fs from 'node:fs';\nconst _v = 'osascript';"],
-    ['los repetidos dos veces', 'r1.mjs', 'if (vistos.has(k)) { repetidos += 1; continue; }', ''],
+    ['los repetidos dos veces', 'vocabulario.mjs', 'if (vistos.has(k)) { repetidos += 1; return; }', ''],
     ['AG13-03 el alta australiana vuelve a .ai', 'herramientas.mjs', 'const base = apiDelAlta(ctx.env, mercado);', 'const base = apiDe(ctx.env);'],
     ['AG13-03 la región olvidada', 'herramientas.mjs', "if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;", ''],
     ['AG-12 un enum de plan con la palabra vieja', 'herramientas.mjs', "plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS,", "plan: { type: 'string', enum: [...PLANES_DE_LA_PRUEBA_ACEPTADOS, 'empresa'],"],
@@ -510,7 +516,12 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['ORQ-52 desconectar sin devolver la clave', 'deshacer.mjs', '  for (const v of p.claves) lineas.push(p.c.lineas_de_clave[v]);', ''],
     ['ORQ-52 desconectar sin preguntar', 'deshacer.mjs', 'if (args.confirmation_code !== cod) {', 'if (false) {'],
     ['ORQ-52 la copia se pisa con lo ya cambiado', 'deshacer.mjs', '      if (MARCA_NONIMO.test(t)) continue;', ''],
-    ['F06 CSV sin comillas', 'r1.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
+    ['VOC la lista de exclusión fuera', 'vocabulario.mjs', "if (COMUNES.has(f)) return 'common_or_technical_word';", ''],
+    ['VOC la exclusión de columnas fuera', 'vocabulario.mjs', "if (ps.some((p) => CAB_FUERA.has(p))) return 'fuera';", ''],
+    ['VOC Markdown sin tablas', 'vocabulario.mjs', "if (l.startsWith('|') && l.length > 1) {", 'if (false) {'],
+    ['VOC los correos entran', 'vocabulario.mjs', "if (cab >= 2 || (cab >= 1 && ls.slice(0, 15).some((l) => /@/.test(l)))) return 'looks_like_an_email';", ''],
+    ['VOC solo la primera columna', 'vocabulario.mjs', ".filter(({ c }) => c === 'nombre' || c === 'codigo')", ".filter(({ i }) => i === 0)"],
+    ['F06 CSV sin comillas', 'vocabulario.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
   ];
   for (const [que, f, de, a] of muta) {
     const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-'));
@@ -572,4 +583,30 @@ test('test with no provider uses the project\'s; several or none → provider_ne
   const n = await c.llamar('test', {});
   assert.equal(n.error, 'provider_needed'); assert.ok(n.candidates.includes('openai') && n.candidates.length === 5);
   c.p.kill(); nadaSecreto(c);
+});
+
+test('VOCABULARIO-EMPRESA-14DIC: the Vallelozano folder end to end — the right names go, no rubbish, e-mails left out, never a term to the assistant', async () => {
+  const H = await import('../src/herramientas.mjs'); const SE = await import('../src/secretos.mjs');
+  const casa = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-vlz-')));
+  const carpeta = path.join(casa, 'Vallelozano documentos');
+  fs.cpSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'vallelozano'), carpeta, { recursive: true });
+  const ctx = { env: { NONIMO_LANG: 'es', NONIMO_ALLOW_HOST: host, NONIMO_GATEWAY_URL: `http://${host}`, NONIMO_PANEL_KEY: PANEL, NONIMO_HOME_FOR_TESTS: casa, NODE_TEST_CONTEXT: '1', NONIMO_CONFIG_DIR: path.join(casa, 'conf') }, cwd: casa, secretos: new SE.Secretos() };
+  const antes = S.guardados.length;
+  const q = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta }, ctx)).content[0].text);
+  assert.equal(q.status, 'confirmation_needed'); assert.equal(S.guardados.length, antes, 'nothing sent before the yes');
+  assert.deepEqual(q.files.map((x) => x.file).sort(), ['clientes.csv', 'maquinaria-y-flota.csv', 'obras-y-proyectos.md']);
+  assert.deepEqual(q.files_left_out.map((x) => x.file).sort(), ['correo-obra-ribera.txt', 'texto-5-correo-espanol.txt']);
+  assert.equal(q.files_left_out.find((x) => x.file === 'correo-obra-ribera.txt').why, 'looks_like_an_email');
+  assert.deepEqual(q.files.find((x) => x.file === 'maquinaria-y-flota.csv').columns_used, ['codigo', 'mote', 'obra_actual']);
+  // The assistant gets counts and column names, never a term.
+  const dicho = JSON.stringify(q);
+  for (const t of ['Albarelo', 'Tortuga', 'Halcón', 'Delta', 'GT-40', 'Pepa']) assert.ok(!dicho.includes(t), `a term reached the assistant: ${t}`);
+  const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: carpeta, confirmation_code: q.confirmation_code }, ctx)).content[0].text);
+  assert.equal(si.ok, true, JSON.stringify(si));
+  const ido = S.guardados.slice(antes).map((x) => x.t);
+  for (const t of ['Grupo Albarelo', 'Proyecto Ribera Azul', 'Nave Logística Quart-3', 'Plan Halcón', 'Cliente Delta', 'La Tortuga', 'Pepa', 'GT-40', 'EX-27', 'Operación Naranjo', 'Obra Torre Marjal']) assert.ok(ido.includes(t), `missing ${t}`);
+  for (const t of ido) assert.ok(!/^(codigo|mote|cliente|proyecto)$|\||^-+$|Obras en curso|Un saludo|Hola|Buenos|@|Belda|Ferrándiz|Llopis/i.test(t), `rubbish sent: ${t}`);
+  assert.equal(new Set(ido.map((t) => t.toLowerCase())).size, ido.length, 'each name once');
+  S.guardados.length = antes;
+  fs.rmSync(casa, { recursive: true, force: true });
 });
