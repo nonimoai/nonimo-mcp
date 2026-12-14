@@ -227,8 +227,8 @@ async function comprobaciones(dir) {
   S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' });
   const vs = JSON.parse((await H.ejecutar('custom_terms', {}, ctxI)).content[0].text);
   ok(vs.learned === antes + 2 && vs.suspicious >= 1 && !/Albarelo|codigo/.test(JSON.stringify(vs)), `D32 summary in counts only (${JSON.stringify(vs).slice(0, 200)})`);
-  const vq2 = JSON.parse((await H.ejecutar('custom_terms', { action: 'remove', which: 'suspicious' }, ctxI)).content[0].text);
-  ok(vq2.status === 'confirmation_needed' && S.guardados.length === antes + 2, 'D32 nothing removed before the yes');
+  const vq2 = JSON.parse((await H.ejecutar('custom_terms', { action: 'remove', names: 'Grupo Albarelo, codigo' }, ctxI)).content[0].text);
+  ok(vq2.removed === 1 && vq2.left_for_the_panel === 1 && S.guardados.some((x) => x.t === 'Grupo Albarelo') && !S.guardados.some((x) => x.t === 'codigo'), `D32 from the chat only the suspicious go; a normal name is left for the panel (${JSON.stringify(vq2).slice(0, 200)})`);
   S.guardados.length = antes;
   fs.rmSync(casaI, { recursive: true, force: true });
   // ORQ-52 (P10): «disconnect» puts the app back BEFORE removing Nonimo's lines, and changes nothing when it cannot.
@@ -530,7 +530,7 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['F06 importa sin preguntar', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (false) {\n    const n = unicos('],
     ['REV la revisión se salta', 'r1.mjs', "const aRevision = pz.codigo === 200 && pz.json?.proponer === true;", 'const aRevision = false;'],
     ['REV las sueltas se activan', 'r1.mjs', "x.van = (x.lista?.terminos ?? []).filter((t) => aRevision || /\\s/.test(t));", 'x.van = x.lista?.terminos ?? [];'],
-    ['D32 quita sin preguntar', 'r1.mjs', "if (args.confirmation_code !== cod) {\n    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0", "if (false) {\n    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0"],
+    ['D32 un nombre normal se quita desde el chat', 'r1.mjs', 'const quitar = candidatos.filter(sospecha);', 'const quitar = candidatos;'],
     ['D32 el resumen enseña los nombres', 'r1.mjs', 'learned: todos.length, by_kind', 'learned: todos.length, names: todos.map((x) => x.t), by_kind'],
     ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/guardar', { aceptados: lote })", "k.p.post('/api/personalizar/terminos', { aceptados: lote })"],
     ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (args.confirmation_code !== cod && !esCarpeta) {\n    const n = unicos('],
@@ -656,23 +656,20 @@ test('VOCABULARIO-EMPRESA-14DIC: the Vallelozano folder end to end — the right
   fs.rmSync(casa, { recursive: true, force: true });
 });
 
-test('D32 custom_terms: counts only (never a name), the suspicious ones said with their reason, remove after a yes, pause said honestly', async () => {
+test('D32 custom_terms: counts only (never a name), the suspicious ones removed at once, a normal name only on the page, pause said honestly', async () => {
   const { c } = await conectado();
   S.guardados.push({ t: 'Grupo Albarelo', k: 'empresa' }, { t: 'codigo', k: 'empresa' }, { t: 'GT-40', k: 'empresa?' }, { t: 'Un saludo,', k: 'empresa' }, { t: 'Irene Sanchís', k: 'persona' });
   const s = await c.llamar('custom_terms', {});
   assert.equal(s.learned, 5); assert.deepEqual(s.by_kind, { company: 3, person: 1, doubtful: 1 }); assert.equal(s.suspicious, 2, JSON.stringify(s));
   assert.deepEqual(s.suspicious_why, { common_or_technical_word: 1, prose: 1 });
   for (const t of ['Albarelo', 'codigo', 'GT-40', 'saludo', 'Irene']) assert.ok(!JSON.stringify(s).includes(t), `a name reached the assistant: ${t}`);
-  const q = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious' });
-  assert.equal(q.status, 'confirmation_needed'); assert.equal(q.would_remove, 2); assert.equal(S.guardados.length, 5, 'nothing removed before the yes');
-  const r = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious', confirmation_code: q.confirmation_code });
+  // The suspicious ones: removed at once (it only makes the apps safer); no code a planted instruction could replay.
+  const r = await c.llamar('custom_terms', { action: 'remove', which: 'suspicious' });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.removed, 2); assert.deepEqual(S.guardados.map((x) => x.t).sort(), ['GT-40', 'Grupo Albarelo', 'Irene Sanchís']);
-  // Names the person typed: matched without case or accents; one that is not there is said.
+  // A normal name the person typed: NOT removed from the chat; the panel is offered (opened when it can), the person removes it there.
   const q2 = await c.llamar('custom_terms', { action: 'remove', names: 'gt-40, Proyecto Inventado' });
-  assert.equal(q2.would_remove, 1); assert.equal(q2.not_found, 1);
-  const r2 = await c.llamar('custom_terms', { action: 'remove', names: 'gt-40, Proyecto Inventado', confirmation_code: q2.confirmation_code });
-  assert.equal(r2.removed, 1); assert.match(r2.tell_the_person, /Proyecto Inventado/);
-  assert.equal((await c.llamar('custom_terms', { action: 'remove', names: 'x', confirmation_code: 'abc' })).status, 'nothing_to_remove');
+  assert.equal(q2.removed, 0); assert.equal(q2.left_for_the_panel, 1); assert.equal(q2.not_found, 1, JSON.stringify(q2));
+  assert.equal(S.guardados.length, 3, 'nothing removed from the chat'); assert.match(q2.tell_the_person, /Saved terms/); assert.match(q2.tell_the_person, /Proyecto Inventado/);
   const p = await c.llamar('custom_terms', { action: 'pause' }); assert.equal(p.status, 'not_available');
   S.guardados.length = 0; c.p.kill(); nadaSecreto(c);
 });

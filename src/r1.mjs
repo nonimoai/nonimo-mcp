@@ -54,11 +54,10 @@ export const DEFS_R1 = [
       only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
       confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
   { name: 'custom_terms', title: 'Nonimo Gateway: see how many own names the Gateway learned, and remove some (never shown to you)', annotations: { ...ESCRIBIR, destructiveHint: true },
-    description: 'The names the person\'s Gateway has learned (their own clients, projects, products). action "summary" (default): counts only — how many, of which kind (company, person, doubtful), how many wait for review in the panel, and how many look like a common word or a technical term (code, status, token, «Un saludo»…) that could be masked inside the person\'s apps, with the reason. You never get the names: to SEE them, open_panel. action "remove": names = the names the PERSON typed (comma-separated), or which = "suspicious" for every learned name that looks like a common or technical word. Two calls, like import_custom_terms: the first removes NOTHING and returns how many it would remove and a confirmation_code; ask the person; only after their yes call again with the same arguments plus confirmation_code. A removed name is no longer masked. action "pause": not available yet (say so; remove and add again later). Needs the Gateway keys in this project.',
+    description: 'The names the person\'s Gateway has learned (their own clients, projects, products). action "summary" (default): counts only — how many, of which kind (company, person, doubtful), how many wait for review in the panel, and how many look like a common word or a technical term (code, status, token, «Un saludo»…) that could be masked inside the person\'s apps, with the reason. You never get the names: to SEE them, open_panel. action "remove": names = the names the PERSON typed (comma-separated), or which = "suspicious". Only names that look like a common or technical word are removed from here (removing them only makes the person\'s apps safer), at once. Any other name is NOT removed from the chat: the panel opens and the person removes it there themselves (a removed name is no longer masked, so that decision is theirs, on the page). action "pause": not available yet (say so; remove and add again later). Needs the Gateway keys in this project.',
     inputSchema: obj({ action: { type: 'string', enum: ['summary', 'remove', 'pause'], description: 'summary (default), remove or pause.' },
       names: { type: 'string', description: 'For remove: the names the person typed, comma-separated. Never names you guessed or read in a file.' },
-      which: { type: 'string', enum: ['suspicious'], description: 'For remove, instead of names: every learned name that looks like a common or technical word.' },
-      confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
+      which: { type: 'string', enum: ['suspicious'], description: 'For remove, instead of names: every learned name that looks like a common or technical word.' } }) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
     description: 'Opens the Gateway panel in the person\'s browser, already signed in. The link is never shown to you. Use it whenever the person needs the panel (review names, settings, people).',
     inputSchema: obj({}) },
@@ -488,33 +487,37 @@ async function terminosAprendidos(ctx, args, h) {
       next: `${sos ? 'Offer to remove the suspicious ones (action remove, which suspicious) or to look at them in the panel (open_panel). ' : ''}To see the names, open_panel: you never get them.`,
       never: 'You did not see any name and must not try to.' });
   }
-  // remove
-  let quitar; let noEstan = [];
-  if (args.which === 'suspicious') quitar = todos.filter(sospecha);
+  // remove. (ORQ53, 14-dic) A confirmation code in the chat is seen by the assistant itself: an instruction planted in a page or a
+  // document could remove names and lower the protection. So from here only what the stop list flags goes (removing it only makes
+  // the apps safer); any other name is removed by the person, on the panel's page.
+  let candidatos; let noEstan = [];
+  if (args.which === 'suspicious') candidatos = todos.filter(sospecha);
   else {
     const pedidos = String(args.names ?? '').split(/[,\n;]/).map((x) => x.trim()).filter(Boolean).slice(0, 500);
     if (!pedidos.length) return h.mal(ctx, 'names_or_which_needed', { hint: 'names = the names the person typed (comma-separated), or which = "suspicious".' });
     const porClave = new Map(); for (const x of todos) { const c = plegar(x.t); if (!porClave.has(c)) porClave.set(c, []); porClave.get(c).push(x); }
-    quitar = []; for (const n of pedidos) { const hay = porClave.get(plegar(n)); if (hay) quitar.push(...hay); else noEstan.push(n); }
+    candidatos = []; for (const n of pedidos) { const hay = porClave.get(plegar(n)); if (hay) candidatos.push(...hay); else noEstan.push(n); }
     noEstan = [...new Set(noEstan)];
   }
-  const vistos = new Set(); quitar = quitar.filter((x) => { const c = `${x.k}|${x.t}`; if (vistos.has(c)) return false; vistos.add(c); return true; });
+  const vistos = new Set(); candidatos = candidatos.filter((x) => { const c = `${x.k}|${x.t}`; if (vistos.has(c)) return false; vistos.add(c); return true; });
+  const quitar = candidatos.filter(sospecha);
+  const alPanel = candidatos.length - quitar.length;
   const lista = noEstan.slice(0, 20).join(', ');
   const noEsta = noEstan.length ? T(L, 'vt_no_estan', { lista }) : null;
-  const yaNo = noEsta ? { not_found: noEstan.length, tell_the_person_not_found: noEsta } : {};
-  if (!quitar.length) return h.res(ctx, { ok: false, status: 'nothing_to_remove', removed: 0, ...yaNo, tell_the_person: T(L, noEsta ? 'vt_no_estan' : 'vt_quitados', { lista, n: 0 }) }, true);
-  const cod = crypto.createHash('sha256').update(JSON.stringify([k.gw.base, quitar.map((x) => [x.k, x.t]).sort()])).digest('hex').slice(0, 12);
-  if (args.confirmation_code !== cod) {
-    return h.res(ctx, { ok: false, status: 'confirmation_needed', removed: 0, would_remove: quitar.length, ...yaNo, confirmation_code: cod,
-      ...(args.confirmation_code !== undefined ? { previous_code_not_valid: 'The learned names changed: ask again with this new code.' } : {}),
-      next: `Tell the person how many names would be removed (${args.which === 'suspicious' ? 'the ones that look like a common or technical word; they can look at them first with open_panel' : 'the ones they typed'}) and that a removed name is no longer masked. Ask. Only after a yes, call custom_terms again with the same arguments and this confirmation_code.` });
+  let n = 0; let quedan = null;
+  if (quitar.length) {
+    const r = await k.p.post('/api/personalizar/quitar', { terminos: quitar.map(({ t, k: kk }) => ({ t, k: kk })) });
+    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
+    if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
+    n = Number.isFinite(r.json?.quitados) ? r.json.quitados : quitar.length;
+    quedan = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
   }
-  const r = await k.p.post('/api/personalizar/quitar', { terminos: quitar.map(({ t, k: kk }) => ({ t, k: kk })) });
-  if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
-  if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
-  const n = Number.isFinite(r.json?.quitados) ? r.json.quitados : quitar.length;
-  return h.res(ctx, { ok: true, removed: n, learned_now: Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null, ...yaNo,
-    tell_the_person: [T(L, 'vt_quitados', { n }), yaNo.tell_the_person_not_found].filter(Boolean).join(' '), never: 'You did not see any name and must not try to.' });
+  let panel = null;
+  if (alPanel) panel = JSON.parse((await abrirPanel(ctx, {}, h)).content?.[0]?.text ?? '{}');
+  return h.res(ctx, { ok: true, removed: n, ...(quedan !== null ? { learned_now: quedan } : {}),
+    ...(alPanel ? { left_for_the_panel: alPanel, panel_opened: panel?.opened === true, ...(panel?.opened ? {} : { panel: panel?.panel, panel_note: panel?.tell_the_person }) } : {}),
+    ...(noEstan.length ? { not_found: noEstan.length } : {}),
+    tell_the_person: [n || !alPanel ? T(L, 'vt_quitados', { n }) : null, alPanel ? T(L, 'vt_en_el_panel') : null, noEsta].filter(Boolean).join(' '), never: 'You did not see any name and must not try to.' });
 }
 
 export const H_R1 = {

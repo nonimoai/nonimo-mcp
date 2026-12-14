@@ -20,9 +20,10 @@
   (nicknames, first names) are not sent and are said; the tables of documents are not read here (the document goes to the Gateway and
   its names wait in the panel). The first call says which of the two will happen (`what_happens_after_the_yes`).
 - New tool `custom_terms`: how many names the Gateway learned, by kind (company, person, doubtful), how many wait for review and how
-  many look like a common or technical word that could get in the way of an app (with the reason), in counts only; removes the names
-  the person typed, or all the suspicious ones, after their yes (`POST /api/personalizar/quitar`). Pausing is not in the Gateway yet:
-  said, never faked.
+  many look like a common or technical word that could get in the way of an app (with the reason), in counts only. From the chat it
+  removes only the names that look like a common or technical word (`POST /api/personalizar/quitar`): removing them only makes the
+  apps safer, and a confirmation code in the chat could be replayed by an instruction planted in a page. Any other name is removed by
+  the person in the panel, which opens for it. Pausing is not in the Gateway yet: said, never faked.
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.

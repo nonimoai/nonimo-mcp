@@ -464,6 +464,7 @@ const NUEVOS_025 = {
     "vt_quitados": "Removed {n} names from your Gateway: from now on they are no longer masked.",
     "vt_no_estan": "These are not among the learned names: {lista}.",
     "vt_pausar": "Pausing a name is not available yet. You can remove it now and add it again later.",
+    "vt_en_el_panel": "From here I only remove names that look like a common or technical word. To remove any other name, do it yourself in «Saved terms» in your dashboard: I have opened it for you.",
     "ext_tope": "You have reached today’s limit on this computer. Try again tomorrow, or add the person in your dashboard.",
     "ext_lleno": "All seats on your plan are taken. Free one up in your dashboard, or ask me to show you who has one."
   },
@@ -516,6 +517,7 @@ const NUEVOS_025 = {
     "vt_quitados": "He quitado {n} nombres de tu Gateway: desde ahora ya no se tapan.",
     "vt_no_estan": "Estos no están entre los nombres aprendidos: {lista}.",
     "vt_pausar": "Todavía no se puede pausar un nombre. Puedes quitarlo ahora y volver a añadirlo más adelante.",
+    "vt_en_el_panel": "Desde aquí solo quito los nombres que parecen una palabra común o técnica. Para quitar cualquier otro nombre, hazlo tú en «Términos guardados» de tu panel: te lo he abierto.",
     "ext_tope": "Has llegado al límite de hoy en este equipo. Prueba mañana o añade a la persona en tu panel.",
     "ext_lleno": "Todos los puestos de tu plan están ocupados. Libera uno en tu panel o pídeme que te muestre quién tiene cada uno."
   },
@@ -568,6 +570,7 @@ const NUEVOS_025 = {
     "vt_quitados": "Saqué {n} nombres de tu Gateway: desde ahora ya no se tapan.",
     "vt_no_estan": "Estos no están entre los nombres aprendidos: {lista}.",
     "vt_pausar": "Todavía no se puede pausar un nombre. Podés sacarlo ahora y volver a agregarlo más adelante.",
+    "vt_en_el_panel": "Desde acá solo saco los nombres que parecen una palabra común o técnica. Para sacar cualquier otro nombre, hacelo vos en «Términos guardados» de tu panel: te lo abrí.",
     "ext_tope": "Llegaste al límite de hoy en esta computadora. Probá mañana o agregá a la persona en tu panel.",
     "ext_lleno": "Todos los puestos de tu plan están ocupados. Liberá uno en tu panel o pedime que te muestre quién tiene cada uno."
   },
@@ -620,6 +623,7 @@ const NUEVOS_025 = {
     "vt_quitados": "{n} Namen aus Ihrem Gateway entfernt: Ab jetzt werden sie nicht mehr geschwärzt.",
     "vt_no_estan": "Diese gehören nicht zu den gelernten Namen: {lista}.",
     "vt_pausar": "Einen Namen pausieren geht noch nicht. Sie können ihn jetzt entfernen und später wieder hinzufügen.",
+    "vt_en_el_panel": "Von hier aus entferne ich nur Namen, die wie ein allgemeines oder technisches Wort aussehen. Jeden anderen Namen entfernen Sie selbst unter «Gespeicherte Begriffe» in Ihrem Dashboard: Ich habe es für Sie geöffnet.",
     "ext_tope": "Sie haben das heutige Limit auf diesem Computer erreicht. Versuchen Sie es morgen wieder oder fügen Sie die Person im Dashboard hinzu.",
     "ext_lleno": "Alle Plätze Ihres Tarifs sind belegt. Geben Sie im Dashboard einen frei, oder lassen Sie sich von mir zeigen, wer welchen hat."
   },
@@ -672,6 +676,7 @@ const NUEVOS_025 = {
     "vt_quitados": "{n} noms retirés de votre Gateway : désormais, ils ne sont plus masqués.",
     "vt_no_estan": "Ceux-ci ne font pas partie des noms appris : {lista}.",
     "vt_pausar": "Mettre un nom en pause n’est pas encore possible. Vous pouvez le retirer maintenant et l’ajouter de nouveau plus tard.",
+    "vt_en_el_panel": "D’ici, je retire seulement les noms qui ressemblent à un mot courant ou technique. Pour retirer tout autre nom, faites-le vous-même dans « Termes enregistrés » de votre tableau de bord : je l’ai ouvert pour vous.",
     "ext_tope": "Vous avez atteint la limite du jour sur cet ordinateur. Réessayez demain, ou ajoutez la personne dans votre tableau de bord.",
     "ext_lleno": "Toutes les places de votre offre sont prises. Libérez-en une dans votre tableau de bord, ou demandez-moi qui les occupe."
   },
@@ -724,6 +729,7 @@ const NUEVOS_025 = {
     "vt_quitados": "Ho tolto {n} nomi dal tuo Gateway: d’ora in poi non vengono più mascherati.",
     "vt_no_estan": "Questi non sono tra i nomi appresi: {lista}.",
     "vt_pausar": "Mettere in pausa un nome non è ancora possibile. Puoi toglierlo ora e aggiungerlo di nuovo più avanti.",
+    "vt_en_el_panel": "Da qui tolgo solo i nomi che sembrano una parola comune o tecnica. Per togliere qualsiasi altro nome, fallo tu in «Termini salvati» nel tuo pannello: te l’ho aperto.",
     "ext_tope": "Hai raggiunto il limite di oggi su questo computer. Riprova domani o aggiungi la persona dal tuo pannello.",
     "ext_lleno": "Tutti i posti del tuo piano sono occupati. Liberane uno nel pannello, o chiedimi di mostrarti chi li ha."
   },
@@ -776,6 +782,7 @@ const NUEVOS_025 = {
     "vt_quitados": "Retirei {n} nomes do seu Gateway: a partir de agora já não ficam ocultados.",
     "vt_no_estan": "Estes não estão entre os nomes aprendidos: {lista}.",
     "vt_pausar": "Ainda não é possível pausar um nome. Pode retirá-lo agora e voltar a adicioná-lo mais tarde.",
+    "vt_en_el_panel": "Daqui só retiro os nomes que parecem uma palavra comum ou técnica. Para retirar qualquer outro nome, faça-o em «Termos guardados» no seu painel: já o abri.",
     "ext_tope": "Atingiu o limite de hoje neste computador. Tente amanhã ou adicione a pessoa no seu painel.",
     "ext_lleno": "Todos os lugares do seu plano estão ocupados. Liberte um no painel ou peça-me para lhe mostrar quem ocupa cada um."
   },
@@ -828,6 +835,7 @@ const NUEVOS_025 = {
     "vt_quitados": "Tirei {n} nomes do seu Gateway: a partir de agora eles não são mais ocultados.",
     "vt_no_estan": "Estes não estão entre os nomes aprendidos: {lista}.",
     "vt_pausar": "Ainda não é possível pausar um nome. Você pode tirá-lo agora e adicionar de novo mais tarde.",
+    "vt_en_el_panel": "Daqui só tiro os nomes que parecem uma palavra comum ou técnica. Para tirar qualquer outro nome, faça isso você mesmo em «Termos salvos» no seu painel: já abri para você.",
     "ext_tope": "Você atingiu o limite de hoje neste computador. Tente amanhã ou adicione a pessoa no seu painel.",
     "ext_lleno": "Todas as licenças do seu plano estão ocupadas. Libere uma no painel ou peça para eu mostrar quem está com cada uma."
   }
