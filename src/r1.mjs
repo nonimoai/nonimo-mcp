@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { carpetaDeConfig, dentro, esProyecto, quitarDelEnv, gatewayDelProyecto, noEsFicheroNormal } from './config.mjs';
-import { leerCuenta, marcasDeLaCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta } from './apoyo.mjs';
+import { leerCuenta, marcasDeLaCuenta, borrarCuenta, leerUltima, abrirEnlace, cabe, etiqueta, navegadores } from './apoyo.mjs';
 import { ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { DEF_DESCONECTAR, desconectar, guardarLineaDeClave, appConNonimo, olvidarCopia } from './deshacer.mjs';
 import { texto as T, lenguaDe, nombresDelMercado } from './textos.mjs';
@@ -72,9 +72,10 @@ export const DEFS_R1 = [
       remove_provider_key_from_env: { type: 'string', description: 'NAME of the provider key variable to remove from this project\'s .env after a passing test, e.g. OPENAI_API_KEY. Only if the person agrees.' },
       language: { type: 'string', description: 'The language you are talking to the person in, e.g. es, en, de, es-AR, fr.' } }, ['provider']) },
   { name: 'install_extension', title: 'Nonimo: install the browser extension for the person', annotations: ESCRIBIR,
-    description: 'For the person themselves (colleagues: team invite). Takes one seat of the Gateway, opens the Nonimo extension in the Chrome Web Store (or Edge Add-ons) in their browser, and returns ONE line for the person: they add the extension, click the Nonimo icon, paste the line and click Connect. The extension covers personal data in ChatGPT, Claude, Gemini and other AI sites. Show tell_the_person in the chat as it is; the line works once and lasts 7 days.',
-    inputSchema: obj({ browser: { type: 'string', enum: ['chrome', 'edge'], description: 'The person\'s browser. Default chrome.' },
-      name: { type: 'string', description: 'How this person appears in the panel. Default: the account holder.' } }) },
+    description: 'For the person themselves (colleagues: team invite). The extension covers personal data in ChatGPT, Claude, Gemini, Copilot and Teams, and works in Chrome and Edge without the Nonimo app (Safari needs the Nonimo app for Mac). Leave browser out unless the person named one: the connector finds their Chrome or Edge on this computer and only asks if it cannot choose. It takes one seat of the Gateway, opens the extension\'s store page IN THAT BROWSER and returns ONE line: once added, a Nonimo tab opens by itself; they paste the line there and click Connect. Show tell_the_person in the chat as it is (if it asks a question, wait for the answer and call again with browser). The line works once and lasts 7 days. When the person says it is done, call install_extension again with check "yes" (and the same name): it asks the Gateway whether their extension is connected, and says so.',
+    inputSchema: obj({ browser: { type: 'string', enum: ['chrome', 'edge', 'safari', 'firefox', 'other'], description: 'Only if the person said which browser they use. Leave it out otherwise.' },
+      name: { type: 'string', description: 'How this person appears in the panel. Default: the account holder.' },
+      check: { type: 'string', enum: ['yes'], description: '"yes" = do not install: check whether this person\'s extension is already connected to the Gateway.' } }) },
   DEF_DESCONECTAR,
   { name: 'forget_gateway', title: 'Nonimo Gateway: this computer forgets one Gateway', annotations: { ...ESCRIBIR, destructiveHint: true },
     description: 'This computer forgets this project\'s Gateway: the account link (revoked at Nonimo), the saved panel key and pending confirmations, only for THIS Gateway. With remove_project_lines "yes" it also removes NONIMO_GATEWAY_URL and NONIMO_GATEWAY_KEY from this project\'s .env (the app then needs its own provider key again). The Gateway itself, its data and the subscription are untouched (cancel_subscription is separate).',
@@ -391,30 +392,55 @@ async function terminarConexion(ctx, args, h) {
   return h.res(ctx, { ok: true, working: true, covered_in_test: t.covered, shown_on_the_nonimo_page: a.reported === true,
     ...(quitada ? { removed_from_env: quitada, note: 'The provider key is now only in the Gateway.' } : {}),
     message_for_the_person: mensajeFinal(l, t.covered, { sinCodigo }), language: l,
-    options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o, ...(sinCodigo && o.id === 'team' ? { needs: 'link_account with classic "true" first, only if the person asks to invite' } : {}) })),
+    options: OPCIONES_FINALES.map((o, i) => ({ number: i + 1, ...o })),
     // (0.2.7, decisión 27) The question before the list offers the two next steps in plain words: a yes = options 1 and 2, in that order.
     if_the_person_says_yes: SI_A_LA_OFERTA.map((id) => OPCIONES_FINALES.find((o) => o.id === id).tool),
-    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer. If they answer yes to its question: import_custom_terms first (ask which folder holds their lists of clients, projects or products), then install_extension.${sinCodigo ? ' Option 3 (the team): this assistant was linked with one click, which cannot invite; only if the person asks to invite, offer the classic link (link_account with classic "true", show its code), then team invite.' : ''}` });
+    how_to_show: `Show message_for_the_person to the person exactly as it is${traducir ? ', translated faithfully into their language (same numbers, same options, nothing added)' : ''}. Do none of the options until they answer. If they answer yes to its question: import_custom_terms first (ask which folder holds their lists of clients, projects or products), then install_extension.${sinCodigo ? ' Option 3 (the team): linked with one click, team invite gives one ready-to-forward message per colleague (Nonimo emails nobody); show them as they come.' : ''}` });
 }
 
 // ── install_extension ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const TIENDAS = Object.freeze({ chrome: ['Chrome', `https://chromewebstore.google.com/detail/${ID_CHROME}`], edge: ['Edge', `https://microsoftedge.microsoft.com/addons/detail/${ID_EDGE}`] });
 
-/** (ORQ-52, «instalar la extensión») The person's own browser: one seat, the store page opened, ONE line to paste (as the panel gives it). */
+const NOMBRE_DEL_NAVEGADOR = Object.freeze({ chrome: 'Chrome', edge: 'Edge', safari: 'Safari', firefox: 'Firefox' });
+
+/**
+ * (EXTENSION-CLIENTE-NUEVO-14DIC) Which browser to open the store in. The person's word first; else their default browser when it is Chrome or
+ * Edge; else the only one of the two on this computer. Safari, Firefox or neither installed: no seat taken, the person told why in one line.
+ * Returns { nav, defecto } or { r } (the answer to give).
+ */
+async function elNavegador(ctx, args, h) {
+  const l = lenguaDe(ctx), d = await navegadores(ctx.env), hay = Array.isArray(d.instalados) ? d.instalados : null;
+  const opciones = (lista) => lista.map((n) => NOMBRE_DEL_NAVEGADOR[n]).join(' / ');
+  const otro = (n) => {
+    const quedan = hay ? hay.filter((x) => Object.hasOwn(TIENDAS, x)) : ['chrome', 'edge'];
+    const clave = n === 'safari' ? (quedan.length ? 'ext_safari' : 'ext_safari_sin') : (quedan.length ? 'ext_otro' : 'ext_otro_sin');
+    return { r: h.res(ctx, { ok: false, needs: quedan.length ? 'chrome_or_edge' : 'install_chrome_or_edge', works_in: ['chrome', 'edge'], installed_here: hay ?? undefined,
+      tell_the_person: T(l, clave, { opciones: opciones(quedan) }), then: quedan.length ? 'If the person agrees, call install_extension with browser set to the one they chose.' : 'Wait until the person says one is installed, then call install_extension again.' }) };
+  };
+  if (args.browser !== undefined) return Object.hasOwn(TIENDAS, args.browser) ? { nav: args.browser } : otro(args.browser);
+  if (Object.hasOwn(TIENDAS, d.porDefecto ?? '')) return { nav: d.porDefecto };
+  if (hay === null) return { nav: 'chrome' };   // this system cannot tell: as before
+  if (hay.length === 1) return { nav: hay[0], defecto: d.porDefecto };
+  if (hay.length > 1) return { r: h.res(ctx, { ok: false, needs: 'which_browser', choices: hay, tell_the_person: T(l, 'ext_cual'), then: 'Call install_extension again with browser set to the one the person uses.' }) };
+  return otro(d.porDefecto === 'safari' ? 'safari' : 'other');
+}
+
+/** (ORQ-52, «instalar la extensión») The person's own browser: one seat, the store page opened IN that browser, ONE line to paste (as the panel gives it). */
 async function instalarExtension(ctx, args, h) {
   const k = conPanel(ctx, h); if (k.r) return k.r;
-  const nav = args.browser ?? 'chrome';
-  if (!Object.hasOwn(TIENDAS, nav)) return h.mal(ctx, 'bad_browser', { allowed: Object.keys(TIENDAS) });
+  if (args.check !== undefined && args.check !== 'yes') return h.mal(ctx, 'bad_check', { allowed: ['yes'] });
   const alias = etiqueta(args.name === undefined ? T(ctx.env, 'ext_alias') : args.name);
   if (!alias) return h.mal(ctx, 'bad_name', { hint: 'Letters, digits, spaces, . _ - ; up to 40.' });
+  if (args.check === 'yes') return comprobarExtension(ctx, k, alias, h);
+  const e = await elNavegador(ctx, args, h); if (e.r) return e.r;
+  const nav = e.nav;
   if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: T(lenguaDe(ctx), 'ext_tope') });
   let r = await k.p.post('/api/personas/alta', { alias });
   if (r.codigo !== 200 && String(r.json?.error) === 'alias_taken') {
     // The same person again (a new browser, or the line expired): a new line for that seat, not a second seat.
-    const l = await k.p.get('/api/personas');
-    const id = (Array.isArray(l.json?.personas) ? l.json.personas : []).find((q) => etiqueta(q?.alias) === alias)?.id;
-    if (/^[A-Za-z0-9_-]{1,64}$/.test(String(id))) r = await k.p.post('/api/personas/codigo', { id });
+    const id = await idDelPuesto(k, alias);
+    if (id) r = await k.p.post('/api/personas/codigo', { id });
   }
   if (r.codigo !== 200 && String(r.json?.error) === 'seats_full') return h.mal(ctx, 'seats_full', { tell_the_person: T(lenguaDe(ctx), 'ext_lleno') });
   if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
@@ -422,10 +448,46 @@ async function instalarExtension(ctx, args, h) {
   if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
   const linea = `${k.gw.base.replace(/^https?:\/\//, '')} ${c}`;
   const [nombre, tienda] = TIENDAS[nav];
-  const a = await abrirEnlace(ctx.env, tienda, 'store', 'tienda');
+  const a = await abrirEnlace(ctx.env, tienda, 'store', 'tienda', nav);
+  const l = lenguaDe(ctx);
+  // Their default browser is not one where it works (Safari, Firefox…): say in one line why it opened in Chrome or Edge instead.
+  const clave = a.opened === true ? 'ext_abierta' : 'ext_enlace', enOtro = !!e.defecto && !Object.hasOwn(TIENDAS, e.defecto);
   return h.res(ctx, { ok: true, store_opened: a.opened === true, browser: nombre, line_to_paste: linea, seat_for: alias,
-    tell_the_person: T(lenguaDe(ctx), a.opened === true ? 'ext_abierta' : 'ext_enlace', { navegador: nombre, tienda, linea }),
+    tell_the_person: T(l, enOtro ? 'ext_en_otro' : clave, { navegador: nombre, tienda, linea,
+      defecto: NOMBRE_DEL_NAVEGADOR[e.defecto] ?? T(l, 'ext_tu_navegador'), siguiente: enOtro ? T(l, clave, { navegador: nombre, tienda, linea }) : null }),
+    then: `When the person says it is done, call install_extension with check "yes"${args.name === undefined ? '' : ' and the same name'}.`,
     never: 'Show the line only to the person, in this chat. Never put it in a file, ticket, email or other tool.' });
+}
+
+async function idDelPuesto(k, alias) {
+  const l = await k.p.get('/api/personas');
+  const id = (Array.isArray(l.json?.personas) ? l.json.personas : []).find((q) => etiqueta(q?.alias) === alias)?.id;
+  return /^[A-Za-z0-9_-]{1,64}$/.test(String(id)) ? id : null;
+}
+
+/**
+ * (EXTENSION-CLIENTE-NUEVO-14DIC) «¿Se ha conectado?»: the seat's state as the Gateway's panel sees it (`/api/personas`: connected, pending,
+ * waiting, expired). An expired line is replaced on the spot (same seat), never «something failed».
+ */
+async function comprobarExtension(ctx, k, alias, h) {
+  const l = lenguaDe(ctx);
+  const r = await k.p.get('/api/personas');
+  if (r.codigo !== 200) return errorDelPanel(ctx, h, r);
+  const q = (Array.isArray(r.json?.personas) ? r.json.personas : []).find((x) => etiqueta(x?.alias) === alias);
+  if (!q) return h.res(ctx, { ok: true, connected: false, seat: 'none', tell_the_person: T(l, 'ext_sin_puesto', { alias }), then: 'If the person agrees, call install_extension (without check).' });
+  const estado = String(q.estado ?? '');
+  if (estado === 'connected') return h.res(ctx, { ok: true, connected: true, seat: 'connected', browser: NOMBRE_DEL_NAVEGADOR[String(q.navegador ?? '').toLowerCase()] ?? undefined, tell_the_person: T(l, 'ext_conectada') });
+  if (estado === 'waiting') return h.res(ctx, { ok: true, connected: false, seat: 'waiting', tell_the_person: T(l, 'ext_espera') });
+  if (estado === 'expired' && /^[A-Za-z0-9_-]{1,64}$/.test(String(q.id))) {
+    const n = await k.p.post('/api/personas/codigo', { id: q.id });
+    const c = String(n.json?.codigo ?? '');
+    if (n.codigo === 200 && /^[A-Za-z0-9-]{4,60}$/.test(c)) {
+      const linea = `${k.gw.base.replace(/^https?:\/\//, '')} ${c}`;
+      return h.res(ctx, { ok: true, connected: false, seat: 'expired_new_line', line_to_paste: linea, tell_the_person: T(l, 'ext_nueva_linea', { linea }),
+        never: 'Show the line only to the person, in this chat. Never put it in a file, ticket, email or other tool.' });
+    }
+  }
+  return h.res(ctx, { ok: true, connected: false, seat: estado || 'pending', tell_the_person: T(l, 'ext_pendiente'), then: 'When the person says it is done, call install_extension with check "yes" again.' });
 }
 
 // ── forget_gateway ───────────────────────────────────────────────────────────────────────────────────────────────────

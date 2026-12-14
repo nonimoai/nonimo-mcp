@@ -31,6 +31,19 @@
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.
+- `install_extension` opens the extension's store page IN Chrome or Edge, never in the default browser (on a Mac with Safari, the Chrome Web
+  Store used to open in Safari, where nothing installs). Without `browser`, the connector takes the default browser when it is Chrome or Edge,
+  else the only one of the two installed; with both and another default, it asks. `browser: "safari"` (or Firefox, or neither installed): no
+  seat taken, and one line says the Safari extension comes with the Nonimo app for Mac and offers Chrome or Edge.
+- The text for the person no longer says «click the Nonimo icon»: once added, a Nonimo tab opens by itself; paste the line there.
+- `install_extension` with `check: "yes"`: the Gateway's own state of the person's seat (connected, pending, waiting for approval). An
+  expired line is replaced on the spot (same seat).
+- `team invite` linked with one click (or an account holder on a personal email): instead of «not with this quick link», a seat and a
+  ready-to-forward message per colleague (`to_forward`), sent by the person. Nonimo emails nobody and nothing is invited through the Worker;
+  like every invite, the seats are created only after the person confirms on the Nonimo page (`team_forward`). `team add` and `new_code`
+  also ask first (`team_add`, `team_new_code`): their line connects an extension to the Gateway. If the Worker answers «only the account
+  holder» to an invite, the forward path is offered instead of a bare no. The final menu's
+  option 3 is the same for everyone again.
 
 ## 0.2.8
 

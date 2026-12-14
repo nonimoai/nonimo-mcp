@@ -68,6 +68,8 @@ before(async () => {
       if (q.url.startsWith('/api/')) {
         if (q.headers.authorization !== `Bearer ${PANEL}`) return j(401, { error: 'not_signed_in' });
         if (q.url === '/api/licencia') return j(200, { plan_id: 'pro', estado: 'valid', dias_restantes: 9 });
+        if (q.url === '/api/personas') return j(200, { tope: 15, personas: [] });
+        if (q.url === '/api/personas/alta') return j(200, { ok: true, codigo: 'NGP-PRUEBA-0001' });
         if (q.url === '/api/ajustes') return j(200, { version_gateway: '0.1.13', proveedor: { openai: 'api.openai.com', anthropic: 'api.anthropic.com', clave_openai: G.claveOpenai, clave_anthropic: false } });
         if (q.url === '/api/aplicaciones' && c?.accion === 'crear') { G.nApps += 1; const clave = `nmo_${String(G.nApps).padStart(40, '0')}`; G.appKeys.add(clave); return j(200, { ok: true, id: `app_${String(G.nApps).padStart(8, '0')}`, nombre: c.nombre, fin: clave.slice(-4), clave }); }
         if (q.url === '/api/aplicaciones') return j(200, { aplicaciones: [] });
@@ -182,8 +184,7 @@ test('0.2.7 el camino nuevo entero: sin código, espera sola con la frase en cad
   assert.match(t.salida, /¿Quieres que también tape los nombres propios de tu empresa \(clientes, proyectos, productos\) y te instale la extensión de Nonimo en el navegador\? Dime «sí» y me pongo\./);
   assert.match(t.salida, /If they answer yes to its question: .*tool import_custom_terms .*tool install_extension/);
   // (cuarta revisión M-2) Enlazado con un clic: la opción del equipo no promete lo que no se puede; dice quién invita.
-  assert.ok(t.salida.includes('3. Invitar a tu equipo: lo hace el titular de la cuenta, o yo con el enlace clásico si me lo pides.'), t.salida);
-  assert.doesNotMatch(t.salida, /3\. Invitar a tu equipo a la extensión\./);
+  assert.ok(t.salida.includes('3. Invitar a tu equipo a la extensión.'), t.salida);   // (EXTENSION-CLIENTE-NUEVO-14DIC) con un clic también se invita: mensajes para reenviar
   for (const x of [a, b, c, e, f, g, t]) { sinSecretos(x.salida); assert.doesNotMatch(x.salida, /rm -rf/); }
   if (process.env.NONIMO_VER_SALIDA) for (const [n, x] of Object.entries({ a, b, c, e, f, g, t })) console.log(`\n===== ${n} (salida ${x.codigo}) =====\n${x.salida}`);
 });
@@ -700,15 +701,22 @@ test('tercera revisión I-A: enlazado sin código → team invite, billing pay/p
   const cuenta = JSON.parse(fs.readFileSync(path.join(dc, fs.readdirSync(dc)[0]), 'utf8'));
   assert.equal(cuenta.sin_codigo, true, 'la marca va con la cuenta (dura lo que el testigo)'); assert.equal(cuenta.mercado, 'es');
   const n0 = G.recibido.length;
-  const inv = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
-  assert.equal(inv.error, 'needs_account_holder_email', JSON.stringify(inv));
-  assert.equal(inv.tell_the_person, 'Invitar a tu equipo no se puede con esta conexión rápida, por seguridad. No he enviado ninguna invitación.');
+  // (EXTENSION-CLIENTE-NUEVO-14DIC) Con un clic, invitar ya no se niega: un puesto y un mensaje para reenviar por persona; Nonimo no manda correos.
+  // (D35, H2) Primero se pregunta: sin el sí no se crea ningún puesto.
+  const pide = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
+  assert.equal(pide.status, 'confirm_on_the_nonimo_page', JSON.stringify(pide)); assert.match(pide.summary, /Nonimo no escribe a nadie/);
+  const conSi = (n, a) => correr('tool', [n, JSON.stringify(a)], { h, cwd: d, extra: { NONIMO_TEST_CONFIRM: 'yes' } });
+  const inv = JSON.parse((await conSi('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
+  assert.equal(inv.ok, true, JSON.stringify(inv)); assert.equal(inv.why_no_email, 'one_click_link'); assert.deepEqual(inv.invited, []);
+  assert.match(inv.tell_the_person, /^Con esta conexión rápida no puedo mandar correos, así que aquí tienes un mensaje para cada persona \(1\)/);
+  assert.match(inv.to_forward[0].message, /^Te he dado un puesto en nuestro Gateway de Nonimo: .* haz clic en Conectar: 127\.0\.0\.1:\d+ NGP-PRUEBA-0001 /);
   assert.equal(inv.code_to_show_the_person, undefined);
   const pay = JSON.parse((await tool('billing', { action: 'pay' })).salida);
   assert.equal(pay.error, 'needs_account_holder_email', JSON.stringify(pay)); assert.match(pay.tell_the_person, /^Por seguridad, el pago solo lo puede hacer el titular/);
   const nuevas = G.recibido.slice(n0).map((x) => x.cuerpo?.accion).filter(Boolean);
-  assert.deepEqual(nuevas, [], `ninguna llamada al Worker, ni iniciar ni invitar_comprobar (${nuevas.join(',')})`);
-  assert.equal(G.iniciar.length, 1);
+  // Lo único que llega al Worker es la tarjeta de confirmar de invitar (D35, H2): ni invitar_comprobar, ni invitar, ni el pago.
+  assert.deepEqual(nuevas, ['iniciar'], `sólo la confirmación de invitar (${nuevas.join(',')})`);
+  assert.equal(G.iniciar.length, 2);
   // La persona pide el camino clásico y enlaza con código: la marca desaparece y portal ya llega al Worker.
   G.estado = 'pendiente';
   await tool('link_account', { gateway: `http://${host}`, classic: 'true' });
@@ -765,13 +773,13 @@ test('cuarta revisión M-2: el mensaje final con la marca sin_codigo: la opción
     const normal = lineas(mensajeFinal(l, 3)); const sc = lineas(mensajeFinal(l, 3, { sinCodigo: true }));
     assert.equal(sc.length, 7, l);
     for (const i of [0, 1, 3, 4, 5, 6]) assert.equal(sc[i], normal[i], `${l}: la opción ${i + 1} no cambia`);
-    assert.notEqual(sc[2], normal[2], `${l}: la 3 cambia`); assert.ok(!sc[2].includes(opcionesDe(l)[2]), l);
-    assert.ok(!/_[a-z]+_|\b[a-z]+_[a-z]+\b|\bkey\b|clave|Schlüssel|\.env|link_account|"true"/i.test(sc[2]), `${l}: ${sc[2]}`);
+    // (EXTENSION-CLIENTE-NUEVO-14DIC) Con un clic también se invita (mensajes para reenviar): la 3 ya no cambia.
+    assert.equal(sc[2], normal[2], `${l}: la 3 no cambia`); assert.ok(sc[2].includes(opcionesDe(l)[2]), l);
     assert.ok(mensajeFinal(l, 3, { sinCodigo: true }).length < 1000, `${l}: corto`);
   }
   const { readFileSync } = await import('node:fs');
   const r1 = readFileSync(fileURLToPath(new URL('../src/r1.mjs', import.meta.url)), 'utf8');
-  assert.match(r1, /mensajeFinal\(l, t\.covered, \{ sinCodigo \}\)/); assert.match(r1, /only if the person asks to invite, offer the classic link/);
+  assert.match(r1, /mensajeFinal\(l, t\.covered, \{ sinCodigo \}\)/); assert.match(r1, /linked with one click, team invite gives one ready-to-forward message per colleague/);
 });
 
 test('cuarta revisión M-3: la descripción de classic y el CHANGELOG dicen que volver a enlazar sin código cambia el testigo completo por el recortado', async () => {
