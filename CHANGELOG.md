@@ -1,5 +1,23 @@
 # Changelog · @nonimo/mcp
 
+## 0.2.9
+
+- `import_custom_terms` learns the company's own names the right way (the real test of 14-dic-2026 let half of them out and learned
+  rubbish). Every table is read by its HEADER, in six languages: csv and tsv, Markdown tables, and now the tables of docx and xlsx
+  (read on this computer; the Gateway only keeps people and companies from the text of a document, so a product catalogue gave 0).
+  Only the columns of clients, companies, projects/works, code names, nicknames, machines/assets, products and services, plus the
+  company's own codes when they mix letters and digits (GT-40); never contacts, people, phones, e-mails, tax IDs, bank accounts,
+  amounts, dates, plates, serials, addresses, types or descriptions.
+- A header is never learned (the header «codigo» went in as a name to cover in every request), and a stop list keeps out the common
+  and technical words that would break an app's API calls (code, user, model, system, status, client, project, the AI providers…),
+  single lower-case words, generic phrases («Reforma gabinetes») and descriptions («42 viviendas en Alboraya»).
+- Markdown: tables by header; titles, separators (`|---|`) and prose are skipped; a quoted name in a note («Cliente Delta») is kept.
+- E-mails and prose are not lists: a file with e-mail headers, or mostly sentences, or named like a letter/e-mail, gives nothing and is
+  listed apart (`files_left_out`, with the reason).
+- A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
+- An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
+  names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.
+
 ## 0.2.8
 
 - nonimo.eu is now part of nonimo.ai. Europe's API is `https://api.nonimo.ai` (`--region eu`, the time zone or the language of a
@@ -78,7 +96,7 @@
   extension); a yes = options 1 and 2. The 7 options stay.
 - The assistant is named on the card from its shell's variables when the copied text has no `--asistente` (Claude Code, Cursor,
   Gemini CLI, Codex, Antigravity, GitHub Copilot, or `AI_AGENT`: only variables checked in code).
-- Install lines pin the exact version, `@nonimo/mcp@0.2.8`, everywhere (the «Your Gateway» page copies that same pin).
+- Install lines pin the exact version, `@nonimo/mcp@0.2.9`, everywhere (the «Your Gateway» page copies that same pin).
 
 ## 0.2.6
 

@@ -1,7 +1,7 @@
 // 0.2.3 · F08 / AG11-01 (ORQ-52, Joaquín insists) · Connect a project FROM THE TERMINAL, with no MCP server loaded:
 //
-//   npx -y @nonimo/mcp@0.2.8 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
-//   npx -y @nonimo/mcp@0.2.8 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
+//   npx -y @nonimo/mcp@0.2.9 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
+//   npx -y @nonimo/mcp@0.2.9 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
 //
 // The assistant runs it with its own shell tool, so nothing has to be installed, restarted or pasted twice. It runs the SAME tools as
 // the MCP server (herramientas.mjs · ejecutar), in the safe order: link_account (0.2.7: ONE click by the account holder on the «Tu Gateway»
