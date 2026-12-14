@@ -393,6 +393,14 @@ test('EXTENSION-CLIENTE-NUEVO-14DIC install_extension: the store opens IN Chrome
   r = await c.llamar('install_extension', {});
   assert.equal(r.browser, 'Edge'); assert.doesNotMatch(r.tell_the_person, /does not work/);
   c.p.kill();
+  // (Antigravity, publicación 14-dic, n.º 8) Chrome cannot be opened here but Safari (the default) can: the Chrome store is NOT opened in
+  // Safari; the person gets the link and the line.
+  ({ h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=safari;installed=chrome', NONIMO_TEST_OPEN: 'only_default' }));
+  r = await c.llamar('install_extension', {});
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.store_opened, false); assert.equal(r.browser, 'Chrome');
+  assert.equal(fs.existsSync(path.join(h, 'conf', 'opened.log')), false, 'nothing opened in the default browser');
+  assert.match(r.tell_the_person, /chromewebstore\.google\.com\/detail\/iafldhgmnojpoijccdejbcjkdgjfbhin/); assert.match(r.tell_the_person, new RegExp(`${host.replace(/\./g, '\\.')} NGA-TEST`));
+  c.p.kill();
   // Neither Chrome nor Edge: nothing opened, no seat, what to do.
   ({ h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=safari;installed=', NONIMO_LANG: 'es' }));
   r = await c.llamar('install_extension', {});
