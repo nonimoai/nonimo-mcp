@@ -67,3 +67,17 @@ test('promesa 8: saying no on the page is said for what was asked; never «nothi
   const src = fs.readFileSync(new URL('../src/confirmar.mjs', import.meta.url), 'utf8');
   assert.equal(src.split("T(tl, op === 'conectar' ? 'cod_rechazado' : 'cod_rechazado_otro')").length, 2, 'the rejection follows the operation');
 });
+
+test('D40: after connecting and in status, what is protected and what is not — this chat never goes through the Gateway', async () => {
+  const { mensajeFinal } = await import('../src/final.mjs');
+  const NO_PASA = { en: /does not go through/, es: /no pasa por/, 'es-vos': /no pasa por/, de: /läuft nicht/, fr: /n’y passe pas|ne passe pas par/, it: /non ci passa|non passa dal/, pt: /não passa/, 'pt-br': /não passa/ };
+  for (const [l, re] of Object.entries(NO_PASA)) {
+    assert.match(mensajeFinal(l, 2).split('\n')[1], re, `${l}: the line under «done»`);
+    assert.match(catalogo(l).d40_alcance, re, `${l}: status`);
+    assert.match(catalogo(l).d40_alcance, /ChatGPT.*Gemini/, `${l}: the extension is named`);
+  }
+  const src = fs.readFileSync(new URL('../src/herramientas.mjs', import.meta.url), 'utf8');
+  assert.equal(src.split("what_is_protected: paraLaPersona(ctx, 'd40_alcance')").length, 2, 'status says it');
+  const t = Array.isArray(INSTRUCCIONES) ? INSTRUCCIONES.join('\n') : String(INSTRUCCIONES);
+  assert.match(t, /This conversation with you does NOT go through the Gateway/); assert.match(t, /never say Nonimo protects that/);
+});

@@ -39,7 +39,9 @@ test('the final message: 7 options, each one a real tool, the same order in ever
     assert.deepEqual(lista(m).map((x) => x[0]), ['1', '2', '3', '4', '5', '6', '7'], l);
     assert.ok(!/_[a-z]+_|\b[a-z]+_[a-z]+\b|\bkey\b|clave|Schlüssel|\.env/i.test(m), `${l}: no tool names, no keys: ${m}`);
     assert.ok(!PROHIBIDO.test(m), l);
-    assert.ok(m.length < 900, `${l}: short`);
+    // (0.2.9, D40) One line more, what is protected and what is not: the cap is the one-click message's (un-clic.test.mjs, 1000).
+    assert.ok(m.length < 1000, `${l}: short`);
+    assert.ok(m.split('\n')[1].length > 40 && m.split('\n')[1].length < 110, `${l}: D40, one short line under «done»: ${m.split('\n')[1]}`);
   }
   assert.match(mensajeFinal('es', 1), /se tapó 1 dato personal y volvió bien/);
   assert.match(mensajeFinal('de', 2), /wurden 2 personenbezogene Angaben/);
