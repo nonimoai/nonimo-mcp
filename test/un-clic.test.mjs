@@ -702,7 +702,11 @@ test('tercera revisión I-A: enlazado sin código → team invite, billing pay/p
   assert.equal(cuenta.sin_codigo, true, 'la marca va con la cuenta (dura lo que el testigo)'); assert.equal(cuenta.mercado, 'es');
   const n0 = G.recibido.length;
   // (EXTENSION-CLIENTE-NUEVO-14DIC) Con un clic, invitar ya no se niega: un puesto y un mensaje para reenviar por persona; Nonimo no manda correos.
-  const inv = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
+  // (D35, H2) Primero se pregunta: sin el sí no se crea ningún puesto.
+  const pide = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
+  assert.equal(pide.status, 'confirm_on_the_nonimo_page', JSON.stringify(pide)); assert.match(pide.summary, /Nonimo no escribe a nadie/);
+  const conSi = (n, a) => correr('tool', [n, JSON.stringify(a)], { h, cwd: d, extra: { NONIMO_TEST_CONFIRM: 'yes' } });
+  const inv = JSON.parse((await conSi('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
   assert.equal(inv.ok, true, JSON.stringify(inv)); assert.equal(inv.why_no_email, 'one_click_link'); assert.deepEqual(inv.invited, []);
   assert.match(inv.tell_the_person, /^Con esta conexión rápida no puedo mandar correos, así que aquí tienes un mensaje para cada persona \(1\)/);
   assert.match(inv.to_forward[0].message, /^Te he dado un puesto en nuestro Gateway de Nonimo: .* haz clic en Conectar: 127\.0\.0\.1:\d+ NGP-PRUEBA-0001 /);
@@ -710,8 +714,9 @@ test('tercera revisión I-A: enlazado sin código → team invite, billing pay/p
   const pay = JSON.parse((await tool('billing', { action: 'pay' })).salida);
   assert.equal(pay.error, 'needs_account_holder_email', JSON.stringify(pay)); assert.match(pay.tell_the_person, /^Por seguridad, el pago solo lo puede hacer el titular/);
   const nuevas = G.recibido.slice(n0).map((x) => x.cuerpo?.accion).filter(Boolean);
-  assert.deepEqual(nuevas, [], `ninguna llamada al Worker, ni iniciar ni invitar_comprobar (${nuevas.join(',')})`);
-  assert.equal(G.iniciar.length, 1);
+  // Lo único que llega al Worker es la tarjeta de confirmar de invitar (D35, H2): ni invitar_comprobar, ni invitar, ni el pago.
+  assert.deepEqual(nuevas, ['iniciar'], `sólo la confirmación de invitar (${nuevas.join(',')})`);
+  assert.equal(G.iniciar.length, 2);
   // La persona pide el camino clásico y enlaza con código: la marca desaparece y portal ya llega al Worker.
   G.estado = 'pendiente';
   await tool('link_account', { gateway: `http://${host}`, classic: 'true' });

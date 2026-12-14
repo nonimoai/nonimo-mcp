@@ -1821,6 +1821,7 @@ const NUEVOS_EXT14 = {
   "en": {
     "eq_reenviar": "I can’t send emails with this quick connection, so here is a message for each person ({n}), ready to forward by email, Slack or WhatsApp. Each one has their own seat.",
     "eq_nadie_reenviar": "I could not give anyone a seat: the reason is next to each email.",
+    "team_forward": "Give {n} people a seat on your Gateway {gw} ({correos})? Nonimo emails nobody: you get one message per person to forward yourself.",
     "eq_mensaje": "I’ve given you a seat on our Nonimo Gateway: it covers personal data before it reaches ChatGPT, Claude, Gemini, Copilot or Teams. 1) Add the Nonimo extension in Chrome: {chrome} (in Edge: {edge}). 2) A Nonimo tab opens by itself: paste this line there and click Connect: {linea} The line works only once and lasts 7 days.",
     "ext_abierta": "I have opened the Nonimo extension in the {navegador} store, in {navegador}. Add it: a Nonimo tab opens by itself. Paste this line there and click Connect: {linea} . The line works only once and expires in 7 days. When you see “Connected to your Gateway”, tell me and I will check it.",
     "ext_enlace": "Open this page in {navegador} and add the Nonimo extension: {tienda} . A Nonimo tab opens by itself: paste this line there and click Connect: {linea} . The line works only once and expires in 7 days. When you see “Connected to your Gateway”, tell me and I will check it.",
@@ -1840,6 +1841,7 @@ const NUEVOS_EXT14 = {
   "es": {
     "eq_reenviar": "Con esta conexión rápida no puedo mandar correos, así que aquí tienes un mensaje para cada persona ({n}), listo para reenviar por correo, Slack o WhatsApp. Cada una tiene ya su puesto.",
     "eq_nadie_reenviar": "No he podido dar ningún puesto: el motivo está junto a cada correo.",
+    "team_forward": "¿Dar un puesto a {n} personas en tu Gateway {gw} ({correos})? Nonimo no escribe a nadie: te doy un mensaje por persona para que se lo reenvíes tú.",
     "eq_mensaje": "Te he dado un puesto en nuestro Gateway de Nonimo: tapa los datos personales antes de que lleguen a ChatGPT, Claude, Gemini, Copilot o Teams. 1) Añade la extensión de Nonimo en Chrome: {chrome} (en Edge: {edge}). 2) Se abre sola una pestaña de Nonimo: pega ahí esta línea y haz clic en Conectar: {linea} La línea solo sirve una vez y dura 7 días.",
     "ext_abierta": "Te he abierto la extensión de Nonimo en la tienda de {navegador}, en {navegador}. Añádela: se abrirá sola una pestaña de Nonimo. Pega ahí esta línea y haz clic en Conectar: {linea} . La línea solo sirve una vez y caduca en 7 días. Cuando veas «Conectado a tu Gateway», dímelo y lo compruebo.",
     "ext_enlace": "Abre esta página en {navegador} y añade la extensión de Nonimo: {tienda} . Se abrirá sola una pestaña de Nonimo: pega ahí esta línea y haz clic en Conectar: {linea} . La línea solo sirve una vez y caduca en 7 días. Cuando veas «Conectado a tu Gateway», dímelo y lo compruebo.",
@@ -1859,6 +1861,7 @@ const NUEVOS_EXT14 = {
   "es-vos": {
     "eq_reenviar": "Con esta conexión rápida no puedo mandar correos, así que acá tenés un mensaje para cada persona ({n}), listo para reenviar por correo, Slack o WhatsApp. Cada una ya tiene su lugar.",
     "eq_nadie_reenviar": "No pude dar ningún lugar: el motivo está junto a cada correo.",
+    "team_forward": "¿Dar un lugar a {n} personas en tu Gateway {gw} ({correos})? Nonimo no le escribe a nadie: te doy un mensaje por persona para que se lo reenvíes vos.",
     "eq_mensaje": "Te di un lugar en nuestro Gateway de Nonimo: tapa los datos personales antes de que lleguen a ChatGPT, Claude, Gemini, Copilot o Teams. 1) Agregá la extensión de Nonimo en Chrome: {chrome} (en Edge: {edge}). 2) Se abre sola una pestaña de Nonimo: pegá ahí esta línea y hacé clic en Conectar: {linea} La línea sirve una sola vez y dura 7 días.",
     "ext_abierta": "Te abrí la extensión de Nonimo en la tienda de {navegador}, en {navegador}. Agregala: se va a abrir sola una pestaña de Nonimo. Pegá ahí esta línea y hacé clic en Conectar: {linea} . La línea sirve una sola vez y vence en 7 días. Cuando veas «Conectado a tu Gateway», avisame y lo compruebo.",
     "ext_enlace": "Abrí esta página en {navegador} y agregá la extensión de Nonimo: {tienda} . Se va a abrir sola una pestaña de Nonimo: pegá ahí esta línea y hacé clic en Conectar: {linea} . La línea sirve una sola vez y vence en 7 días. Cuando veas «Conectado a tu Gateway», avisame y lo compruebo.",
@@ -1878,6 +1881,7 @@ const NUEVOS_EXT14 = {
   "de": {
     "eq_reenviar": "Mit dieser Schnellverbindung kann ich keine E-Mails senden. Hier ist daher für jede Person eine Nachricht ({n}), bereit zum Weiterleiten per E-Mail, Slack oder WhatsApp. Jede Person hat schon ihren Platz.",
     "eq_nadie_reenviar": "Ich konnte niemandem einen Platz geben: Den Grund sehen Sie neben jeder E-Mail-Adresse.",
+    "team_forward": "{n} Personen einen Platz auf Ihrem Gateway {gw} geben ({correos})? Nonimo schreibt niemandem: Sie erhalten pro Person eine Nachricht zum Weiterleiten.",
     "eq_mensaje": "Ich habe Ihnen einen Platz in unserem Nonimo-Gateway gegeben: Es maskiert personenbezogene Daten, bevor sie ChatGPT, Claude, Gemini, Copilot oder Teams erreichen. 1) Fügen Sie die Nonimo-Erweiterung in Chrome hinzu: {chrome} (in Edge: {edge}). 2) Ein Nonimo-Tab öffnet sich von selbst: Fügen Sie dort diese Zeile ein und klicken Sie auf „Verbinden“: {linea} Die Zeile ist nur einmal gültig und 7 Tage lang nutzbar.",
     "ext_abierta": "Ich habe die Nonimo-Erweiterung im Store von {navegador} geöffnet, in {navegador}. Fügen Sie sie hinzu: Ein Nonimo-Tab öffnet sich von selbst. Fügen Sie dort diese Zeile ein und klicken Sie auf „Verbinden“: {linea} . Die Zeile ist nur einmal gültig und läuft nach 7 Tagen ab. Wenn Sie „Mit Ihrem Gateway verbunden“ sehen, sagen Sie es mir, und ich prüfe es.",
     "ext_enlace": "Öffnen Sie diese Seite in {navegador} und fügen Sie die Nonimo-Erweiterung hinzu: {tienda} . Ein Nonimo-Tab öffnet sich von selbst: Fügen Sie dort diese Zeile ein und klicken Sie auf „Verbinden“: {linea} . Die Zeile ist nur einmal gültig und läuft nach 7 Tagen ab. Wenn Sie „Mit Ihrem Gateway verbunden“ sehen, sagen Sie es mir, und ich prüfe es.",
@@ -1897,6 +1901,7 @@ const NUEVOS_EXT14 = {
   "fr": {
     "eq_reenviar": "Avec cette connexion rapide, je ne peux pas envoyer d’e-mails : voici donc un message pour chaque personne ({n}), prêt à transférer par e-mail, Slack ou WhatsApp. Chacune a déjà sa place.",
     "eq_nadie_reenviar": "Je n’ai pu attribuer aucune place : la raison figure à côté de chaque adresse.",
+    "team_forward": "Attribuer une place à {n} personnes sur votre Gateway {gw} ({correos}) ? Nonimo n’écrit à personne : vous recevez un message par personne, à transférer vous-même.",
     "eq_mensaje": "Je vous ai attribué une place sur notre Gateway Nonimo : il masque les données personnelles avant qu’elles n’atteignent ChatGPT, Claude, Gemini, Copilot ou Teams. 1) Ajoutez l’extension Nonimo dans Chrome : {chrome} (dans Edge : {edge}). 2) Un onglet Nonimo s’ouvre tout seul : collez-y cette ligne et cliquez sur « Connecter » : {linea} La ligne n’est utilisable qu’une seule fois et reste valable 7 jours.",
     "ext_abierta": "J’ai ouvert l’extension Nonimo dans la boutique {navegador}, dans {navegador}. Ajoutez-la : un onglet Nonimo s’ouvre tout seul. Collez-y cette ligne et cliquez sur « Connecter » : {linea} . La ligne n’est utilisable qu’une seule fois et expire dans 7 jours. Quand vous voyez « Connecté à votre Gateway », dites-le-moi et je vérifie.",
     "ext_enlace": "Ouvrez cette page dans {navegador} et ajoutez l’extension Nonimo : {tienda} . Un onglet Nonimo s’ouvre tout seul : collez-y cette ligne et cliquez sur « Connecter » : {linea} . La ligne n’est utilisable qu’une seule fois et expire dans 7 jours. Quand vous voyez « Connecté à votre Gateway », dites-le-moi et je vérifie.",
@@ -1916,6 +1921,7 @@ const NUEVOS_EXT14 = {
   "it": {
     "eq_reenviar": "Con questo collegamento rapido non posso inviare email, quindi ecco un messaggio per ogni persona ({n}), pronto da inoltrare via email, Slack o WhatsApp. Ognuna ha già il suo posto.",
     "eq_nadie_reenviar": "Non sono riuscito a dare nessun posto: il motivo è accanto a ogni indirizzo.",
+    "team_forward": "Dare un posto a {n} persone sul tuo Gateway {gw} ({correos})? Nonimo non scrive a nessuno: ricevi un messaggio per persona da inoltrare tu.",
     "eq_mensaje": "Ti ho dato un posto nel nostro Gateway Nonimo: maschera i dati personali prima che arrivino a ChatGPT, Claude, Gemini, Copilot o Teams. 1) Aggiungi l’estensione Nonimo in Chrome: {chrome} (in Edge: {edge}). 2) Si apre da sola una scheda di Nonimo: incolla lì questa riga e fai clic su «Collega»: {linea} La riga si può usare una sola volta e vale 7 giorni.",
     "ext_abierta": "Ho aperto l’estensione Nonimo nello store di {navegador}, in {navegador}. Aggiungila: si apre da sola una scheda di Nonimo. Incolla lì questa riga e fai clic su «Collega»: {linea} . La riga si può usare una sola volta e scade tra 7 giorni. Quando vedi «Collegato al tuo Gateway», dimmelo e controllo.",
     "ext_enlace": "Apri questa pagina in {navegador} e aggiungi l’estensione Nonimo: {tienda} . Si apre da sola una scheda di Nonimo: incolla lì questa riga e fai clic su «Collega»: {linea} . La riga si può usare una sola volta e scade tra 7 giorni. Quando vedi «Collegato al tuo Gateway», dimmelo e controllo.",
@@ -1935,6 +1941,7 @@ const NUEVOS_EXT14 = {
   "pt": {
     "eq_reenviar": "Com esta ligação rápida não consigo enviar e-mails, por isso aqui tem uma mensagem para cada pessoa ({n}), pronta a reencaminhar por e-mail, Slack ou WhatsApp. Cada uma já tem o seu lugar.",
     "eq_nadie_reenviar": "Não consegui dar nenhum lugar: o motivo está junto de cada e-mail.",
+    "team_forward": "Dar um lugar a {n} pessoas no seu Gateway {gw} ({correos})? A Nonimo não escreve a ninguém: recebe uma mensagem por pessoa para reencaminhar.",
     "eq_mensaje": "Dei-lhe um lugar no nosso Gateway Nonimo: oculta os dados pessoais antes de chegarem ao ChatGPT, Claude, Gemini, Copilot ou Teams. 1) Adicione a extensão Nonimo no Chrome: {chrome} (no Edge: {edge}). 2) Abre-se sozinho um separador do Nonimo: cole lá esta linha e clique em «Ligar»: {linea} A linha só funciona uma vez e é válida durante 7 dias.",
     "ext_abierta": "Abri a extensão Nonimo na loja do {navegador}, no {navegador}. Adicione-a: abre-se sozinho um separador do Nonimo. Cole lá esta linha e clique em «Ligar»: {linea} . A linha só funciona uma vez e expira em 7 dias. Quando vir «Ligado ao seu Gateway», diga-me e eu confirmo.",
     "ext_enlace": "Abra esta página no {navegador} e adicione a extensão Nonimo: {tienda} . Abre-se sozinho um separador do Nonimo: cole lá esta linha e clique em «Ligar»: {linea} . A linha só funciona uma vez e expira em 7 dias. Quando vir «Ligado ao seu Gateway», diga-me e eu confirmo.",
@@ -1954,6 +1961,7 @@ const NUEVOS_EXT14 = {
   "pt-br": {
     "eq_reenviar": "Com esta conexão rápida não consigo enviar e-mails, então aqui vai uma mensagem para cada pessoa ({n}), pronta para encaminhar por e-mail, Slack ou WhatsApp. Cada uma já tem a sua licença.",
     "eq_nadie_reenviar": "Não consegui dar nenhuma licença: o motivo está ao lado de cada e-mail.",
+    "team_forward": "Dar uma licença a {n} pessoas no seu Gateway {gw} ({correos})? A Nonimo não escreve para ninguém: você recebe uma mensagem por pessoa para encaminhar.",
     "eq_mensaje": "Liberei uma licença para você no nosso Gateway Nonimo: ele oculta os dados pessoais antes que cheguem ao ChatGPT, Claude, Gemini, Copilot ou Teams. 1) Adicione a extensão do Nonimo no Chrome: {chrome} (no Edge: {edge}). 2) Uma aba do Nonimo abre sozinha: cole lá esta linha e clique em “Conectar”: {linea} A linha só vale uma vez e dura 7 dias.",
     "ext_abierta": "Abri a extensão do Nonimo na loja do {navegador}, no {navegador}. Adicione a extensão: uma aba do Nonimo abre sozinha. Cole lá esta linha e clique em “Conectar”: {linea} . A linha só vale uma vez e expira em 7 dias. Quando aparecer “Conectado ao seu Gateway”, me avise e eu confiro.",
     "ext_enlace": "Abra esta página no {navegador} e adicione a extensão do Nonimo: {tienda} . Uma aba do Nonimo abre sozinha: cole lá esta linha e clique em “Conectar”: {linea} . A linha só vale uma vez e expira em 7 dias. Quando aparecer “Conectado ao seu Gateway”, me avise e eu confiro.",

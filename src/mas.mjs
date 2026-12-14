@@ -977,14 +977,14 @@ async function invitar(ctx, args, h, k) {
   // (EXTENSION-CLIENTE-NUEVO-14DIC, D28) Linked with ONE click: Nonimo does not email anyone with that link (the Worker refuses `invitar`), but this
   // computer already holds the Gateway's panel key, which can add seats (team add): a seat and a ready-to-forward message per colleague, sent by
   // the person. Nothing goes out from Nonimo, and the Worker is never asked.
-  if (sinCodigoAqui(ctx, c.gw)) return invitarParaReenviar(ctx, h, k, correos, 'one_click_link');
+  if (sinCodigoAqui(ctx, c.gw)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
   const pre = await c.w('invitar_comprobar', { correos });
   if (pre.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, pre);
   const validos = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map((x) => String(x)).filter((x) => correos.includes(x));
   const skipped = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).map((x) => ({ email: correos.includes(String(x?.correo)) ? x.correo : null, reason: MOTIVO_VISIBLE[codigo(x?.motivo, MOTIVOS_INVITAR)] ?? 'other' }));
   // An account holder on gmail/outlook/icloud…: "their domain" would be half the world, so the Worker invites nobody by email. `add` still works.
   // (EXTENSION-CLIENTE-NUEVO-14DIC) The same ready-to-forward messages instead of «use team add».
-  if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) return invitarParaReenviar(ctx, h, k, correos, 'account_holder_uses_a_personal_email');
+  if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) return invitarParaReenviar(ctx, args, h, k, correos, 'account_holder_uses_a_personal_email');
   if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, next: 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
   const conf = await confirmar(ctx, 'team', { ...args, emails: validos }, T(ctx.env, 'team_invite', { n: validos.length, correos: validos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos }, (o, e) => h.res(ctx, o, e));
   if (!conf.si) return conf.r;
@@ -1040,8 +1040,11 @@ async function invitar(ctx, args, h, k) {
  * (EXTENSION-CLIENTE-NUEVO-14DIC) Invite without Nonimo's email: for each address, a seat (or a new line for a seat not yet connected) and ONE
  * message to forward (store links + their line), in the person's language. Like team add, the line goes in the chat: the person passes it on.
  */
-async function invitarParaReenviar(ctx, h, k, correos, porque) {
+async function invitarParaReenviar(ctx, args, h, k, correos, porque) {
   const l = lenguaDe(ctx);
+  // (D35, revisión de Antigravity H2) Seats are created only after the person says yes, like every other invite.
+  const conf = await confirmar(ctx, 'team', { ...args, emails: correos }, T(ctx.env, 'team_forward', { n: correos.length, correos: correos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos: correos, reenviar: true }, (o, e) => h.res(ctx, o, e));
+  if (!conf.si) return conf.r;
   const L = await k.p.get('/api/personas');
   if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
   const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];

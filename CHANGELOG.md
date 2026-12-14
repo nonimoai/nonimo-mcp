@@ -35,7 +35,8 @@
 - `install_extension` with `check: "yes"`: the Gateway's own state of the person's seat (connected, pending, waiting for approval). An
   expired line is replaced on the spot (same seat).
 - `team invite` linked with one click (or an account holder on a personal email): instead of «not with this quick link», a seat and a
-  ready-to-forward message per colleague (`to_forward`), sent by the person. Nonimo emails nobody and the Worker is not asked. The final menu's
+  ready-to-forward message per colleague (`to_forward`), sent by the person. Nonimo emails nobody and nothing is invited through the Worker;
+  like every invite, the seats are created only after the person confirms on the Nonimo page (`team_forward`). The final menu's
   option 3 is the same for everyone again.
 
 ## 0.2.8
