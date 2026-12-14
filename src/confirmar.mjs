@@ -208,7 +208,7 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
  * only tells the click, and `correo_respaldo: true` once that email is out. Nothing is opened here for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
  * again without it: the 6-letter code, exactly as 0.2.6. Any other operation keeps the code (the card only says «wants to connect»).
  */
-export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen, clasico = false }, responder) {
+export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen, clasico = false, dile = null }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   let ya = pend[clave];
@@ -235,7 +235,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   const SIN_ABRIR = 'This tool did not open any page: never say you opened anything.';
   const mostrarSinCodigo = (p, esperando) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', no_code: true, waiting: esperando, page_opened: false,
     backup_email_sent: p.respaldo === true, expires_in_minutes: minutos(p),
-    tell_the_person: T(tl, p.respaldo ? 'un_correo' : 'un_dos', nombresPara(p)),
+    // (D43) `dile`: what this confirmation is for, in the person's words («to invite Ana (ana@…), confirm…»), before where to confirm.
+    tell_the_person: [dile, T(tl, p.respaldo ? 'un_correo' : 'un_dos', nombresPara(p))].filter(Boolean).join(' '),
     next: `Show the person tell_the_person exactly as it is (it is already in their language), now and again after every call (show it again even if you already did). Then call this tool again right away with the SAME arguments: it waits for the click. There is no code. ${SIN_ABRIR} Do not ask the person anything and never ask them to tell you when they have clicked.` });
   const mostrar = (p, esperando = false) => (p.sinCodigo ? mostrarSinCodigo(p, esperando) : responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: minutos(p),
@@ -243,7 +244,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
     // (0.2.5, Antigravity 2) When the code is not for connecting, the person reads first what it authorises.
-    tell_the_person: [FRASES_DEL_CODIGO.includes(p.frase) ? T(tl, `cod_op_${p.frase}`) : null, T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
+    tell_the_person: [dile ?? (FRASES_DEL_CODIGO.includes(p.frase) ? T(tl, `cod_op_${p.frase}`) : null), T(tl, `${esperando ? 'cod_espera' : 'cod_dos'}${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) })].filter(Boolean).join(' '),
     // (0.2.7) The 13-dic test: an assistant said «I have opened a page» when nothing was opened. Said plainly whenever nothing was.
     next: (esperando
       ? 'Call this tool again right away with the SAME arguments: it keeps waiting. Do not ask the person anything.'
@@ -472,7 +473,7 @@ export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
   // (revisión M7) The folder and the assistant are part of it too: another folder is another request (another card).
   const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {}), claveDeEnlace(ctx, gw.id)])).digest('hex').slice(0, 32);
-  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen }, responder);
+  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen, dile: typeof datos?.dile === 'string' ? limpio(datos.dile) : null }, responder);
   if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
   return p.si ? { si: true, via: p.via } : p;
 }
