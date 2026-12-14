@@ -101,6 +101,7 @@ before(async () => {
           if (q.method !== 'POST') { r.writeHead(405); return r.end(); }
           let p = c.id ? GENTE.lista.find((x) => x.id === c.id) : null;
           if (c.id && !p) return j(404, { error: 'not_found' });
+          if (!p && W.lleno) return j(409, { error: 'seats_full' });
           if (!p) { GENTE.n += 1; p = { id: `p${GENTE.n + 10}`, alias: c.alias, estado: 'pending' }; GENTE.lista.push(p); }
           const cod = `${CODIGO_EQUIPO}-i${GENTE.n}`;
           if (c.correo.startsWith('tope@')) return j(200, { ok: true, id: p.id, enviado: false, motivo: 'too_many_attempts', codigo: cod });
@@ -730,21 +731,27 @@ test('D43 team invite through Gateway 0.1.14: name and email, the person confirm
   assert.equal((await c.llamar('team', { action: 'invite', emails: 'a@x.example', language: 'xx' })).error, 'bad_language');
   assert.equal((await c.llamar('team', { action: 'list', language: 'es' })).error, 'language_only_for_invite');
   assert.equal((await c.llamar('team', { action: 'list', copy_instructions: 'yes' })).error, 'copy_instructions_only_for_invite');
-  const r = await c.llamar('team', { action: 'invite', emails: 'Luis@Gmail.com', alias: 'Luis Perez', language: 'es' });
+  // (Joaquín) From the assistant, only the holder's domain: another address goes to People in the panel (never a bare no), nothing made.
+  const rg = await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com', alias: 'Luis Perez' });
+  assert.equal(rg.ok, false); assert.deepEqual(rg.invite_in_the_panel, ['luis@gmail.com']);
+  assert.match(rg.tell_the_person, /^From here I can only invite addresses of your own email domain\. Invite Luis Perez \(luis@gmail\.com\) from People and extension/);
+  assert.match(rg.next, /open_panel/);
+  assert.equal(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).length, 0, 'nothing was asked of the Gateway');
+  const r = await c.llamar('team', { action: 'invite', emails: 'Luis@Empresa.example', alias: 'Luis Perez', language: 'es' });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(r.invited, ['luis@gmail.com']); assert.equal(r.email_has_no_code, true);
-  assert.match(r.tell_the_person, /^Done: Luis Perez \(luis@gmail\.com\) has the email/);
+  assert.deepEqual(r.invited, ['luis@empresa.example']); assert.equal(r.email_has_no_code, true);
+  assert.match(r.tell_the_person, /^Done: Luis Perez \(luis@empresa\.example\) has the email/);
   assert.ok(!JSON.stringify(r).includes(CODIGO_EQUIPO), 'no code in the answer');
-  assert.deepEqual(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).at(-1).cuerpo, { correo: 'luis@gmail.com', idioma: 'es', alias: 'Luis Perez' });
-  assert.equal(recibido.filter((x) => x.url === '/v1/gwagente' && /^invitar/.test(x.cuerpo?.accion ?? '')).length, 0, 'a personal address is fine: the Gateway asks Nonimo, not the domain check');
-  assert.match(fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8'), /Invite Luis Perez \(luis@gmail\.com\) to your Gateway .*\(the code is not in the email\)/, 'what the person confirms names who');
+  assert.deepEqual(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).at(-1).cuerpo, { correo: 'luis@empresa.example', idioma: 'es', alias: 'Luis Perez' });
+  assert.deepEqual(recibido.filter((x) => x.url === '/v1/gwagente' && /^invitar/.test(x.cuerpo?.accion ?? '')).map((x) => x.cuerpo.accion), ['invitar_comprobar', 'invitar_comprobar'], 'the domain check only: the email goes out through the Gateway');
+  assert.match(fs.readFileSync(path.join(conf(d), 'asked.log'), 'utf8'), /Invite Luis Perez \(luis@empresa\.example\) to your Gateway .*\(the code is not in the email\)/, 'what the person confirms names who');
   // Again for Luis (not connected yet): found by the email the Gateway keeps (the alias is his name now): the same seat.
   recibido = [];
-  const r2 = await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com' });
-  assert.deepEqual(r2.invited, ['luis@gmail.com']);
+  const r2 = await c.llamar('team', { action: 'invite', emails: 'luis@empresa.example' });
+  assert.deepEqual(r2.invited, ['luis@empresa.example']);
   assert.ok(recibido.filter((x) => x.url === '/api/personas/invitar' && x.cuerpo).at(-1).cuerpo.id, 'the same seat');
   const l = await c.llamar('team', { action: 'list' });
-  assert.ok(l.people.some((x) => x.invited_email === 'luis@gmail.com' && x.state === 'invited' && x.alias === 'Luis Perez'), JSON.stringify(l.people));
+  assert.ok(l.people.some((x) => x.invited_email === 'luis@empresa.example' && x.state === 'invited' && x.alias === 'Luis Perez'), JSON.stringify(l.people));
   // The email does not go out: no code in the chat, and a way on (D42): the instructions, if the person asks.
   const r3 = await c.llamar('team', { action: 'invite', emails: 'tope@empresa.example', alias: 'Eva' });
   assert.equal(r3.ok, false); assert.equal(r3.not_sent[0].reason, 'too_many_attempts');
@@ -758,9 +765,18 @@ test('D43 team invite through Gateway 0.1.14: name and email, the person confirm
   assert.match(r4.tell_the_person, /^Here is a message for each person \(1\)/);
   assert.deepEqual(recibido.filter((x) => x.url === '/api/personas/alta').map((x) => x.cuerpo.alias), ['Eva'], 'one seat, with her name');
   assert.equal(recibido.filter((x) => x.url === '/api/personas/invitar').length, 0, 'and no email');
+  // No seats left: «No seats left (5 of 5)» and the way on.
+  const tope = GENTE.tope; GENTE.tope = GENTE.lista.filter((x) => x.estado !== 'waiting').length;
+  const _invitar = recibido.length;
+  void _invitar;
+  W.lleno = true;
+  const rs = await c.llamar('team', { action: 'invite', emails: 'zoe@empresa.example' });
+  W.lleno = false; GENTE.tope = tope;
+  assert.equal(rs.skipped[0].reason, 'no_seats_left', JSON.stringify(rs));
+  assert.match(rs.tell_the_person, /^No seats left \(\d+ of \d+\), so zoe@empresa\.example could not be invited\. Remove someone .* bigger plan/);
   // Already connected: nothing to send.
-  GENTE.lista.find((x) => x.correo === 'luis@gmail.com').estado = 'connected';
-  assert.equal((await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com' })).skipped[0].reason, 'already_connected');
+  GENTE.lista.find((x) => x.correo === 'luis@empresa.example').estado = 'connected';
+  assert.equal((await c.llamar('team', { action: 'invite', emails: 'luis@empresa.example' })).skipped[0].reason, 'already_connected');
   W.gw0114 = false; genteInicial(); void d; c.p.kill(); limpio(c);
 });
 

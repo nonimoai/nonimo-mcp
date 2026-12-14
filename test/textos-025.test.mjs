@@ -92,7 +92,7 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/deshacer.mjs', "tell_the_person: [paraLaPersona(ctx, 'des_hecho'), anulada", "tell_the_person: ['Done: your app is back to how it was before Nonimo.', anulada"],
     // (revisión 8) A sentence glued on after the first 60 characters, inside a ternary, or as a hole's value.
     ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') });", "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') + ' Your IT person has everything they need now.' });"],
-    ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });", "tell_the_person: enviados.length ? paraLaPersona(ctx, 'eq_invitados') : 'Nobody was invited at all.' });"],
+    ['src/mas.mjs', "tell_the_person: [paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie'), await sinPuestos(", "tell_the_person: [enviados.length ? paraLaPersona(ctx, 'eq_invitados') : 'Nobody was invited at all.', await sinPuestos("],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: 'the key of your provider' })"],
     // decir() with a variable that holds a fixed sentence.
     ['src/conectar.mjs', "decir(P('c_enlazado', { gw: l.gateway }));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
