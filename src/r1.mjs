@@ -258,7 +258,7 @@ async function importarTerminos(ctx, args, h) {
   let propuestos = 0; let viejo = null;
   if (lote.length && aRevision) {
     // 1a · To the REVIEW of the panel: nothing is masked until the person ticks and saves (Gateway 0.1.14).
-    const r = await k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector' });
+    const r = await k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector', archivos: listas.length });
     if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
     if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
     propuestos = Number.isFinite(r.json?.propuestos) ? r.json.propuestos : lote.length;
