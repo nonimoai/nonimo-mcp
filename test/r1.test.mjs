@@ -96,10 +96,10 @@ function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
   return { p, llamar, todo, init: () => pedir('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'antigravity', version: '1' } }) };
 }
 /** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
-async function conectado() {
+async function conectado(mas = {}) {
   const { h, d } = casa();
   S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.proponer = false; S.propuestos = []; S.personas = []; S.lleno = false;
-  const c = cliente(h, d); await c.init();
+  const c = cliente(h, d, { env: mas }); await c.init();
   const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirm_on_the_nonimo_page');
   const ini = S.recibido.find((x) => x.cuerpo?.accion === 'iniciar').cuerpo;
@@ -352,13 +352,67 @@ test('ORQ-52 install_extension: one seat, the store page opened, ONE line for th
   const r = await c.llamar('install_extension', {});
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.store_opened, true); assert.equal(r.line_to_paste, `${host} NGA-TEST-1234`);
   assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /^https:\/\/chromewebstore\.google\.com\/detail\/iafldhgmnojpoijccdejbcjkdgjfbhin$/m);
-  assert.match(r.tell_the_person, /Chrome store.*paste this line and click Connect: 127\.0\.0\.1:\d+ NGA-TEST-1234 \. The line works only once/);
+  assert.match(r.tell_the_person, /Chrome store, in Chrome\. Add it: a Nonimo tab opens by itself\. Paste this line there and click Connect: 127\.0\.0\.1:\d+ NGA-TEST-1234 \. The line works only once/);
+  assert.doesNotMatch(r.tell_the_person, /icon/, 'the Nonimo tab opens by itself: no «click the icon»');
+  assert.match(r.then, /check "yes"/);
   const e = await c.llamar('install_extension', { browser: 'edge' });
   assert.equal(e.line_to_paste, `${host} NGA-TEST-5678`, 'the same person: a new line for the same seat'); assert.equal(S.personas.length, 1);
   assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /microsoftedge\.microsoft\.com\/addons\/detail\/ajbalfgdnbcmippjhnhlkgehhhnolaca/);
   S.lleno = true;
   const f = await c.llamar('install_extension', { name: 'Ana' });
   assert.equal(f.error, 'seats_full'); assert.match(f.tell_the_person, /All seats on your plan are taken\. Free one up in your dashboard/);
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('EXTENSION-CLIENTE-NUEVO-14DIC install_extension: the store opens IN Chrome or Edge, never in Safari; Safari and others in one line, no seat taken', async () => {
+  // A Mac with Safari by default and Chrome installed: Chrome, and why in one line.
+  let { h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=safari;installed=chrome' });
+  let r = await c.llamar('install_extension', {});
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.browser, 'Chrome');
+  assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened-in.log'), 'utf8').trim(), 'chrome', 'opened IN Chrome, not in the default browser');
+  assert.match(r.tell_the_person, /^The extension does not work in Safari, so I have opened it in Chrome\. I have opened/);
+  // The person says Safari: no seat, the app for Mac and Chrome / Edge in one line.
+  r = await c.llamar('install_extension', { browser: 'safari' });
+  assert.equal(r.ok, false); assert.equal(r.needs, 'chrome_or_edge'); assert.match(r.tell_the_person, /Safari comes with the Nonimo app for Mac\. Without the app, it works in Chrome and Edge\. Shall I open it in Chrome\?/);
+  assert.equal(S.personas.length, 1, 'asking took no seat');
+  c.p.kill();
+  // Safari by default, Chrome AND Edge installed: it asks which one, and takes no seat.
+  ({ h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=safari;installed=chrome,edge' }));
+  r = await c.llamar('install_extension', {});
+  assert.equal(r.needs, 'which_browser'); assert.deepEqual(r.choices, ['chrome', 'edge']); assert.match(r.tell_the_person, /Which one do you use/); assert.equal(S.personas.length, 0);
+  r = await c.llamar('install_extension', { browser: 'edge' });
+  assert.equal(r.browser, 'Edge'); assert.equal(fs.readFileSync(path.join(h, 'conf', 'opened-in.log'), 'utf8').trim(), 'edge');
+  c.p.kill();
+  // Edge by default: Edge, no question.
+  ({ h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=edge;installed=chrome,edge' }));
+  r = await c.llamar('install_extension', {});
+  assert.equal(r.browser, 'Edge'); assert.doesNotMatch(r.tell_the_person, /does not work/);
+  c.p.kill();
+  // Neither Chrome nor Edge: nothing opened, no seat, what to do.
+  ({ h, c } = await conectado({ NONIMO_TEST_BROWSERS: 'default=safari;installed=', NONIMO_LANG: 'es' }));
+  r = await c.llamar('install_extension', {});
+  assert.equal(r.needs, 'install_chrome_or_edge'); assert.match(r.tell_the_person, /no tienes ninguno de los dos en este equipo/); assert.equal(S.personas.length, 0);
+  assert.equal(fs.existsSync(path.join(h, 'conf', 'opened.log')), false);
+  c.p.kill(); nadaSecreto(c);
+});
+
+test('EXTENSION-CLIENTE-NUEVO-14DIC install_extension check "yes": the Gateway says whether the extension is connected; an expired line is replaced on the spot', async () => {
+  const { c } = await conectado();
+  await c.llamar('install_extension', {});
+  S.personas[0].estado = 'pending';
+  let r = await c.llamar('install_extension', { check: 'yes' });
+  assert.equal(r.connected, false); assert.equal(r.seat, 'pending'); assert.match(r.tell_the_person, /can’t see your extension connected yet/);
+  assert.equal(S.personas.length, 1, 'checking takes no seat');
+  S.personas[0].estado = 'connected'; S.personas[0].navegador = 'chrome';
+  r = await c.llamar('install_extension', { check: 'yes' });
+  assert.equal(r.connected, true); assert.equal(r.browser, 'Chrome'); assert.match(r.tell_the_person, /^✓ Your Nonimo extension is connected to your Gateway/);
+  S.personas[0].estado = 'expired';
+  r = await c.llamar('install_extension', { check: 'yes' });
+  assert.equal(r.seat, 'expired_new_line'); assert.equal(r.line_to_paste, `${host} NGA-TEST-5678`); assert.match(r.tell_the_person, /That line had expired, so here is a new one/);
+  S.personas[0].estado = 'waiting';
+  assert.match((await c.llamar('install_extension', { check: 'yes' })).tell_the_person, /waiting for your approval/);
+  r = await c.llamar('install_extension', { check: 'yes', name: 'Ana' });
+  assert.equal(r.seat, 'none'); assert.match(r.tell_the_person, /can’t find a seat for “Ana”/);
   c.p.kill(); nadaSecreto(c);
 });
 

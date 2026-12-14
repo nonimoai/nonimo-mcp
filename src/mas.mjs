@@ -21,7 +21,7 @@ import { panel, api } from './red.mjs';
 import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio, claveDeEnlace } from './confirmar.mjs';
 import { texto as T, idiomaDe, paraLaPersona, lenguaDe, enlaceDeSuscripcion } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
-import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
+import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme, ID_CHROME, ID_EDGE } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, marcasDeLaCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
 import { PLANES_DE_PAGO_ACEPTADOS, planConPrueba, codigoDelWorker, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
@@ -100,7 +100,7 @@ export const DEFS_MAS = [
     inputSchema: obj({}) },
   { name: 'team', title: 'Nonimo Gateway: people and the browser extension', annotations: ESCRIBIR,
     description: 'The people who use the Nonimo browser extension with this Gateway (seats: 15 on Pro, 30 on Business; the Gateway enforces them). '
-      + 'invite (emails, up to 10; needs link_account): Nonimo emails each colleague the extension with their own line to connect, and the account holder one summary; only addresses of the holder\'s own email domain (or its subdomains); asks the person first. Use it again for someone who has not connected yet: they get a new line. '
+      + 'invite (emails, up to 10; needs link_account): Nonimo emails each colleague the extension with their own line to connect, and the account holder one summary; only addresses of the holder\'s own email domain (or its subdomains); asks the person first. Linked with one click, or a holder on a personal email: no email from Nonimo; instead a seat and a ready-to-forward message per colleague (to_forward), for the person to send. Use it again for someone who has not connected yet: they get a new line. '
       + 'deploy_file (system mac or windows): writes into this project, under nonimo-deploy/ (git-ignored), the file the company\'s IT person loads on every computer so Chrome and Edge install the extension already connected, with a README (Intune and Google Workspace: the README gives the values); it makes a NEW office code, so it asks the person first. '
       + 'Also: list; add (alias) or new_code (id) → the activation code comes back for you to show the person in the chat (to hand to that colleague), never into a file; rename; remove; approve; office_code / office_code_off; require_approval / no_approval. remove and office_code ask the person first.',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'invite', 'deploy_file', 'add', 'new_code', 'rename', 'remove', 'approve', 'office_code', 'office_code_off', 'require_approval', 'no_approval'] }, id: { type: 'string' }, alias: { type: 'string', description: 'A short name for the person (no email needed).' },
@@ -974,15 +974,17 @@ async function invitar(ctx, args, h, k) {
   if (correos.some((c) => !RE_CORREO.test(c) || c.length > 254)) return h.mal(ctx, 'bad_email');
   const c = conCuenta(ctx, h, { sinGatewayVale: false }); if (c.r) return c.r;
   if (c.gw.base !== k.gw.base) return h.mal(ctx, 'account_is_for_another_gateway');
-  if (sinCodigoAqui(ctx, c.gw)) return loHaceElTitular(ctx, h, c.gw, 'invitar');   // before any code or call: not with the quick link
+  // (EXTENSION-CLIENTE-NUEVO-14DIC, D28) Linked with ONE click: Nonimo does not email anyone with that link (the Worker refuses `invitar`), but this
+  // computer already holds the Gateway's panel key, which can add seats (team add): a seat and a ready-to-forward message per colleague, sent by
+  // the person. Nothing goes out from Nonimo, and the Worker is never asked.
+  if (sinCodigoAqui(ctx, c.gw)) return invitarParaReenviar(ctx, h, k, correos, 'one_click_link');
   const pre = await c.w('invitar_comprobar', { correos });
   if (pre.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, pre);
   const validos = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map((x) => String(x)).filter((x) => correos.includes(x));
   const skipped = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).map((x) => ({ email: correos.includes(String(x?.correo)) ? x.correo : null, reason: MOTIVO_VISIBLE[codigo(x?.motivo, MOTIVOS_INVITAR)] ?? 'other' }));
   // An account holder on gmail/outlook/icloud…: "their domain" would be half the world, so the Worker invites nobody by email. `add` still works.
-  if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) {
-    return h.res(ctx, { ok: false, invited: [], skipped, next: 'The account holder\'s email is a personal one (gmail, outlook…), so Nonimo does not send invitations by email. Use team add with each person\'s name: you show each activation code in the chat for the person to pass on.' });
-  }
+  // (EXTENSION-CLIENTE-NUEVO-14DIC) The same ready-to-forward messages instead of «use team add».
+  if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) return invitarParaReenviar(ctx, h, k, correos, 'account_holder_uses_a_personal_email');
   if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, next: 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
   const conf = await confirmar(ctx, 'team', { ...args, emails: validos }, T(ctx.env, 'team_invite', { n: validos.length, correos: validos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos }, (o, e) => h.res(ctx, o, e));
   if (!conf.si) return conf.r;
@@ -1032,6 +1034,39 @@ async function invitar(ctx, args, h, k) {
   const seats = Number.isFinite(L3.json?.tope) ? { used: (Array.isArray(L3.json?.personas) ? L3.json.personas : []).filter((q) => q?.estado !== 'waiting').length, of: L3.json.tope } : null;
   return h.res(ctx, { ok: enviados.length > 0, invited: enviados, skipped, ...(seats ? { seats } : {}), summary_to_account_holder: env.json?.resumen_al_titular === true,
     tell_the_person: paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie') });
+}
+
+/**
+ * (EXTENSION-CLIENTE-NUEVO-14DIC) Invite without Nonimo's email: for each address, a seat (or a new line for a seat not yet connected) and ONE
+ * message to forward (store links + their line), in the person's language. Like team add, the line goes in the chat: the person passes it on.
+ */
+async function invitarParaReenviar(ctx, h, k, correos, porque) {
+  const l = lenguaDe(ctx);
+  const L = await k.p.get('/api/personas');
+  if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
+  const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];
+  const base = k.gw.base.replace(/^https?:\/\//, '');
+  const mensajes = [], skipped = [];
+  for (const x of correos) {
+    const ya = gente.find((q) => correoDeAlias(q?.alias) === x);
+    if (ya && (ya.estado === 'connected' || ya.estado === 'waiting')) { skipped.push({ email: x, reason: ya.estado === 'connected' ? 'already_connected' : 'waiting_for_approval' }); continue; }
+    if (!cabe(ctx.env, k.gw.id, 'team_change')) { skipped.push({ email: x, reason: 'rate_limited_here' }); continue; }
+    /* eslint-disable no-await-in-loop */
+    const r = ya && /^[A-Za-z0-9_-]{1,64}$/.test(String(ya.id)) ? await k.p.post('/api/personas/codigo', { id: ya.id }) : await k.p.post('/api/personas/alta', { alias: x });
+    /* eslint-enable no-await-in-loop */
+    const c = String(r.json?.codigo ?? '');
+    if (r.codigo !== 200 || !/^[A-Za-z0-9-]{4,60}$/.test(c)) {
+      const e = codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias']);
+      skipped.push({ email: x, reason: e === 'seats_full' ? 'no_seats_left' : e });
+      if (e === 'seats_full') { for (const y of correos.slice(correos.indexOf(x) + 1)) skipped.push({ email: y, reason: 'no_seats_left' }); break; }
+      continue;
+    }
+    mensajes.push({ email: x, message: T(l, 'eq_mensaje', { chrome: `https://chromewebstore.google.com/detail/${ID_CHROME}`, edge: `https://microsoftedge.microsoft.com/addons/detail/${ID_EDGE}`, linea: `${base} ${c}` }) });
+  }
+  return h.res(ctx, { ok: mensajes.length > 0, invited: [], to_forward: mensajes, skipped, why_no_email: porque,
+    tell_the_person: T(l, mensajes.length ? 'eq_reenviar' : 'eq_nadie_reenviar', { n: mensajes.length }),
+    how_to_show: 'Show tell_the_person, then each message under its email, each in its own block so the person can copy it as it is. Each line works once and lasts 7 days. To check who connected: team list.',
+    never: 'Show the messages only to the person, in this chat. Never put them in a file, ticket or other tool, and never send them yourself.' });
 }
 
 /**

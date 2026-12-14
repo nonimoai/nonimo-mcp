@@ -1,6 +1,7 @@
 // 0.2.0 support: links that open in the person's browser (never through the chat), local caps on sensitive actions,
 // and the "account link" (the agent token from Nonimo's device flow), stored per Gateway outside the project.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, gatewayDe, APIS, HOSTS_DE_LA_API } from './config.mjs';
@@ -49,14 +50,14 @@ export function enlaceSeguro(u, env = process.env, tipo = null) {
  * opened (SSH, CI), the link is written to a 0600 file in the private config and the PATH is returned. Only if the person
  * set NONIMO_SHOW_LINKS=1 in the connector's config does the link itself come back.
  */
-export async function abrirEnlace(env, url, nombre, tipo) {
+export async function abrirEnlace(env, url, nombre, tipo, en = null) {
   const bueno = enlaceSeguro(url, env, tipo);
   if (!bueno) return { opened: false, error: 'unexpected_link' };
   if (env.NONIMO_SHOW_LINKS === '1') return { opened: false, link: bueno };
   const prueba = EN_EL_REPO && env.NODE_TEST_CONTEXT && env.NONIMO_TEST_OPEN ? env.NONIMO_TEST_OPEN : null;
   let abierto = false;
-  if (prueba === 'yes') { fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened.log'), bueno + '\n'); abierto = true; }
-  else if (prueba !== 'no' && env.NONIMO_NO_BROWSER !== '1') abierto = await navegador(bueno);
+  if (prueba === 'yes') { fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened.log'), bueno + '\n'); if (en) fs.appendFileSync(path.join(carpetaDeConfig(env), 'opened-in.log'), en + '\n'); abierto = true; }
+  else if (prueba !== 'no' && env.NONIMO_NO_BROWSER !== '1') abierto = (en && await enNavegador(en, bueno)) || await navegador(bueno);
   if (abierto) return { opened: true, in: 'your browser' };
   // (ORQ-50, 1-dic: never send a person to a file) No browser here: the caller asks Nonimo to EMAIL the link to the account holder.
   void nombre;
@@ -67,6 +68,63 @@ function navegador(url) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
       : (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) ? ['xdg-open', [url]] : [null, null];
+  if (!cmd) return Promise.resolve(false);
+  return new Promise((ok) => execFile(cmd, args, { timeout: 15000 }, (e) => ok(!e)));
+}
+
+// ── (EXTENSION-CLIENTE-NUEVO-14DIC) which browser: the extension's store must open IN Chrome or Edge ─────────────
+// `open <url>` uses the DEFAULT browser: on a Mac with Safari, the Chrome Web Store opened in Safari, where nothing installs.
+// What is known here, never a guess: the default browser (from the system's own setting) and whether Chrome / Edge are installed.
+
+const BUNDLES = Object.freeze({ chrome: 'com.google.Chrome', edge: 'com.microsoft.edgemac' });
+const DE_UN_ID = (id) => {
+  const x = String(id || '').toLowerCase();
+  if (/^com\.google\.chrome$|chromehtml|google-chrome/.test(x)) return 'chrome';
+  if (/edgemac|msedgehtm|microsoft-edge/.test(x)) return 'edge';
+  if (/safari/.test(x)) return 'safari';
+  if (/firefox|mozilla/.test(x)) return 'firefox';
+  return x ? 'other' : null;
+};
+const salida = (cmd, args) => new Promise((ok) => execFile(cmd, args, { timeout: 5000 }, (e, so) => ok(e ? '' : String(so || ''))));
+
+/** { porDefecto: 'chrome'|'edge'|'safari'|'firefox'|'other'|null, instalados: ['chrome','edge'] subset, or null when this system cannot tell }. */
+export async function navegadores(env = process.env) {
+  const prueba = EN_EL_REPO && env.NODE_TEST_CONTEXT ? env.NONIMO_TEST_BROWSERS : undefined;
+  if (prueba !== undefined) {   // tests: «default=safari;installed=chrome,edge»; empty = this system cannot tell
+    const m = Object.fromEntries(String(prueba).split(';').filter(Boolean).map((x) => x.split('=')));
+    return { porDefecto: m.default || null, instalados: m.installed === undefined ? null : m.installed.split(',').filter(Boolean) };
+  }
+  if (EN_EL_REPO && env.NODE_TEST_CONTEXT) return { porDefecto: null, instalados: null };
+  try {
+    const casa = os.homedir();
+    if (process.platform === 'darwin') {
+      const hay = (app) => ['/Applications', path.join(casa, 'Applications')].some((d) => fs.existsSync(path.join(d, app)));
+      const instalados = [['chrome', 'Google Chrome.app'], ['edge', 'Microsoft Edge.app']].filter(([, a]) => hay(a)).map(([n]) => n);
+      // LaunchServices: the https handler. No entry = Safari, the system's own default.
+      const ls = await salida('defaults', ['read', 'com.apple.LaunchServices/com.apple.launchservices.secure', 'LSHandlers']);
+      const bloque = ls.split(/\}\s*,?/).find((b) => /LSHandlerURLScheme\s*=\s*"?https"?\s*;/.test(b));
+      const id = bloque && (bloque.match(/LSHandlerRoleAll\s*=\s*"?([^";\s]+)"?\s*;/) || [])[1];
+      return { porDefecto: ls ? (DE_UN_ID(id) || 'safari') : null, instalados };
+    }
+    if (process.platform === 'win32') {
+      const pf = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean);
+      const hay = (rel) => pf.some((d) => fs.existsSync(path.join(d, rel)));
+      const instalados = [['chrome', 'Google\\Chrome\\Application\\chrome.exe'], ['edge', 'Microsoft\\Edge\\Application\\msedge.exe']].filter(([, r]) => hay(r)).map(([n]) => n);
+      const r = await salida('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice', '/v', 'ProgId']);
+      return { porDefecto: DE_UN_ID((r.match(/ProgId\s+REG_SZ\s+(\S+)/) || [])[1]), instalados };
+    }
+    const instalados = [['chrome', ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable']], ['edge', ['/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable']]]
+      .filter(([, l]) => l.some((f) => fs.existsSync(f))).map(([n]) => n);
+    return { porDefecto: DE_UN_ID((await salida('xdg-settings', ['get', 'default-web-browser'])).trim()), instalados };
+  } catch { return { porDefecto: null, instalados: null }; }
+}
+
+/** Open a (checked) link in THAT browser. false if it cannot: the caller falls back to the default one. */
+function enNavegador(en, url) {
+  if (!Object.hasOwn(BUNDLES, en)) return Promise.resolve(false);
+  const [cmd, args] = process.platform === 'darwin' ? ['open', ['-b', BUNDLES[en], url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', en === 'edge' ? 'msedge' : 'chrome', url]]
+      : (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) ? [en === 'edge' ? 'microsoft-edge' : 'google-chrome', [url]] : [null, null];
   if (!cmd) return Promise.resolve(false);
   return new Promise((ok) => execFile(cmd, args, { timeout: 15000 }, (e) => ok(!e)));
 }

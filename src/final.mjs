@@ -167,7 +167,10 @@ export function idiomaFinal(pedido, env) {
 export function mensajeFinal(l, n, { sinCodigo = false } = {}) {
   const t = TEXTOS[l] ?? TEXTOS.en;
   const cubiertos = Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-  const opciones = t.opciones.map((o, i) => (sinCodigo && OPCIONES_FINALES[i].id === 'team' ? t.equipoTitular : o));
+  // (EXTENSION-CLIENTE-NUEVO-14DIC) Linked with one click, team invite now gives a ready-to-forward message per colleague: option 3 is the same
+  // for everyone, no «the account holder does that». `equipoTitular` stays for an older Worker, unused here.
+  void sinCodigo;
+  const opciones = t.opciones;
   return [t.listo(cubiertos), '', t.pregunta, ...opciones.map((o, i) => `${i + 1}. ${o}`), '', t.cierre].join('\n');
 }
 export const opcionesDe = (l) => (TEXTOS[l] ?? TEXTOS.en).opciones;

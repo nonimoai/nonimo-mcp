@@ -689,13 +689,14 @@ test('0.2.2 team invite: only the holder\'s domain, a seat and a line per collea
   assert.deepEqual(r2.invited, ['luis@empresa.example']);
   assert.equal(recibido.filter((x) => x.url === '/api/personas/alta').length, 0);
   assert.equal(recibido.filter((x) => x.url === '/api/personas/codigo').length, 1);
-  // A holder on a personal email (gmail…): the Worker invites nobody, and the assistant is told to use add instead.
+  // A holder on a personal email (gmail…): the Worker invites nobody. (EXTENSION-CLIENTE-NUEVO-14DIC) A seat and a message to forward instead.
   recibido = [];
   const rg = await c.llamar('team', { action: 'invite', emails: 'luis@gmail.com' });
-  assert.equal(rg.ok, false);
-  assert.equal(rg.skipped.find((x) => x.email === 'luis@gmail.com').reason, 'account_holder_uses_a_personal_email');
-  assert.match(rg.next, /team add/);
-  assert.equal(recibido.filter((x) => x.url.startsWith('/api/personas/')).length, 0, 'no seat taken');
+  assert.equal(rg.ok, true, JSON.stringify(rg)); assert.equal(rg.why_no_email, 'account_holder_uses_a_personal_email'); assert.deepEqual(rg.invited, []);
+  assert.equal(rg.to_forward.length, 1); assert.equal(rg.to_forward[0].email, 'luis@gmail.com');
+  assert.match(rg.to_forward[0].message, /chromewebstore\.google\.com\/detail\/iafldhgmnojpoijccdejbcjkdgjfbhin .*paste this line there and click Connect: \S+ \S+/);
+  assert.equal(recibido.filter((x) => x.url === '/api/personas/alta').length, 1, 'one seat');
+  GENTE.lista = GENTE.lista.filter((x) => x.alias !== 'luis@gmail.com');   // its seat given back, for the seat count below
   // Already connected: nothing to send.
   GENTE.lista.find((x) => x.alias === 'luis@empresa.example').estado = 'connected';
   assert.equal((await c.llamar('team', { action: 'invite', emails: 'luis@empresa.example' })).skipped.find((x) => x.email === 'luis@empresa.example').reason, 'already_connected');
