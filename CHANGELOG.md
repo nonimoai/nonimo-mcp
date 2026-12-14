@@ -36,6 +36,11 @@
   no names found, a document the Gateway could not read, an expired link (never asking for an email), already paid, audit log off,
   a country not in the report and an AI the Gateway does not serve now say what to do, in 8 languages;
   and saying no on the Nonimo page is said for what was asked («nothing was done»), with the offer to ask again.
+- What is protected and what is not (D40): after connecting, one line under «done» says the Gateway protects what the app sends and
+  this conversation does not go through it; `status` says it in full (`what_is_protected`, with the extension for the browser), and the
+  instructions forbid promising protection for files the assistant itself reads or summarises.
+- After an import that leaves names waiting for review (D39), the panel opens at Customise, signed in, and the person is told the
+  count and whether it opened (or the address); never a name.
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.

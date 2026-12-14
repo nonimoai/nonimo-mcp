@@ -295,13 +295,21 @@ async function importarTerminos(ctx, args, h) {
   if (docs.length && sinLeer.length === docs.length && !lote.length) return h.mal(ctx, 'the_gateway_could_not_read_it', { not_readable: sinLeer, hint: 'A scanned PDF or a protected file has no text to read. A plain list (txt or csv, one name per line) always works.' });
   const leidos = docs.length > sinLeer.length;
   const enRevision = propuestos + (leidos ? candidatos : 0);
+  // (0.2.9, D39) Names wait for review: the panel opens at Customise, signed in, and the person is told truthfully (opened, or the address).
+  let revisar = null;
+  if (aRevision && enRevision) {
+    const p = JSON.parse((await abrirPanel(ctx, { section: 'customize' }, h)).content?.[0]?.text ?? '{}');
+    out.panel_opened = p.opened === true; if (!out.panel_opened) out.panel = p.panel;
+    revisar = out.panel_opened ? T(L, 'im_revisar_abierto') : T(L, 'im_revisar_enlace', { enlace: p.panel ?? k.gw.base });
+  }
   out.tell_the_person = [
     viejo,
     ns ? T(L, 'im_sueltas', { n: ns }) : null,
     aRevision && enRevision ? T(L, 'im_revisar', { n: enRevision }) : null,
+    revisar,
     !aRevision && leidos ? T(L, 'im_docs_hallados', { n: candidatos }) : null,
   ].filter(Boolean).join(' ');
-  if (enRevision || (leidos && candidatos)) out.next = 'Tell the person in one line that these names are NOT masked until they tick them in the panel and save, and offer open_panel.';
+  if (enRevision || (leidos && candidatos)) out.next = `Show tell_the_person as it is (the count only, never a name): these names are NOT masked until the person reviews them.${out.panel_opened ? ' The panel is already open at Customise.' : ' Offer open_panel with section customize.'}`;
   else if (leidos) out.next = 'Tell the person in one line that the Gateway found no new names in the text of the documents. A list of products or projects that is not a real table with a header is best saved as a csv (one column per kind) and imported again.';
   out.never = 'You did not see any term and must not try to.';
   return h.res(ctx, out);

@@ -330,7 +330,9 @@ test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files 
   const r = await c.llamar('import_custom_terms', { path: '~/Documentos', confirmation_code: q.confirmation_code, only: 'clientes.csv, contrato.docx' });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.sent_for_review, 3); assert.equal(r.documents_sent, 1); assert.equal(r.candidates_found, 7);
   assert.deepEqual(S.propuestos.map((x) => x.t).sort(), [...TERMINOS].sort());
-  assert.deepEqual(S.rutas.slice(-3), ['/api/personalizar', '/api/personalizar/proponer', '/api/personalizar/documento'], 'the review first, then the document');
+  // (D39) then the panel opens at Customise: one more read of what the Gateway can do (does it take the section?).
+  assert.deepEqual(S.rutas.slice(-4), ['/api/personalizar', '/api/personalizar/proponer', '/api/personalizar/documento', '/api/personalizar'], 'the review first, then the document, then the panel');
+  assert.ok(typeof r.panel_opened === 'boolean', 'says whether the panel opened'); assert.match(r.tell_the_person, r.panel_opened ? /opened your dashboard at Customise/ : /Review them now in your dashboard, Customise: /);
   assert.match(r.tell_the_person, /Names waiting in your dashboard: 10\./);
   // No path: this project, only files whose names look like lists.
   fs.mkdirSync(path.join(d, 'docs')); fs.writeFileSync(path.join(d, 'docs', 'clients.md'), '- Acme Industrial Ibérica\n'); fs.writeFileSync(path.join(d, 'docs', 'notes.md'), '- Not A List\n');
