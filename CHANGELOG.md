@@ -16,14 +16,18 @@
   listed apart (`files_left_out`, with the reason).
 - Nothing the connector sends is masked before the person has seen it. With a Gateway that holds names for review (`proponer` in
   `GET /api/personalizar`, Gateway 0.1.14), every name, from lists and from the tables of docx and xlsx, waits in the panel until the
-  person ticks it and saves. With an older Gateway, only names of two or more words go after the yes (masked at once); one-word names
-  (nicknames, first names) are not sent and are said; the tables of documents are not read here (the document goes to the Gateway and
-  its names wait in the panel). The first call says which of the two will happen (`what_happens_after_the_yes`).
+  person ticks it and saves. With an older Gateway NOTHING from the lists is activated from the chat (its only yes would be a code the
+  assistant itself sees): the panel opens at Customise, where the person pastes the list and chooses, or updates the Gateway. The
+  first call says which of the two will happen (`what_happens_after_the_yes`).
 - New tool `custom_terms`: how many names the Gateway learned, by kind (company, person, doubtful), how many wait for review and how
-  many look like a common or technical word that could get in the way of an app (with the reason), in counts only. From the chat it
-  removes only the names that look like a common or technical word (`POST /api/personalizar/quitar`): removing them only makes the
-  apps safer, and a confirmation code in the chat could be replayed by an instruction planted in a page. Any other name is removed by
-  the person in the panel, which opens for it. Pausing is not in the Gateway yet: said, never faked.
+  many look like a common or technical word that could get in the way of an app (with the reason), in counts only. A brand (Oracle,
+  SAP, Salesforce, Google…), a lower-case word or «Proyecto halcón» is never «suspicious»: they are often the company's own names.
+  `remove` removes NOTHING from the chat, not even the suspicious ones, and takes no names (nothing to guess with): it opens the
+  panel at Customise › Saved terms and says truthfully whether it opened (or gives the address). Pausing is not in the Gateway yet:
+  said, never faked.
+- `open_panel` takes `section: "customize"`: with Gateway 0.1.14 the one-time entry opens straight at Customise (D37); an older
+  Gateway opens at the start (it would read the section as an expired link).
+- With one name the sentences never say «1 names / 1 nombres», in any language: the count goes after the noun, or «one name».
 - A CSV row with a separator inside an unquoted field («2,5 t») keeps its values in their columns.
 - An honest summary for the assistant, per file: names, columns used and not used, how many values were left out and why, one-word
   names (covered wherever the word appears). Still never a term. Names found in the TEXT of documents are said to wait in the panel.

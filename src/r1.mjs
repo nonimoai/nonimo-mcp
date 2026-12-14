@@ -54,13 +54,12 @@ export const DEFS_R1 = [
       only: { type: 'string', description: 'Only with confirmation_code: the file names (as the first call listed them, comma-separated) the person chose. Default: all of them.' },
       confirmation_code: { type: 'string', description: 'Only after the person said yes to what the previous call returned: its confirmation_code.' } }) },
   { name: 'custom_terms', title: 'Nonimo Gateway: see how many own names the Gateway learned, and remove some (never shown to you)', annotations: { ...ESCRIBIR, destructiveHint: true },
-    description: 'The names the person\'s Gateway has learned (their own clients, projects, products). action "summary" (default): counts only — how many, of which kind (company, person, doubtful), how many wait for review in the panel, and how many look like a common word or a technical term (code, status, token, «Un saludo»…) that could be masked inside the person\'s apps, with the reason. You never get the names: to SEE them, open_panel. action "remove": names = the names the PERSON typed (comma-separated), or which = "suspicious". Only names that look like a common or technical word are removed from here (removing them only makes the person\'s apps safer), at once. Any other name is NOT removed from the chat: the panel opens and the person removes it there themselves (a removed name is no longer masked, so that decision is theirs, on the page). action "pause": not available yet (say so; remove and add again later). Needs the Gateway keys in this project.',
+    description: 'The names the person\'s Gateway has learned (their own clients, projects, products). action "summary" (default): counts only — how many, of which kind (company, person, doubtful), how many wait for review in the panel, and how many look like a common word or a technical term (code, status, token, «Un saludo»…) that could be masked inside the person\'s apps, with the reason. You never get the names: to SEE them, open_panel. action "remove": NOTHING is removed from the chat (an instruction hidden in a page or a document could lower the protection, and asking name by name would let anyone guess what is in the list). It opens the panel at Customise › Saved terms, already signed in, and the person sees and removes names there; you get only the counts and whether the panel opened. action "pause": not available yet (say so; remove and add again later). Needs the Gateway keys in this project.',
     inputSchema: obj({ action: { type: 'string', enum: ['summary', 'remove', 'pause'], description: 'summary (default), remove or pause.' },
-      names: { type: 'string', description: 'For remove: the names the person typed, comma-separated. Never names you guessed or read in a file.' },
-      which: { type: 'string', enum: ['suspicious'], description: 'For remove, instead of names: every learned name that looks like a common or technical word.' } }) },
+      which: { type: 'string', enum: ['suspicious'], description: 'Optional for remove: the person wants to look at the suspicious ones.' } }) },
   { name: 'open_panel', title: 'Nonimo Gateway: open the Gateway panel, already signed in', annotations: LEER,
     description: 'Opens the Gateway panel in the person\'s browser, already signed in. The link is never shown to you. Use it whenever the person needs the panel (review names, settings, people).',
-    inputSchema: obj({}) },
+    inputSchema: obj({ section: { type: 'string', enum: ['customize'], description: 'Optional: open straight at Customise (names to review, saved terms). With an older Gateway it opens at the start and the person goes to Customise.' } }) },
   { name: 'change_provider_key', title: 'Nonimo Gateway: replace an AI provider key in the Gateway', annotations: ESCRIBIR,
     description: 'Replaces the key the Gateway uses for one AI provider with the one in this project (read by variable NAME, never the key itself): the key is sent, tested, and only then used. One confirmation on the Nonimo page. If the new key is NOT in the project: no code; it opens the person\'s panel and tells them where to replace it (Settings → AI providers → the provider\'s section → Replace key, or the Your Gateway page when the key is set on the server); test when the person says it is done.',
     inputSchema: obj({ provider: PROV, variable: { type: 'string', description: 'NAME of the variable holding the new key, e.g. OPENAI_API_KEY.' }, env_file: { type: 'string', description: 'A .env inside this project. Default: .env' } }, ['provider', 'variable']) },
@@ -225,11 +224,11 @@ async function importarTerminos(ctx, args, h) {
   const sueltas = (xs) => unicos(xs, (x) => (x.lista?.terminos ?? []).filter((t) => !x.van.includes(t)));
   const queHara = aRevision
     ? 'After the yes, every name WAITS in the person\'s panel: nothing is masked until they tick the names, one by one, and save. Offer open_panel then.'
-    : 'This Gateway cannot hold names for review: after the yes, names of two or more words are masked at once (the person can remove any of them later with custom_terms or in the panel). One-word names are NOT sent (they would be masked wherever that word appears): the person can add them in the panel. The tables of documents are not read here.';
+    : 'This Gateway cannot hold names for review: after the yes, NO name from the lists is activated. The panel opens at Customise, where the person pastes the list and chooses (or updates the Gateway). Documents still go to the panel\'s review. The tables of documents are not read here.';
   if (args.confirmation_code !== cod) {
     const n = unicos(utiles, (x) => x.van); const docs = utiles.filter((x) => x.alGateway).length;
     const L = lenguaDe(ctx); const nl = utiles.filter((x) => x.van.length).length;
-    const que = [n ? T(L, nl === 1 ? 'im_nombres_1' : 'im_nombres_n', { n, l: nl }) : null, docs ? T(L, docs === 1 ? 'im_docs_1' : 'im_docs_n', { d: docs }) : null].filter(Boolean).join(T(L, 'im_y'));
+    const que = [n ? T(L, n === 1 ? 'im_un_nombre' : nl === 1 ? 'im_nombres_1' : 'im_nombres_n', { n, l: nl }) : null, docs ? T(L, docs === 1 ? 'im_docs_1' : 'im_docs_n', { d: docs }) : null].filter(Boolean).join(T(L, 'im_y'));
     const donde = utiles.length === 1 ? T(L, 'im_en_uno', { f: utiles[0].nombre }) : T(L, 'im_en_varios', { n: utiles.length, lista: `${utiles.slice(0, 8).map((x) => x.nombre).join(', ')}${utiles.length > 8 ? ', …' : ''}` });
     const ns = sueltas(utiles);
     return h.res(ctx, { ok: false, status: 'confirmation_needed', sent: 0, gateway: k.gw.base, terms_found: n, ...(docs ? { documents: docs } : {}), searched: esCarpeta ? (enProyecto ? 'this project' : nombreVisible(path.basename(r0.real))) : undefined,
@@ -256,7 +255,7 @@ async function importarTerminos(ctx, args, h) {
   const out = { ok: true, gateway: k.gw.base, read_by: listas.length ? 'this connector, on this computer' : 'your Gateway', reviewed_name_by_name_in_the_panel: aRevision };
   const vistos = new Set(); const lote = [];
   for (const x of listas) for (const t of x.van) { const kk = t.toLocaleLowerCase(); if (vistos.has(kk) || lote.length >= MAX_TERMINOS) continue; vistos.add(kk); lote.push({ t, k: kind === 'person' ? 'persona' : 'empresa' }); }
-  let propuestos = 0;
+  let propuestos = 0; let viejo = null;
   if (lote.length && aRevision) {
     // 1a · To the REVIEW of the panel: nothing is masked until the person ticks and saves (Gateway 0.1.14).
     const r = await k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector' });
@@ -265,16 +264,12 @@ async function importarTerminos(ctx, args, h) {
     propuestos = Number.isFinite(r.json?.propuestos) ? r.json.propuestos : lote.length;
     Object.assign(out, { sent_for_review: propuestos, ...(Number.isFinite(r.json?.descartados) && r.json.descartados ? { left_out_by_your_gateway: r.json.descartados } : {}) });
   } else if (lote.length) {
-    // 1b · An older Gateway: its LEARNED list (POST /api/personalizar/guardar, as the panel's «Save»), names of two or more words only.
-    //      That save also empties the panel's pending review: if the person has names waiting there, nothing is saved over them.
-    const pendientes = Array.isArray(pz.json?.revision?.candidatos) ? pz.json.revision.candidatos.length : 0;
-    if (pz.codigo === 200 && pendientes > 0) return h.res(ctx, { ok: false, status: 'review_waiting_in_the_panel', waiting_for_review: pendientes, sent: 0,
-      tell_the_person: T(L, 'im_revision', { n: pendientes }), next: 'Offer open_panel. Then call import_custom_terms again with the same arguments.' }, true);
-    const r = await k.p.post('/api/personalizar/guardar', { aceptados: lote });
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
-    if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
-    out.sent = lote.length;
-    out.total_in_your_gateway = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
+    // 1b · (0.2.9, VERIF-SEGURIDAD H2) An older Gateway can only ACTIVATE names (`guardar`), and the only yes it had was a code in the
+    //      chat, which the assistant itself sees. Nothing is activated from here: the panel opens at Customise, where the person pastes
+    //      the list and chooses (or updates the Gateway to 0.1.14).
+    const p = JSON.parse((await abrirPanel(ctx, { section: 'customize' }, h)).content?.[0]?.text ?? '{}');
+    out.sent = 0; out.not_activated = lote.length; out.panel_opened = p.opened === true; if (!out.panel_opened) out.panel = p.panel;
+    viejo = T(L, out.panel_opened ? 'im_viejo' : 'im_viejo_enlace', { enlace: p.panel ?? k.gw.base });
   }
   if (listas.length) {
     out.duplicates_skipped = listas.reduce((n, x) => n + x.lista.repetidos, 0) + (listas.reduce((n, x) => n + x.van.length, 0) - lote.length);
@@ -301,7 +296,7 @@ async function importarTerminos(ctx, args, h) {
   const leidos = docs.length > sinLeer.length;
   const enRevision = propuestos + (leidos ? candidatos : 0);
   out.tell_the_person = [
-    lote.length && !aRevision ? T(L, 'im_anadidos', { n: out.sent }) : null,
+    viejo,
     ns ? T(L, 'im_sueltas', { n: ns }) : null,
     aRevision && enRevision ? T(L, 'im_revisar', { n: enRevision }) : null,
     !aRevision && leidos ? T(L, 'im_docs_hallados', { n: candidatos }) : null,
@@ -329,7 +324,20 @@ const unaPalabra = (xs) => { const v = new Set(); for (const x of xs) for (const
 
 // ── open_panel ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** (0.2.9, D37) The one-time entry, straight to a section when the Gateway reads it: `#entrada=…&ver=customize`. */
+export const conSeccion = (url, seccion, admite) => (seccion && admite && /#entrada=[A-Za-z0-9_-]+$/.test(url) ? `${url}&ver=${seccion}` : url);
+
+/** Does this project's Gateway open a section straight after the one-time entry (0.1.14: it holds names for review)? */
+async function admiteSeccion(ctx, h) {
+  try {
+    const k = conPanel(ctx, h); if (k.r) return false;
+    const pz = await k.p.get('/api/personalizar');
+    return pz.codigo === 200 && pz.json?.proponer === true;
+  } catch { return false; }
+}
+
 async function abrirPanel(ctx, args, h) {
+  const seccion = args?.section === 'customize' ? 'customize' : null;
   const c = conCuenta(ctx, h);
   // (0.2.3, hallazgo a) The one-time entry signs in: it only ever goes to a browser. With NONIMO_SHOW_LINKS=1 it is not even asked for
   // (it would be thrown away); with no browser here, nothing could email it (the Worker's `mandar_enlace` has no panel link): say where to go.
@@ -338,8 +346,10 @@ async function abrirPanel(ctx, args, h) {
   else if (!c.r) {
     const r = await c.w('entrada_panel');
     if (r.codigo === 200 && typeof r.json?.url === 'string') {
-      const a = await abrirEnlace(ctx.env, r.json.url, 'panel', 'panel');
-      if (a.opened) return h.res(ctx, { ok: true, opened: true, signed_in: true, tell_the_person: T(lenguaDe(ctx), 'p_abierto') });
+      // (0.2.9, D37) Straight to a section: only a Gateway 0.1.14 reads `#entrada=…&ver=…` (an older one would take it as an expired link).
+      const url = conSeccion(r.json.url, seccion, seccion ? await admiteSeccion(ctx, h) : false);
+      const a = await abrirEnlace(ctx.env, url, 'panel', 'panel');
+      if (a.opened) return h.res(ctx, { ok: true, opened: true, signed_in: true, ...(seccion ? { section: url !== r.json.url ? seccion : 'start' } : {}), tell_the_person: T(lenguaDe(ctx), 'p_abierto') });
       if (a.error) return h.mal(ctx, a.error);
       porque = 'no_browser_on_this_computer';
     } else if (r.codigo !== 200 && !['accion_desconocida', 'no_listo'].includes(String(r.json?.error ?? ''))) {
@@ -351,7 +361,7 @@ async function abrirPanel(ctx, args, h) {
   const { gw } = h.proyecto(ctx);
   const g = gw ?? (c.gw ?? null);
   if (!g) return h.mal(ctx, h.SIN_GATEWAY.error, { next: h.SIN_GATEWAY.next });
-  return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: g.base, ...(porque ? { why_not_signed_in: porque } : {}),
+  return h.res(ctx, { ok: true, opened: false, signed_in: false, panel: seccion ? `${g.base}/#${seccion}` : g.base, ...(porque ? { why_not_signed_in: porque } : {}),
     tell_the_person: T(lenguaDe(ctx), porque === 'no_browser_on_this_computer' ? 'p_sin_navegador' : 'p_a_mano', { gw: g.base, ...nombresDelMercado(ctx.env, ctx.idioma) }),
     next: c.r ? 'link_account lets open_panel sign the person in.' : undefined });
 }
@@ -527,7 +537,9 @@ async function aprendidos(k) {
   }
   return { todos };
 }
-const sospecha = (x) => porQueNo(x.t);
+// (0.2.9, REVISION-ESCEPTICA) Suspicious = a common or technical word, prose, a header, a number, a link or a key. NOT a lowercase
+// word nor «Proyecto halcón»: those are often the company's own names (the importer leaves them as doubtful, never as rubbish).
+const sospecha = (x) => { const m = porQueNo(x.t); return m === 'common_word' || m === 'generic_phrase' ? null : m; };
 async function terminosAprendidos(ctx, args, h) {
   const k = conPanel(ctx, h); if (k.r) return k.r;
   const L = lenguaDe(ctx);
@@ -549,37 +561,15 @@ async function terminosAprendidos(ctx, args, h) {
       next: `${sos ? 'Offer to remove the suspicious ones (action remove, which suspicious) or to look at them in the panel (open_panel). ' : ''}To see the names, open_panel: you never get them.`,
       never: 'You did not see any name and must not try to.' });
   }
-  // remove. (ORQ53, 14-dic) A confirmation code in the chat is seen by the assistant itself: an instruction planted in a page or a
-  // document could remove names and lower the protection. So from here only what the stop list flags goes (removing it only makes
-  // the apps safer); any other name is removed by the person, on the panel's page.
-  let candidatos; let noEstan = [];
-  if (args.which === 'suspicious') candidatos = todos.filter(sospecha);
-  else {
-    const pedidos = String(args.names ?? '').split(/[,\n;]/).map((x) => x.trim()).filter(Boolean).slice(0, 500);
-    if (!pedidos.length) return h.mal(ctx, 'names_or_which_needed', { hint: 'names = the names the person typed (comma-separated), or which = "suspicious".' });
-    const porClave = new Map(); for (const x of todos) { const c = plegar(x.t); if (!porClave.has(c)) porClave.set(c, []); porClave.get(c).push(x); }
-    candidatos = []; for (const n of pedidos) { const hay = porClave.get(plegar(n)); if (hay) candidatos.push(...hay); else noEstan.push(n); }
-    noEstan = [...new Set(noEstan)];
-  }
-  const vistos = new Set(); candidatos = candidatos.filter((x) => { const c = `${x.k}|${x.t}`; if (vistos.has(c)) return false; vistos.add(c); return true; });
-  const quitar = candidatos.filter(sospecha);
-  const alPanel = candidatos.length - quitar.length;
-  const lista = noEstan.slice(0, 20).join(', ');
-  const noEsta = noEstan.length ? T(L, 'vt_no_estan', { lista }) : null;
-  let n = 0; let quedan = null;
-  if (quitar.length) {
-    const r = await k.p.post('/api/personalizar/quitar', { terminos: quitar.map(({ t, k: kk }) => ({ t, k: kk })) });
-    if (r.codigo === 409 && String(r.json?.error) === 'own_list') return h.mal(ctx, 'gateway_uses_a_fixed_list', { tell_the_person: T(L, 'im_lista_fija') });
-    if (r.codigo !== 200 || r.json?.ok !== true) return errorDelPanel(ctx, h, r);
-    n = Number.isFinite(r.json?.quitados) ? r.json.quitados : quitar.length;
-    quedan = Number.isFinite(r.json?.aprendidos) ? r.json.aprendidos : null;
-  }
-  let panel = null;
-  if (alPanel) panel = JSON.parse((await abrirPanel(ctx, {}, h)).content?.[0]?.text ?? '{}');
-  return h.res(ctx, { ok: true, removed: n, ...(quedan !== null ? { learned_now: quedan } : {}),
-    ...(alPanel ? { left_for_the_panel: alPanel, panel_opened: panel?.opened === true, ...(panel?.opened ? {} : { panel: panel?.panel, panel_note: panel?.tell_the_person }) } : {}),
-    ...(noEstan.length ? { not_found: noEstan.length } : {}),
-    tell_the_person: [n || !alPanel ? T(L, 'vt_quitados', { n }) : null, alPanel ? T(L, 'vt_en_el_panel') : null, noEsta].filter(Boolean).join(' '), never: 'You did not see any name and must not try to.' });
+  // remove. (ORQ53 and REVISION-ESCEPTICA-1, 14-dic) NOTHING is removed from the chat: a hidden instruction in a page could lower the
+  // protection, and `names=` let the assistant guess what is in the list. The person removes names on the panel's page, which opens at
+  // Customise (D37). Only counts come back, and the truth about whether the panel opened.
+  const sos = todos.filter(sospecha).length;
+  const p = JSON.parse((await abrirPanel(ctx, { section: 'customize' }, h)).content?.[0]?.text ?? '{}');
+  const abierto = p.opened === true;
+  return h.res(ctx, { ok: true, removed: 0, learned: todos.length, suspicious: sos, panel_opened: abierto, ...(abierto ? {} : { panel: p.panel }),
+    tell_the_person: T(L, abierto ? 'vt_en_el_panel' : 'vt_en_el_panel_enlace', { enlace: p.panel ?? k.gw.base }),
+    never: 'You did not see any name and must not try to. Never remove names any other way.' });
 }
 
 export const H_R1 = {
