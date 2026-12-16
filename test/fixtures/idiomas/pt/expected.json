@@ -1,0 +1,25 @@
+{
+ "empresa": [
+  "Grupo Albarelos",
+  "Padaria Montevinha",
+  "Clínica Sorela Norte",
+  "Construções Valelonga",
+  "Instalações Ribeira Alta",
+  "Carpintaria Mestre LDA",
+  "Cliente Delta"
+ ],
+ "proyecto": [
+  "Projeto Garça Azul",
+  "Obra Falcão",
+  "Operação Zimbro"
+ ],
+ "maquina": [
+  "A Tartaruga",
+  "Pipa"
+ ],
+ "codigo": [
+  "GT-40",
+  "EX-27",
+  "EX-19"
+ ]
+}

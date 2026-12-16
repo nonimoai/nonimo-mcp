@@ -14,11 +14,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, esProyecto, dentro, gatewayDelProyecto, leerPanel } from './config.mjs';
+import { carpetaDeConfig, escribirSeguro, noEsFicheroNormal, esProyecto, dentro, gatewayDelProyecto, leerPanel, leerEnv, borrarUltimaPrueba } from './config.mjs';
 import { panel } from './red.mjs';
 import { leerAppDe, olvidarAppDe } from './aplicacion.mjs';
 import { escanear } from './escanear.mjs';
 import { paraLaPersona } from './textos.mjs';
+import { cerrarAprobaciones } from './confirmar.mjs';
 
 const MARCA_NONIMO = /NONIMO_GATEWAY_(URL|KEY)|\.gw\.nonimo\.ai/;
 /** The variables an app reads its provider key from (as `conectar` looks for them). */
@@ -110,6 +111,19 @@ function conMarca(raiz) {
   return fuera;
 }
 
+/**
+ * Every provider key this project has (its .env, the environment, our copy for «disconnect») is registered BEFORE a tool runs, so no result and no
+ * error can carry it, whatever its shape (a Mistral or an Azure key has no prefix to recognise). A value with «/», «:» or spaces is not a key.
+ */
+const ES_DE_CLAVE = /^(?:[A-Z0-9_]*_)?API_?KEY(?:_[A-Z0-9_]+)?$|^(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GOOGLE|AZURE|MISTRAL)[A-Z0-9_]*_(?:KEY|TOKEN|SECRET)[A-Z0-9_]*$|^(?:DEEPSEEK|GROQ|COHERE|HF|HUGGINGFACE|OPENROUTER|PERPLEXITY|TOGETHER|XAI)_(?:[A-Z0-9_]+_)?(?:KEY|TOKEN|SECRET)$/i;
+export function apuntarClavesDelProyecto(ctx) {
+  const apuntar = (n, v) => { if (ES_DE_CLAVE.test(n) && typeof v === 'string' && /^[^\s/:]{16,400}$/.test(v)) ctx.secretos?.apuntar?.(v); };
+  for (const [n, v] of Object.entries(ctx.env)) apuntar(n, v);
+  for (const [n, v] of Object.entries(leerEnv(path.join(ctx.cwd, '.env')))) apuntar(n, v);
+  const c = leerCopia(ctx.env, real(ctx.cwd));
+  for (const [n, l] of Object.entries(c?.lineas_de_clave ?? {})) apuntar(n, valorEnv([l], n));
+}
+
 /** The plan: what goes back and what is missing. Pure apart from reading files. */
 function plan(ctx) {
   const raiz = real(ctx.cwd);
@@ -150,6 +164,7 @@ function plan(ctx) {
 export function appConNonimo(raiz) { return conMarca(real(raiz)).length > 0; }
 
 export async function desconectar(ctx, args, h) {
+  borrarUltimaPrueba(ctx.env);
   if (!esProyecto(ctx.cwd)) return h.mal(ctx, 'no_project_folder');
   const fEnv = path.join(ctx.cwd, '.env');
   if (noEsFicheroNormal(fEnv)) return h.mal(ctx, 'env_is_not_a_plain_file');
@@ -194,6 +209,7 @@ export async function desconectar(ctx, args, h) {
   while (lineas.length && lineas[0] === '') lineas.shift();
   escribirSeguro(p.fEnv, lineas.join('\n') + '\n', 0o600);
   olvidarCopia(ctx.env, p.raiz);
+  if (gw) cerrarAprobaciones(ctx.env, gw.id, ctx.cwd);   // connecting again is a new yes
   let anulada = null;
   if (app) {
     const pk = leerPanel(ctx.env, gw);

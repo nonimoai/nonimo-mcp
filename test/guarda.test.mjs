@@ -16,7 +16,7 @@ test('publish guard: only GitHub Actions with provenance gets through', () => {
   const pkg = JSON.parse(readFileSync(join(RAIZ, 'package.json'), 'utf8'));
   assert.equal(pkg.publishConfig.provenance, undefined, 'provenance is asked for by the workflow, never forced in publishConfig');
   assert.equal(pkg.repository.url, 'git+https://github.com/nonimoai/nonimo-mcp.git', 'provenance checks the repository URL');
-  assert.match(pkg.scripts.prepublishOnly, /^node publicar\/guarda-publicar\.mjs && npm test$/);
+  assert.match(pkg.scripts.prepublishOnly, /^node publicar\/guarda-publicar\.mjs && node publicar\/sin-comentarios\.mjs --check \. && npm test$/);
   assert.ok(!pkg.files.some((f) => f.startsWith('publicar')), 'the guard is not shipped');
 
   for (const env of [{}, { NONIMO_PUBLICAR_SIN_PROVENANCE: '1' }, { NONIMO_PUBLICAR_SIN_PROVENANCE: 'true' },

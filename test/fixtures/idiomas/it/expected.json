@@ -1,0 +1,25 @@
+{
+ "empresa": [
+  "Gruppo Albarello",
+  "Panificio Montevigna",
+  "Clinica Sorella Nord",
+  "Costruzioni Vallarga",
+  "Impianti Ribaldi",
+  "Falegnameria Mestri SRL",
+  "Cliente Delta"
+ ],
+ "proyecto": [
+  "Progetto Airone Blu",
+  "Cantiere Falco",
+  "Operazione Ginepro"
+ ],
+ "maquina": [
+  "La Tartaruga",
+  "Peppa"
+ ],
+ "codigo": [
+  "GT-40",
+  "ES-27",
+  "ES-19"
+ ]
+}

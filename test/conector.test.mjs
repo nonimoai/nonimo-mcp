@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { gatewayDe, dentro, escribirEnv, leerEnv } from '../src/config.mjs';
-import { leerClaves } from '../src/herramientas.mjs';
+import { leerClaves, leerClaveDeProveedor, PROVEEDORES } from '../src/herramientas.mjs';
 import { Secretos } from '../src/secretos.mjs';
 // The copy of the Worker rules (fixtures/gw-destinos.js) stays in the private repo; without it, the one test that needs it is skipped.
 const RUTA_DESTINOS = new URL('./fixtures/gw-destinos.js', import.meta.url);
@@ -197,6 +197,78 @@ test('guards', async () => {
   assert.equal((await c.llamar('status', { extra: '1' })).error, 'unknown_argument');
   c.p.kill();
   escribirEnv(path.join(d, '.env2'), { A: '1' }); assert.equal(fs.statSync(path.join(d, '.env2')).mode & 0o777, 0o600);
+});
+
+// Made up here, with the form Google gives today (`AQ.`) and the older one (`AIza`).
+const AQ = `AQ.${'Ab8-'.repeat(11)}Zz_019`, AIZA = `AIza${'Sy_D'.repeat(8)}abc`;
+
+// Not seen in a real key: just in case, because what would be left in view is a piece of a key.
+const CON_PUNTO = [`AQ.${'a'.repeat(30)}.${'b'.repeat(12)}`, `AQ.${'a'.repeat(8)}.${'b'.repeat(40)}`, `AQ.${'a'.repeat(12)}.${'b'.repeat(12)}.${'c'.repeat(12)}`];
+
+test('secrets: a Gemini key of either form is hidden whole, wherever it is in the text, also when nobody registered it', () => {
+  const s = new Secretos();
+  for (const k of [AQ, AIZA, `AQ.${'a'.repeat(50)}`, `AQ.${'a'.repeat(20)}-${'b'.repeat(45)}`, ...CON_PUNTO, `AQ.${'c'.repeat(24)}`, `AQ.${'d'.repeat(20)}+/${'e'.repeat(20)}==`]) {
+    for (const [a, b] of [['', ''], ['key ', ' end'], ['"', '"'], ['key=', '&x=1'], ['Bearer ', '.'], ['(', ')'], ['\n', '\n']]) assert.equal(s.tapar(a + k + b), `${a}[hidden]${b}`, JSON.stringify([a, b]));
+  }
+  assert.equal(s.tapar(`GEMINI_KEY_${AQ}`), 'GEMINI_KEY_[hidden]');
+  assert.equal(s.tapar(AQ.slice(0, 24)), '[hidden]', 'a piece of a key is hidden too');
+  for (const t of ['AQ. 12', 'FAQ.read-this-first-please-now', 'See AQ.1 and AQ.2', 'AQ...']) assert.equal(s.tapar(t), t);
+});
+
+const NMO = `nmo_${'0123456789abcdef'.repeat(3).slice(0, 40)}`;
+const HEX32 = '0123456789abcdef'.repeat(2);
+
+test('secrets: the key of an app of the Gateway is hidden whole when nobody registered it, also a piece of it', () => {
+  const s = new Secretos();
+  for (const k of [NMO, NMO.slice(0, 40), NMO.toUpperCase(), `nmo_${'a1'.repeat(32)}`]) {
+    for (const [a, b] of [['', ''], ['key ', ' end'], ['"', '"'], ['key=', '&x=1'], ['Bearer ', '.'], ['\n', '\n'], ['OTHER_APP_', '_x'], ['a-', '-b']]) {
+      assert.equal(s.tapar(a + k + b), `${a}[hidden]${b}`, JSON.stringify([a, b]));
+      assert.deepEqual(JSON.parse(s.tapar(JSON.stringify({ x: a + k + b }))), { x: `${a}[hidden]${b}` }, 'inside a JSON result, still valid JSON');
+    }
+  }
+  for (const t of ['nmo_', 'nmo_app', 'nmo_clients_of_the_north_office_2026.csv', 'app_0123abcd']) assert.equal(s.tapar(t), t);
+});
+
+test('secrets: no key is left in view because of the `_`, the `-` or the line break next to it', () => {
+  const s = new Secretos();
+  for (const k of [ACCESO, 'f0'.repeat(20), AQ, AIZA, `ngw_${'a'.repeat(20)}`, `npk_${'b'.repeat(20)}`, OPENAI]) {
+    for (const [a, b] of [['X_', ''], ['x-', ''], ['\n', '\n'], ['\t', ' ']]) {
+      assert.equal(s.tapar(a + k + b), `${a}[hidden]${b}`, JSON.stringify([a, k]));
+      assert.deepEqual(JSON.parse(s.tapar(JSON.stringify({ x: a + k + b }))), { x: `${a}[hidden]${b}` }, JSON.stringify([a, k]));
+    }
+  }
+});
+
+test('secrets: 32 letters and digits (Azure, Mistral) are hidden where the text says it is a key, and never an identifier', () => {
+  const s = new Secretos();
+  for (const a of ['AZURE_OPENAI_API_KEY=', 'api-key: ', 'MISTRAL_KEY="', "apiKey: '", 'Authorization: Bearer ', 'Incorrect API key: ', 'my_secret = ']) {
+    assert.equal(s.tapar(a + HEX32), `${a}[hidden]`, a);
+    assert.deepEqual(JSON.parse(s.tapar(JSON.stringify({ x: a + HEX32 }))), { x: `${a}[hidden]` }, a);
+  }
+  assert.deepEqual(JSON.parse(s.tapar(JSON.stringify({ 'api-key': HEX32 }, null, 2))), { 'api-key': '[hidden]' });
+  for (const t of [`Clients ${HEX32}.csv`, `Project key ${HEX32}.csv`, `static/app.${HEX32}.js`, `txn_${'0a'.repeat(13)}`, `NLG-12345678-1234-1234-1234-123456789012`, `https://nonimo.ai/x?c=${HEX32}`, 'KEY=claude-sonnet-4-5', `monkey_${HEX32}`]) assert.equal(s.tapar(t), t);
+});
+
+test('secrets: 32 letters and digits that look random are hidden with nothing before them; names, checksums, ids and addresses are not', () => {
+  const s = new Secretos();
+  for (const k of ['q7Rk2mZx9Lw4Tb8Vn3Hc6Yp1Js5Dg0Fa', 'aB3dE5gH7jK9mN2pQ4rS6tU8vW1xY3zA', `x9${'Kq4'.repeat(11)}`]) {
+    for (const [a, b] of [['', ''], ['model ', ' not found'], ['"', '"'], ['\n', '\n'], ['X_', '-y'], ['(', ')']]) {
+      assert.equal(s.tapar(a + k + b), `${a}[hidden]${b}`, JSON.stringify([a, k]));
+      assert.deepEqual(JSON.parse(s.tapar(JSON.stringify({ x: a + k + b }))), { x: `${a}[hidden]${b}` }, JSON.stringify([a, k]));
+    }
+  }
+  for (const t of [HEX32, HEX32.toUpperCase(), '3f2b8c1e-9a47-4d10-b6e2-5c8f7a1d2e3b', 'app_0123abcd', 'NGW-7KQ2-M9XR-4TPB', 'NLG-12345678-1234-1234-1234-123456789012', `txn_${'0a'.repeat(13)}`,
+    'src/OpenAiChatCompletionServiceV2ImplTest.java', 'InformeDeClientesNorte2026Version2.csv', 'COMAdminOSWindows2000AdvancedServer', `Clients ${HEX32}.csv`, '0x816492be66439cecd2498c9865284377',
+    'https://a1b2c3d4e5.gw.nonimo.ai/panel#c=q7Rk2mZx9Lw4Tb8Vn3Hc6Yp1Js5Dg0Fa', 'https://nonimo.ai/pagar/q7Rk2mZx9Lw4Tb8Vn3Hc6Yp1Js5Dg0Fa?x=1']) assert.equal(s.tapar(t), t);
+});
+
+test('Gemini: both forms of key are taken from the project; a key cut short, or of another provider, is not', () => {
+  const leer = (k) => leerClaveDeProveedor({ env: { GEMINI_API_KEY: k, NONIMO_LANG: 'en' }, cwd: os.tmpdir(), secretos: new Secretos() }, { provider: 'gemini', variable: 'GEMINI_API_KEY' });
+  for (const k of [AQ, AIZA, ...CON_PUNTO, `AQ.${'c'.repeat(24)}`]) { const r = leer(k); assert.equal(r.valor, k); assert.equal(r.prov, 'gemini'); }
+  for (const k of ['AQ.Ab8RN6…wxyz', 'AQ.Ab8RN6', 'AQ.Ab8RN6...wxyz', `AQ${'a'.repeat(50)}`, `xAQ.${'a'.repeat(50)}`, `AQ.${'a'.repeat(50)} b`, `sk-${'a'.repeat(40)}`]) {
+    const r = leer(k); assert.equal(r.valor, undefined, k); assert.match(JSON.stringify(r.r), /does_not_look_like_a_key/); assert.ok(!JSON.stringify(r.r).includes(k), 'the key is not repeated');
+  }
+  for (const p of ['openai', 'anthropic', 'azure-openai', 'mistral']) assert.equal(PROVEEDORES[p].clave.test(AQ), false, p);
 });
 
 test('no system window anywhere; a Worker that still needs the holder\'s email asks for it once; the test hook yes/no', async () => {

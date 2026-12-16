@@ -9,7 +9,7 @@ async function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, crudo, segun
   try {
     const r = await fetch(url, {
       method: metodo,
-      headers: { 'user-agent': 'nonimo-mcp/0.2.9', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
+      headers: { 'user-agent': 'nonimo-mcp/0.2.10', ...(cuerpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(crudo !== undefined ? { 'content-type': 'application/octet-stream' } : {}), ...cabeceras },
       body: crudo !== undefined ? crudo : (cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined),
       redirect: 'manual',
       signal: ctl.signal,
@@ -39,7 +39,7 @@ export const panel = (gw, clave) => ({
   get: (ruta, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, cabeceras: { authorization: `Bearer ${clave}` } }),
   post: (ruta, cuerpo, o = {}) => pedir(`${gw.base}${ruta}`, { ...o, metodo: 'POST', cuerpo, cabeceras: { authorization: `Bearer ${clave}` } }),
   // (0.2.3, import_custom_terms) A document's bytes, read by the connector on this computer, straight to the person's own Gateway.
-  subir: (ruta, bytes, o = {}) => pedir(`${gw.base}${ruta}`, { segundos: 120, ...o, metodo: 'POST', crudo: bytes, cabeceras: { authorization: `Bearer ${clave}` } }),
+  subir: (ruta, bytes, o = {}) => pedir(`${gw.base}${ruta}`, { segundos: 120, ...o, metodo: 'POST', crudo: bytes, cabeceras: { ...(o.mas ?? {}), authorization: `Bearer ${clave}` } }),
 });
 
 export const salud = (gw) => pedir(`${gw.base}/health`, { segundos: 10 });

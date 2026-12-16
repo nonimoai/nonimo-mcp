@@ -16,18 +16,19 @@
 //     the Worker emails the account holder a one-time link.
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
-import { panel, api } from './red.mjs';
-import { confirmar, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, leerPendienteDeLaPagina, limpio, claveDeEnlace } from './confirmar.mjs';
+import { apiDe, API_DE_LA_REGION, gatewayDe, esProyecto, dentro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, noEsFicheroNormal, escribirSeguro, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
+import { panel, api, modelosDelGateway } from './red.mjs';
+import { confirmar, aprobadaEnLaPagina, porLaPagina, avance, olvidarAprobaciones, apuntarAprobada, cerrarAprobaciones, apuntarLoHecho, leerPendienteDeLaPagina, limpio, claveDeEnlace, acabadoEnLaPagina } from './confirmar.mjs';
+import { permisoDelEquipo, olvidarPeticionesDeEquipo, fraseDelEquipo, lenguaDelEquipo, lenguaDeLaInvitacion, deNonimo, LENGUAS_DE_LA_INVITACION } from './equipo.mjs';
 import { texto as T, idiomaDe, paraLaPersona, lenguaDe, enlaceDeSuscripcion } from './textos.mjs';
 import { leerAppDe, guardarAppDe, olvidarAppDe, nombreDeApp } from './aplicacion.mjs';
-import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme, ID_CHROME, ID_EDGE } from './despliegue.mjs';
+import { SISTEMAS, NOMBRES, ficheroReg, ficheroMobileconfig, leeme } from './despliegue.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { leerCorreoDeLaCuenta, abrirEnlace, cabe, guardarCuenta, marcasDeLaCuenta, leerCuenta, borrarCuenta, apuntarUltima, leerUltima, leerApiDeLaCuenta, iso, etiqueta, importe, moneda } from './apoyo.mjs';
 import { PLANES_DE_PAGO_ACEPTADOS, planConPrueba, codigoDelWorker, letraDelPlan, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
 
 /** (D43) The languages of the invitation email (Gateway `LENGUAS_DE_LA_INVITACION`). */
-export const LENGUAS_DE_LA_INVITACION = Object.freeze(['es', 'en', 'es-ar', 'es-uy', 'de', 'de-ch', 'fr', 'it', 'pt', 'pt-br']);
+export { LENGUAS_DE_LA_INVITACION };
 
 const LEER = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 const ESCRIBIR = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
@@ -53,7 +54,7 @@ export const DEFS_MAS = [
       variable: { type: 'string', description: 'Optional, with provider: NAME of the variable holding that key (never the key).' },
       env_file: { type: 'string', description: 'With variable: a .env inside this project. Default: .env' },
       files: { type: 'string', description: 'Optional: up to 4 file names you will change, comma-separated (shown on the page).' },
-      classic: { type: 'string', enum: ['true'], description: 'Only when the person asks for something the quick one-click link cannot do (inviting their team): "true" = the classic link with a 6-letter code. Never on your own. Linking again later WITHOUT classic replaces this full link with the quick one, which only connects and tests.' },
+      classic: { type: 'string', enum: ['true'], description: 'Only when the person asks for something the quick one-click link cannot do (managing the subscription): "true" = the classic link with a 6-letter code. Never on your own. Linking again later WITHOUT classic replaces this full link with the quick one, which only connects and tests.' },
       region: { type: 'string', enum: ['eu', 'au', 'us'], description: 'Only if the person\'s account is in Australia (au) or the United States (us) and this is not known yet.' },
       email: { type: 'string', description: 'ONLY after account_email_needed_once: the email the Gateway was created with.' } }) },
   { name: 'unlink_account', title: 'Nonimo Gateway: unlink this assistant from the account', annotations: ESCRIBIR,
@@ -103,15 +104,14 @@ export const DEFS_MAS = [
     inputSchema: obj({}) },
   { name: 'team', title: 'Nonimo Gateway: people and the browser extension', annotations: ESCRIBIR,
     description: 'The people who use the Nonimo browser extension with this Gateway (seats: 15 on Pro, 30 on Business; the Gateway enforces them). '
-      + 'invite (emails; with ONE email, alias = the person\'s name; language = theirs): asks the person first, then Nonimo emails each colleague a link to install the extension and connect (Gateway 0.1.14 or later: any work or personal address, no code in the chat). '
-      + 'If the email does not go out, offer the instructions instead: invite again with copy_instructions yes (a line for the person to pass on, shown in the chat). '
-      + 'Older Gateways (needs link_account): Nonimo emails each colleague the extension with their own line to connect, and the account holder one summary; only addresses of the holder\'s own email domain (or its subdomains); asks the person first. Linked with one click, or a holder on a personal email: no email from Nonimo; instead a seat and a ready-to-forward message per colleague (to_forward), for the person to send. Use it again for someone who has not connected yet: they get a new line. '
+      + 'invite (emails; with ONE email, alias = the person\'s name; language = only if the person asks for one): the ONLY way to add a colleague, and only with an email of the account holder\'s own company. Nonimo emails the account holder to confirm (one button, no code); after their yes each colleague gets an email with a button to install the extension. To send it again to someone who has not connected yet, invite them again. '
+      + 'If it says someone cannot be invited, show why and stop: there is no other way (no codes, no lines to forward, no other tool). '
+      + 'remove (id): the account holder confirms it the same way. '
       + 'deploy_file (system mac or windows): writes into this project, under nonimo-deploy/ (git-ignored), the file the company\'s IT person loads on every computer so Chrome and Edge install the extension already connected, with a README (Intune and Google Workspace: the README gives the values); it makes a NEW office code, so it asks the person first. '
-      + 'Also: list; add (alias) or new_code (id) → the activation code comes back for you to show the person in the chat (to hand to that colleague), never into a file; rename; remove; approve; office_code / office_code_off; require_approval / no_approval. remove and office_code ask the person first.',
-    inputSchema: obj({ action: { type: 'string', enum: ['list', 'invite', 'deploy_file', 'add', 'new_code', 'rename', 'remove', 'approve', 'office_code', 'office_code_off', 'require_approval', 'no_approval'] }, id: { type: 'string' }, alias: { type: 'string', description: 'A short name for the person (no email needed).' },
-      emails: { type: 'string', description: 'For invite: emails of colleagues, comma-separated. Up to 10 per call.' },
-      language: { type: 'string', enum: LENGUAS_DE_LA_INVITACION, description: 'For invite: the language of the email. Default: the language of this chat.' },
-      copy_instructions: { type: 'string', enum: ['yes'], description: 'For invite: no email; a ready-to-forward message per person, for the person to pass on.' },
+      + 'Also: list; rename; approve (someone who used the office code; only if the person tells you who); office_code / office_code_off (these three ask the account holder first); require_approval.',
+    inputSchema: obj({ action: { type: 'string', enum: ['list', 'invite', 'deploy_file', 'rename', 'remove', 'approve', 'office_code', 'office_code_off', 'require_approval'] }, id: { type: 'string' }, alias: { type: 'string', description: 'For invite with ONE email, or rename: the person\'s name.' },
+      emails: { type: 'string', description: 'For invite: work emails of colleagues, comma-separated. Up to 10 per call.' },
+      language: { type: 'string', enum: LENGUAS_DE_LA_INVITACION, description: 'For invite: the language of the colleague\'s email, only if the person asks for one. Default: the language of the account.' },
       system: { type: 'string', enum: SISTEMAS, description: 'For deploy_file: mac (.mobileconfig) or windows (.reg, Group Policy).' },
       cover_always: { type: 'string', enum: ['yes', 'no'], description: 'For deploy_file: cover data on paste without asking (Modo tapar_siempre). Default yes.' },
       strict: { type: 'string', enum: ['yes', 'no'], description: 'For deploy_file: without the Nonimo app, nothing unreviewed is pasted or sent (SinAppNoSeEnvia). Default no.' }, ...CODIGO_ARG }, ['action']) },
@@ -135,6 +135,27 @@ export function errorDelPanel(ctx, h, r) {
   return h.mal(ctx, codigo(e, CODIGOS), { http: r.codigo });
 }
 
+/** The Gateway keys of this folder are in, for this Gateway, and it does not refuse them (`seguro`: it said so, not only that it did not answer). */
+async function clavesPuestas(ctx, gw, clave, seguro = false) {
+  if (!clave || !leerPanel(ctx.env, gw) || gatewayDelProyecto(ctx.cwd, ctx.env).gw?.base !== gw.base) return false;
+  const r = await modelosDelGateway(gw, clave);
+  // The Gateway checks its own key first: an answer about the AI provider's key (none yet, or refused) means that it took this one.
+  const suya = r.codigo === 200 || (r.codigo === 400 && Boolean(r.json)) || ['nonimo_provider_rejected_key', 'nonimo_provider_unavailable'].includes(r.json?.error?.type);
+  return (!seguro || suya) && !/nonimo_(unauthorized|no_autorizado)|wrong_key/.test(JSON.stringify(r.json ?? {}));
+}
+/** This folder is in the middle of connecting, with a yes that covers this provider and key, and Nonimo says that its link is still good. */
+async function enlaceEnMarcha(ctx, gw, prov, clave) {
+  const testigo = leerCuenta(ctx.env, gw);
+  if (!testigo) return false;
+  const mio = { carpeta: ctx.cwd, prov, clave };
+  const sirve = aprobadaEnLaPagina(ctx.env, gw.id, 'enlazar', mio)
+    || (aprobadaEnLaPagina(ctx.env, gw.id, 'enlazar', { ...mio, repetida: true }) && await clavesPuestas(ctx, gw, leerEnv(path.join(ctx.cwd, '.env')).NONIMO_GATEWAY_KEY, true));
+  const base = sirve ? apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, gw)) : null;
+  if (!base) return false;
+  const r = await api(base).post('/v1/gwagente', { accion: 'estado', testigo_agente: testigo });
+  try { return r.codigo === 200 && gatewayDe(new URL(String(r.json?.url_base)).origin, ctx.env)?.base === gw.base; } catch { return false; }
+}
+
 /** The agent token for this project's Gateway. Bound: the file is per Gateway id and must name the same address. */
 export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
   const { gw } = h.proyecto(ctx);
@@ -146,7 +167,7 @@ export function conCuenta(ctx, h, { sinGatewayVale = true } = {}) {
   const base = apiDe(ctx.env, leerApiDeLaCuenta(ctx.env, g));   // (0.2.3) the API this account lives in (EU or AU)
   if (!base) return { r: h.mal(ctx, 'api_not_allowed') };
   const w = (accion, extra = {}) => api(base).post('/v1/gwagente', { accion, testigo_agente: testigo, ...extra });
-  return { gw: g, w, base, sinGatewayEnElProyecto: !gw, correo: leerCorreoDeLaCuenta(ctx.env, g) };
+  return { gw: g, w, base, testigo, mercado: marcasDeLaCuenta(ctx.env, g).mercado, sinGatewayEnElProyecto: !gw, correo: leerCorreoDeLaCuenta(ctx.env, g) };
 }
 /** A Worker answer that says the token is gone (expired, revoked, keys regenerated): forget it here too. */
 /** (0.2.7) What the account holder does themselves when this assistant was linked with no code (the Worker's trimmed agent token). */
@@ -227,7 +248,7 @@ export async function abrirOMandar(ctx, h, c, url, tipo, pedido) {
   if (!a.needs_email) return a;
   if (!c?.w) return { opened: false, tell_the_person: paraLaPersona(ctx, 'ab_sin_navegador') };
   const r = await c.w('mandar_enlace', pedido);
-  if (r.codigo === 200) return { opened: false, emailed_to: 'the account holder', tell_the_person: paraLaPersona(ctx, 'ab_enviado') };
+  if (r.codigo === 200 && r.json?.ok === true) return { opened: false, emailed_to: 'the account holder', tell_the_person: paraLaPersona(ctx, 'ab_enviado') };
   return { opened: false, error: W(r.json?.error ?? r.json?.motivo) === 'tope' ? 'rate_limited' : 'could_not_email_the_link', tell_the_person: paraLaPersona(ctx, 'ab_correo') };
 }
 /** The folder as the person may see it in a question: its real path, cleaned, the last 80 characters. */
@@ -386,9 +407,15 @@ export const H_MAS = {
       tell_the_person: paraLaPersona(ctx, 'la_que_gateway') });
     const env = args.region ? { ...ctx.env, NONIMO_REGION: args.region } : ctx.env;
     if (!apiDe(env, gw ? leerApiDeLaCuenta(ctx.env, gw) : null)) return h.mal(ctx, 'api_not_allowed');
-    if (!leerPendienteDeLaPagina(ctx.env, claveL(gw?.id)) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     let k = null;
     if (args.provider !== undefined && args.variable !== undefined) { k = h.leerClaveDeProveedor(ctx, { provider: args.provider, variable: args.variable, ...(args.env_file ? { env_file: args.env_file } : {}) }); if (k.r) k = null; }
+    // The same setup, asked for again (a step failed after the yes, or the assistant repeats it): the link it has is still good, so nobody is
+    // asked twice. Another folder, provider or key, the code's way, a link that no longer works, or a request already waiting: as always.
+    if (gw && !clasico && args.email === undefined && !leerPendienteDeLaPagina(ctx.env, claveL(gw.id)) && await enlaceEnMarcha(ctx, gw, args.provider ?? null, k?.huella ?? null)) {
+      return h.res(ctx, { ok: true, linked: true, already_linked: true, gateway: gw.base, confirmed_on_the_nonimo_page: true, stored: 'in your private config, not in the project',
+        next: 'install_keys (with provider + variable if the project has the provider key): already confirmed on the page, no second question.' });
+    }
+    if (!leerPendienteDeLaPagina(ctx.env, claveL(gw?.id)) && !cabe(ctx.env, 'any', 'link_account')) return h.mal(ctx, 'rate_limited_here', { tell_the_person: paraLaPersona(ctx, 'err_rate_limited_here') });
     const p = await porLaPagina({ ...ctx, env }, { clave: claveL(gw?.id), clasico, gw, correo, op: 'conectar', proveedor: args.provider ?? null, claveEnProyecto: Boolean(k), cambia: typeof args.files === 'string' ? args.files.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 4) : [],
       resumen: null }, (o, e) => h.res(ctx, o, e));
     if (!p.si) return p.r;
@@ -413,7 +440,7 @@ export const H_MAS = {
     }
     guardarCuenta(ctx.env, gwT, testigo, p.caduca, correo, base, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
     apuntarUltima(ctx.env, gwT, ctx.cwd);
-    if (p.si && p.dispositivo) apuntarAprobada(ctx.env, gwT.id, 'conectar', null, p.dispositivo, base, { sinCodigo: p.sinCodigo === true, pegarClave: p.pegarClave === true });
+    if (p.si && p.dispositivo) { cerrarAprobaciones(ctx.env, gwT.id, ctx.cwd); apuntarAprobada(ctx.env, gwT.id, 'conectar', args.provider ?? null, p.dispositivo, base, { sinCodigo: p.sinCodigo === true, pegarClave: p.pegarClave === true, carpeta: ctx.cwd, clave: k?.huella ?? null }); }
     return h.res(ctx, { ok: true, linked: true, gateway: gwT.base, confirmed_on_the_nonimo_page: p.si === true, valid_until: iso(new Date(Number(p.caduca) || Date.now()).toISOString()), stored: 'in your private config, not in the project',
       next: p.si ? (delProyecto ? 'install_keys (with provider + variable if the project has the provider key): already confirmed on the page, no second question.' : 'install_keys puts the keys in this project (already confirmed on the page).')
         : 'Linked. The next sensitive step asks for one confirmation on the Nonimo page.' });
@@ -424,7 +451,8 @@ export const H_MAS = {
     if (c.r) return c.r;
     const r = await c.w('revocar');
     borrarCuenta(ctx.env, c.gw);
-    return h.res(ctx, { ok: true, unlinked: true, revoked_at_nonimo: r.codigo === 200, gateway: c.gw.base });
+    olvidarAprobaciones(ctx.env, c.gw.id); olvidarPeticionesDeEquipo(ctx.env, c.gw.id);   // no yes given before outlives the link
+    return h.res(ctx, { ok: true, unlinked: true, revoked_at_nonimo: r.codigo === 200 && r.json?.ok === true, gateway: c.gw.base });
   },
 
   async install_keys(ctx, args, h) {
@@ -458,7 +486,12 @@ export const H_MAS = {
     const yaTenia = leerAppDe(ctx.env, c.gw, ctx.cwd);
     const pregunta = [k ? T(ctx.env, 'install_keys_prov', { ...base, prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen }) : T(ctx.env, 'install_keys', base),
       yaTenia ? T(ctx.env, 'install_keys_rota', { nombre: yaTenia.nombre || yaTenia.id }) : null].filter(Boolean).join(' ');
-    const conf = await confirmar(ctx, 'install_keys', args, pregunta,
+    // The same setup, called again (the person has just saved their key, or the assistant repeats the step): the keys of this folder are already in and
+    // they work, so nothing is renewed and nobody is asked again; it goes on with the provider key.
+    const enMarcha = aprobadaEnLaPagina(ctx.env, c.gw.id, 'conectar', { carpeta: ctx.cwd, prov: k?.prov, clave: k?.huella, repetida: true });
+    const puesta = enMarcha && !cambia ? leerEnv(path.join(ctx.cwd, '.env')).NONIMO_GATEWAY_KEY : null;
+    const siguen = Boolean(puesta) && await clavesPuestas(ctx, c.gw, puesta);
+    const conf = siguen ? { si: true, via: 'nonimo_page', ...(k && !enMarcha.clave ? { claveSinNombrar: true } : {}) } : await confirmar(ctx, 'install_keys', args, pregunta,
       { gw: c.gw.base, op: 'conectar', ...(k ? { p: k.prov, v: k.huella, enProyecto: k.origen !== 'environment' } : {}), ...(yaTenia ? { rota: yaTenia.id } : {}) }, (o, e) => h.res(ctx, o, e));
     if (!conf.si) return conf.r;
     if (!cabe(ctx.env, c.gw.id, 'install_keys')) return h.mal(ctx, 'rate_limited_here');
@@ -507,7 +540,8 @@ export const H_MAS = {
     const pa = panel(c.gw, pk);
     let claveApp = null; let porQueNoApp = null; let nombreApp = null; let rotada = false; let anteriorHasta = null;
     const claveDeLaRespuesta = (ap) => { const x = String(ap.json?.clave ?? ''); ctx.secretos.apuntar(x); return /^nmo_[0-9a-f]{40}$/.test(x) ? x : null; };
-    if (yaTenia) {
+    if (siguen) claveApp = puesta;
+    else if (yaTenia) {
       const ro = await pa.post('/api/aplicaciones', { accion: 'rotar', id: yaTenia.id, confirmar: true });
       if (ro.codigo === 200 && claveDeLaRespuesta(ro)) {
         claveApp = claveDeLaRespuesta(ro); nombreApp = String(ro.json?.nombre ?? yaTenia.nombre); rotada = true;
@@ -528,14 +562,15 @@ export const H_MAS = {
     }
     if (!claveApp && !acceso) { const x = await clavesDeNonimo(); if (x) return x; }
     const clave = claveApp ?? acceso;
-    escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: c.gw.base, NONIMO_GATEWAY_KEY: clave });
+    if (!siguen) escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: c.gw.base, NONIMO_GATEWAY_KEY: clave });
     const gi = asegurarGitignore(ctx.cwd);
     const donde = guardarPanel(ctx.env, c.gw, pk);
+    apuntarLoHecho(ctx.env, c.gw.id, ctx.cwd, { puestas: true });   // the same folder again would renew its key: that is a new yes
     // Bind the account to this project's Gateway now that it has one.
     if (deNonimo) await c.w('claves_guardadas');
     // (0.2.5, B-02) No «step 1 done» on the Nonimo page for the NONIMO_ keys: step 1 is the provider key in the Gateway (below, or conectar).
-    const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(clave)})`], gitignore: gi, panel_key_saved_in: donde,
-      app_key: claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true, previous_key_works_until: anteriorHasta ? new Date(anteriorHasta).toISOString() : null } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' },
+    const hecho = { ok: true, confirmed_by: conf.via, gateway: c.gw.base, env_file: '.env', wrote: siguen ? [] : ['NONIMO_GATEWAY_URL', `NONIMO_GATEWAY_KEY (${final(clave)})`], gitignore: gi, panel_key_saved_in: donde,
+      app_key: siguen ? { name: yaTenia?.nombre, created: false, kept: true } : claveApp ? { name: nombreApp, created: !rotada, ...(rotada ? { rotated: true, previous_key_works_until: anteriorHasta ? new Date(anteriorHasta).toISOString() : null } : {}) } : { created: false, reason: porQueNoApp, using: 'the_main_access_key' },
       // (0.2.5, segunda revisión) After a rotation, when the previous key of this project stops working (local time), for a server or a deployment.
       ...(rotada ? { tell_the_person: paraLaPersona(ctx, anteriorHasta ? 'rot_reconexion' : 'rot_reconexion_ya', { hora: horaLocal(anteriorHasta) }) } : {}) };
     // (0.2.5, Antigravity 2) No provider key in the project: the SAME guided wait as conectar (herramientas.mjs `esperarLaClave`).
@@ -553,8 +588,13 @@ export const H_MAS = {
     const a = await p.get('/api/ajustes');
     if (a.codigo !== 200) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: a.codigo === 401 ? 'panel_key_rejected' : 'gateway_unreachable' }, next: 'set_provider_key (the Gateway keys are saved), then test.' });
     if (!h.servidos(a.json).includes(k.prov)) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'provider_not_served_by_this_gateway', served: h.servidos(a.json) }, next: `gateway_action add_provider ${k.prov}, then set_provider_key. Nothing was sent to the Gateway for ${k.prov}.` });
+    // The yes was given before this key was named, and the Gateway already has one of that provider: replacing it is a question of its own.
+    if (conf.claveSinNombrar && h.proveedoresDe(a.json).find((x) => x.id === k.prov)?.clave) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: 'the_gateway_already_has_a_key' },
+      next: `test with ${k.prov}: the Gateway already has a key and it stays. Only if the person wants to replace it with the one in this project: change_provider_key (it asks them once).` });
+    apuntarLoHecho(ctx.env, c.gw.id, ctx.cwd, { prov: k.prov, clave: k.huella });
     const m = await h.mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: false, error: m.error, http: m.http }, next: 'set_provider_key, then test.' });
+    apuntarLoHecho(ctx.env, c.gw.id, ctx.cwd, { prov: k.prov, clave: k.huella, dentro: true });
     await avance(ctx, c.gw, { hechos: 1, clavePuesta: true });   // (0.2.5) the provider key is really in the Gateway now
     return h.res(ctx, { ...hecho, provider_key: { provider: k.prov, sent: true, key_in_gateway: true, provider_check: m.check },
       next: 'test with this provider. Only when it passes, change the app\'s code (connect_project says how), then finish_connection.' });
@@ -639,7 +679,7 @@ export const H_MAS = {
     for (const k of ['provider', 'providers', 'azure_resource', 'claude', 'bedrock_region', 'eu_only']) if (args[k] !== undefined && !['add_provider', 'remove_provider', 'set_providers'].includes(accion)) return h.mal(ctx, 'argument_only_for_provider_actions', { argument: k });
     if (accion === 'keep') {
       const r = await c.w('mantener');
-      return r.codigo === 200 ? h.res(ctx, { ok: true, kept: true, ...vistaDelAlojado(r.json) }) : errorDeCuenta(ctx, h, c.gw, r);
+      return r.codigo === 200 && r.json?.ok === true ? h.res(ctx, { ok: true, kept: true, ...vistaDelAlojado(r.json) }) : errorDeCuenta(ctx, h, c.gw, r);
     }
     let destino; let texto;
     if (['add_provider', 'remove_provider', 'set_providers'].includes(accion)) {
@@ -913,7 +953,11 @@ export const H_MAS = {
     const alias = args.alias === undefined ? undefined : etiqueta(args.alias);
     if (args.alias !== undefined && !alias) return h.mal(ctx, 'bad_alias', { hint: 'Letters, digits, spaces, . _ - ; up to 40.' });
     if (accion !== 'invite' && args.emails !== undefined) return h.mal(ctx, 'emails_only_for_invite');
-    for (const x of ['language', 'copy_instructions']) if (accion !== 'invite' && args[x] !== undefined) return h.mal(ctx, `${x}_only_for_invite`);
+    if (accion !== 'invite' && args.language !== undefined) return h.mal(ctx, 'language_only_for_invite');
+    // (INVITAR-EQUIPO-15DIC) Gone, and answered for an assistant that still remembers them: a colleague is invited with their email, never with a
+    // code in the chat; and whoever uses the office code waits for a yes that only a person can switch off, in the panel.
+    if (accion === 'add' || accion === 'new_code') return h.res(ctx, { ok: false, needs: 'work_email', tell_the_person: fraseDelEquipo(ctx, k.gw, 'inv_con_correo'), next: 'Show tell_the_person. When they give the email, call team with action invite. Never a code or a line to pass on.' });
+    if (accion === 'no_approval') return h.res(ctx, { ok: false, error: 'only_in_the_panel', tell_the_person: fraseDelEquipo(ctx, k.gw, 'inv_visto_bueno'), next: 'Show tell_the_person. If they want, call open_panel.' });
     if (accion !== 'deploy_file') for (const x of ['system', 'cover_always', 'strict']) if (args[x] !== undefined) return h.mal(ctx, `${x}_only_for_deploy_file`);
     if (accion === 'list') {
       const r = await k.p.get('/api/personas');
@@ -925,35 +969,32 @@ export const H_MAS = {
     }
     if (accion === 'invite') return invitar(ctx, args, h, k);
     if (accion === 'deploy_file') return ficheroParaInformatica(ctx, args, h, k);
-    const necesita = { add: ['alias'], new_code: ['id'], rename: ['id', 'alias'], remove: ['id'], approve: ['id'] }[accion] ?? [];
+    if (accion === 'remove') return quitar(ctx, args, h, k, id);
+    const necesita = { rename: ['id', 'alias'], approve: ['id'] }[accion] ?? [];
     for (const x of necesita) if ((x === 'id' ? id : alias) === undefined) return h.mal(ctx, `${x}_required`);
-    // (D35, H2) add and new_code give out a line that connects an extension to this Gateway: the person says yes on the Nonimo page first.
-    if (['remove', 'office_code', 'add', 'new_code'].includes(accion)) {
-      const clave = { remove: 'team_remove', office_code: 'team_office', add: 'team_add', new_code: 'team_new_code' }[accion];
-      const conf = await confirmar(ctx, 'team', args, T(ctx.env, clave, { id, nombre: alias ?? id, gw: k.gw.base }),
-        { gw: k.gw.base, id: id ?? alias }, (o, e) => h.res(ctx, o, e));
+    let conf = null;
+    if (['office_code', 'office_code_off', 'approve'].includes(accion)) {
+      conf = await confirmar(ctx, 'team', args, accion === 'office_code' ? T(ctx.env, 'team_office', { gw: k.gw.base }) : T(lenguaDe(ctx), accion === 'approve' ? 'cod_op_aprobar_persona' : 'cod_op_apagar_oficina'), { gw: k.gw.base }, (o, e) => h.res(ctx, o, e));
       if (!conf.si) return conf.r;
     }
     if (!cabe(ctx.env, k.gw.id, 'team_change')) return h.mal(ctx, 'rate_limited_here');
     const [ruta, cuerpo] = {
-      add: ['/api/personas/alta', { alias }], new_code: ['/api/personas/codigo', { id }], rename: ['/api/personas/renombrar', { id, alias }],
-      remove: ['/api/personas/baja', { id }], approve: ['/api/personas/aprobar', { id }], office_code: ['/api/personas/oficina', { accion: 'crear' }],
+      rename: ['/api/personas/renombrar', { id, alias }], approve: ['/api/personas/aprobar', { id }], office_code: ['/api/personas/oficina', { accion: 'crear' }],
       office_code_off: ['/api/personas/oficina', { accion: 'apagar' }], require_approval: ['/api/personas/oficina', { accion: 'visto_bueno', pide: true }],
-      no_approval: ['/api/personas/oficina', { accion: 'visto_bueno', pide: false }],
     }[accion] ?? [];
     if (!ruta) return h.mal(ctx, 'bad_action');
     const r = await k.p.post(ruta, cuerpo);
     if (r.codigo !== 200) return h.mal(ctx, codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias']), { http: r.codigo });
     if (typeof r.json?.codigo === 'string') {
-      // (0.2.3, no system windows) An activation code is a credential for ONE extension seat: it goes in the chat for the admin to hand over
-      // (the same as the Gateway panel shows it). It only connects a browser extension to THIS Gateway, uses one seat, and the admin can
-      // remove that person (team remove) at any time. Never written to a file.
+      // The office code only: for the IT person, and whoever uses it waits for a yes in the panel. In the chat for the admin, never in a file.
       const c = String(r.json.codigo);
-      if (!/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
-      return h.res(ctx, { ok: true, action: accion, code_to_give: c, for: accion === 'office_code' ? 'the people in this office' : (alias ?? id),
-        tell_the_person: limpio(T(ctx.env, accion === 'office_code' ? 'code_office' : 'code_team', { codigo: c, nombre: alias ?? id })),
+      if (accion !== 'office_code' || !/^[A-Za-z0-9-]{4,60}$/.test(c)) return h.mal(ctx, 'unexpected_response');
+      await acabadoEnLaPagina(conf);
+      return h.res(ctx, { ok: true, action: accion, code_to_give: c, for: 'the people in this office',
+        tell_the_person: limpio(T(ctx.env, 'code_office', { codigo: c })),
         never: 'Show it only to the person in this chat. Do not paste it into any file, ticket, email or other tool.' });
     }
+    if (conf) await acabadoEnLaPagina(conf);
     return h.res(ctx, { ok: true, action: accion });
   },
 };
@@ -972,107 +1013,29 @@ export function correoDe(q) {
   const c = String(q?.correo ?? '').trim().toLowerCase();
   return (c.length <= 254 && RE_CORREO.test(c) ? c : null) ?? correoDeAlias(q?.alias);
 }
-const LENGUA_DEL_CHAT = { 'es-vos': 'es-ar' };
 /** (D43) Why an email did not go out, as the Gateway says it (`panel_mas::invitar_persona`). */
-const MOTIVOS_DEL_GATEWAY = ['too_many_attempts', 'bad_email', 'not_sent', 'not_available', 'no_portal', 'nonimo_unreachable', 'no_plan', 'refused'];
+const MOTIVOS_DEL_GATEWAY = ['too_many_attempts', 'bad_email', 'not_sent', 'not_available', 'no_portal', 'nonimo_unreachable', 'no_plan', 'refused', 'other_domain', 'personal_owner', 'needs_email'];
+
+/** One run at a time for the same people: an assistant that calls again while the first run is still sending gets the SAME answer, not a second email. */
+const enCurso = new Map();
+async function deUnaEnUna(clave, hacer) {
+  if (enCurso.has(clave)) return enCurso.get(clave);
+  const p = hacer(); enCurso.set(clave, p);
+  try { return await p; } finally { enCurso.delete(clave); }
+}
+const idBueno = (x) => /^[A-Za-z0-9_-]{1,64}$/.test(String(x ?? ''));
+const cuentaDelEquipo = (ctx, h, k) => {
+  const c = conCuenta(ctx, h, { sinGatewayVale: false }); if (c.r) return c;
+  return c.gw.base === k.gw.base ? c : { r: h.mal(ctx, 'account_is_for_another_gateway') };
+};
+const pedirPermiso = (ctx, h, c, o) => permisoDelEquipo(ctx, { gw: c.gw, w: { testigo: c.testigo }, base: c.base, ...o }, (x, e) => h.res(ctx, x, e), (r) => errorDeCuenta(ctx, h, c.gw, { ...r, json: { error: 'enlace_caducado' } }));
+/** Nonimo's own sentence for this moment («Invitation sent to {quien}»), with the people in it. */
+const conQuien = (t, quien) => deNonimo(String(t ?? '').replaceAll('{quien}', quien));
+const juntos = (xs, lengua) => { try { return new Intl.ListFormat(lengua || 'en', { type: 'conjunction' }).format(xs); } catch { return xs.join(', '); } };
 
 /**
- * 👥 (D43, Gateway 0.1.14) invite through the Gateway: the person says yes on the Nonimo page, then for each address the Gateway makes the seat
- * (or a new line for one not connected yet) and asks Nonimo to email it: a one-time link, the code NOT in the email. The code never comes back
- * here: if the email does not go out, the way on is «copy instructions» (copy_instructions yes), which the person asks for.
- * Returns null when the Gateway is older (no /api/personas/invitar): the caller goes the old way.
- */
-async function invitarPorElGateway(ctx, args, h, k, correosPedidos) {
-  let correos = correosPedidos;
-  const sonda = await k.p.get('/api/personas/invitar');
-  if (sonda.codigo !== 405) return null;   // a POST-only route answers GET with 405; an older Gateway has no such route
-  const l = lenguaDe(ctx);
-  // (D43, Joaquín) From the assistant, only addresses of the account holder's own domain; the panel takes any address. The Worker says
-  // which (`invitar_comprobar`). Any other address: never a bare no, the panel's People, where it works (D42).
-  const cu = conCuenta(ctx, h, { sinGatewayVale: false }); if (cu.r) return cu.r;
-  if (cu.gw.base !== k.gw.base) return h.mal(ctx, 'account_is_for_another_gateway');
-  if (sinCodigoAqui(ctx, cu.gw)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
-  const pre = await cu.w('invitar_comprobar', { correos });
-  if (pre.codigo === 403 && W(pre.json?.error ?? pre.json?.motivo ?? pre.error) === 'necesita_correo_del_titular') return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
-  if (pre.codigo !== 200) return errorDeCuenta(ctx, h, cu.gw, pre);
-  const deDominio = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map(String).filter((x) => correos.includes(x));
-  const rechazados = correos.filter((x) => !deDominio.includes(x)).map((x) => {
-    const m = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).find((y) => String(y?.correo) === x);
-    return { email: x, reason: MOTIVO_VISIBLE[codigo(m?.motivo, MOTIVOS_INVITAR)] ?? 'other' };
-  });
-  const alPanel = rechazados.filter((x) => ['not_your_email_domain', 'account_holder_uses_a_personal_email'].includes(x.reason)).map((x) => x.email);
-  const paraElPanel = alPanel.length ? T(l, 'eq_inv_al_panel', { quien: alPanel.map((x) => (correos.length === 1 && args.alias !== undefined ? `${etiqueta(args.alias)} (${x})` : x)).join(', ') }) : null;
-  if (!deDominio.length) {
-    return h.res(ctx, { ok: false, invited: [], skipped: rechazados, ...(alPanel.length ? { invite_in_the_panel: alPanel } : {}),
-      tell_the_person: [paraElPanel, rechazados.length > alPanel.length ? T(l, 'eq_inv_nadie') : null].filter(Boolean).join(' '),
-      next: alPanel.length ? 'Show tell_the_person as it is, then call open_panel: the person invites them in People and extension, where any address works. Never send anything yourself.' : 'Show tell_the_person as it is.' });
-  }
-  correos = deDominio;
-  const nombre = correos.length === 1 && args.alias !== undefined ? etiqueta(args.alias) : null;
-  const quienEs = (x) => (nombre ? `${nombre} (${x})` : x);
-  const quien = correos.map(quienEs).join(', ');
-  const idioma = LENGUAS_DE_LA_INVITACION.includes(args.language) ? args.language : (() => { const i = idiomaDe(l); const x = LENGUA_DEL_CHAT[i] ?? i; return LENGUAS_DE_LA_INVITACION.includes(x) ? x : 'en'; })();
-  const conf = await confirmar(ctx, 'team', { ...args, emails: correos }, T(ctx.env, 'team_invite_gw', { quien, gw: k.gw.base }),
-    { gw: k.gw.base, validos: correos, dile: T(l, 'eq_inv_confirma', { quien }) }, (o, e) => h.res(ctx, o, e));
-  if (!conf.si) return conf.r;
-  const L = await k.p.get('/api/personas');
-  if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
-  const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];
-  const invited = [], skipped = [...rechazados], noSalio = [];
-  for (const x of correos) {
-    const ya = gente.find((q) => correoDe(q) === x);
-    if (ya && (ya.estado === 'connected' || ya.estado === 'waiting')) { skipped.push({ email: x, reason: ya.estado === 'connected' ? 'already_connected' : 'waiting_for_approval' }); continue; }
-    if (!cabe(ctx.env, k.gw.id, 'team_change')) { skipped.push({ email: x, reason: 'rate_limited_here' }); continue; }
-    const conId = ya && /^[A-Za-z0-9_-]{1,64}$/.test(String(ya.id));
-    const r = await k.p.post('/api/personas/invitar', { correo: x, idioma, ...(conId ? { id: ya.id } : { alias: nombre ?? x }) });   // eslint-disable-line no-await-in-loop
-    if (typeof r.json?.codigo === 'string') ctx.secretos.apuntar(r.json.codigo);   // never shown: only so no log can carry it
-    if (r.codigo === 404 && !invited.length && !noSalio.length && x === correos[0] && !conId) return null;
-    if (r.codigo !== 200) {
-      const e = codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias', 'bad_email', 'already_connected']);
-      skipped.push({ email: x, reason: e === 'seats_full' ? 'no_seats_left' : e });
-      if (e === 'seats_full') { for (const y of correos.slice(correos.indexOf(x) + 1)) skipped.push({ email: y, reason: 'no_seats_left' }); break; }
-      continue;
-    }
-    if (r.json?.enviado === true) { invited.push(x); continue; }
-    noSalio.push({ email: x, reason: codigo(r.json?.motivo, MOTIVOS_DEL_GATEWAY) ?? 'refused' });
-    // A seat made now whose email did not go out is given back (like the old way): «copy instructions» then makes it again, by email.
-    if (!conId && /^[A-Za-z0-9_-]{1,64}$/.test(String(r.json?.id))) await k.p.post('/api/personas/baja', { id: r.json.id }).catch(() => null);   // eslint-disable-line no-await-in-loop
-  }
-  const porque = (m) => T(l, m === 'too_many_attempts' ? 'eq_porque_tope' : (m === 'bad_email' ? 'eq_porque_correo' : 'eq_porque_otro'));
-  return h.res(ctx, { ok: invited.length > 0, invited, not_sent: noSalio, skipped, email_has_no_code: true,
-    tell_the_person: [
-      invited.length ? T(l, 'eq_inv_hecho', { quien: invited.map(quienEs).join(', ') }) : null,
-      ...noSalio.map((f) => T(l, 'eq_inv_no_salio', { quien: quienEs(f.email), porque: porque(f.reason) })),
-      paraElPanel,
-      await sinPuestos(l, k, skipped, quienEs),
-      !invited.length && !noSalio.length && !paraElPanel && !skipped.some((x) => x.reason === 'no_seats_left') ? T(l, 'eq_inv_nadie') : null,
-    ].filter(Boolean).join(' '),
-    ...(alPanel.length ? { invite_in_the_panel: alPanel } : {}),
-    next: [noSalio.length ? 'If the person wants the instructions, call team invite again with the emails in not_sent and copy_instructions yes.' : null,
-      alPanel.length ? 'For invite_in_the_panel: call open_panel; the person invites them in People and extension.' : null,
-      'Show tell_the_person as it is. Never send anything yourself. To see who has connected: team list.'].filter(Boolean).join(' ') });
-}
-
-/** (D43) No seats left: «No seats left (15 of 15)» and the way on (remove someone, or a bigger plan). Null when that did not happen. */
-async function sinPuestos(l, k, skipped, quienEs = (x) => x) {
-  const sin = skipped.filter((x) => x.reason === 'no_seats_left' && x.email);
-  if (!sin.length) return null;
-  const L = await k.p.get('/api/personas').catch(() => ({}));
-  const tope = Number(L.json?.tope), usadas = (Array.isArray(L.json?.personas) ? L.json.personas : []).filter((q) => q?.estado !== 'waiting').length;
-  const cuenta = L.codigo === 200 && Number.isInteger(tope) && tope >= 1 ? { usadas: Math.min(usadas, tope), total: tope } : null;
-  return T(l, cuenta ? 'eq_sin_puestos' : 'eq_sin_puestos_n', { ...(cuenta ?? {}), quien: sin.map((x) => quienEs(x.email)).join(', ') });
-}
-
-/** What the Worker may answer per address (nonimo-web `gw-invitar.js`). */
-const MOTIVOS_INVITAR = ['correo_no_valido', 'es_el_titular', 'otro_dominio', 'repetido', 'ya_invitado_hoy', 'demasiadas_esta_semana', 'tope', 'no_se_pudo_mandar', 'titular_correo_personal'];
-const MOTIVO_VISIBLE = { correo_no_valido: 'not_a_valid_work_email', es_el_titular: 'is_the_account_holder', otro_dominio: 'not_your_email_domain', repetido: 'repeated',
-  ya_invitado_hoy: 'already_invited_today', demasiadas_esta_semana: 'too_many_invitations_this_week', tope: 'rate_limited', no_se_pudo_mandar: 'email_not_sent',
-  titular_correo_personal: 'account_holder_uses_a_personal_email' };
-
-/**
- * 👥 invite: Worker check (domain, caps) → for each address, a seat and a code in the Gateway (add, or new_code if already invited and not
- * connected) → the Worker emails each one their line and the holder ONE summary. Codes pass through this process only, like add's window:
- * never the chat, never a file. A seat whose email did not go out is given back (remove).
+ * 👥 (INVITAR-EQUIPO-15DIC) invite, the ONLY way: Nonimo checks the emails and asks the account holder (equipo.mjs); with their yes, the Gateway
+ * makes each seat and Nonimo sends each email. No code, no line and no other road, whatever goes wrong.
  */
 async function invitar(ctx, args, h, k) {
   if (args.id !== undefined) return h.mal(ctx, 'invite_takes_only_emails');
@@ -1084,115 +1047,79 @@ async function invitar(ctx, args, h, k) {
   // (D43) alias = the person's name, only with ONE email (the email itself names the rest).
   if (args.alias !== undefined && correos.length !== 1) return h.mal(ctx, 'alias_only_with_one_email', { hint: 'Invite one person at a time to give their name.' });
   if (args.language !== undefined && !LENGUAS_DE_LA_INVITACION.includes(args.language)) return h.mal(ctx, 'bad_language', { hint: `One of: ${LENGUAS_DE_LA_INVITACION.join(', ')}.` });
-  if (args.copy_instructions !== undefined && args.copy_instructions !== 'yes') return h.mal(ctx, 'bad_copy_instructions');
-  // The person asked for the instructions to pass on themselves: no email, a line per person in the chat (like team add).
-  if (args.copy_instructions === 'yes') return invitarParaReenviar(ctx, args, h, k, correos, 'asked_for_instructions');
-  const nuevo = await invitarPorElGateway(ctx, args, h, k, correos);
-  if (nuevo) return nuevo;
-  const c = conCuenta(ctx, h, { sinGatewayVale: false }); if (c.r) return c.r;
-  if (c.gw.base !== k.gw.base) return h.mal(ctx, 'account_is_for_another_gateway');
-  // (EXTENSION-CLIENTE-NUEVO-14DIC, D28) Linked with ONE click: Nonimo does not email anyone with that link (the Worker refuses `invitar`), but this
-  // computer already holds the Gateway's panel key, which can add seats (team add): a seat and a ready-to-forward message per colleague, sent by
-  // the person. Nothing goes out from Nonimo, and the Worker is never asked.
-  if (sinCodigoAqui(ctx, c.gw)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
-  const pre = await c.w('invitar_comprobar', { correos });
-  // (D42) The Worker says «only the account holder» (a one-click link this computer did not know about): never a bare no, the forward path.
-  const soloTitular = (r) => r.codigo === 403 && W(r.json?.error ?? r.json?.motivo ?? r.error) === 'necesita_correo_del_titular';
-  if (soloTitular(pre)) return invitarParaReenviar(ctx, args, h, k, correos, 'one_click_link');
-  if (pre.codigo !== 200) return errorDeCuenta(ctx, h, c.gw, pre);
-  const validos = (Array.isArray(pre.json?.validos) ? pre.json.validos : []).map((x) => String(x)).filter((x) => correos.includes(x));
-  const skipped = (Array.isArray(pre.json?.rechazados) ? pre.json.rechazados : []).map((x) => ({ email: correos.includes(String(x?.correo)) ? x.correo : null, reason: MOTIVO_VISIBLE[codigo(x?.motivo, MOTIVOS_INVITAR)] ?? 'other' }));
-  // An account holder on gmail/outlook/icloud…: "their domain" would be half the world, so the Worker invites nobody by email. `add` still works.
-  // (EXTENSION-CLIENTE-NUEVO-14DIC) The same ready-to-forward messages instead of «use team add».
-  if (skipped.some((x) => x.reason === 'account_holder_uses_a_personal_email')) return invitarParaReenviar(ctx, args, h, k, correos, 'account_holder_uses_a_personal_email');
-  // (D42) Another domain: never a bare no. The ready-to-forward message (copy_instructions yes) or People in the panel.
-  const ajenos = skipped.filter((x) => x.email && x.reason === 'not_your_email_domain').map((x) => x.email);
-  if (!validos.length) return h.res(ctx, { ok: false, invited: [], skipped, ...(ajenos.length ? { tell_the_person: T(lenguaDe(ctx), 'eq_inv_al_panel_viejo', { quien: ajenos.join(', ') }) } : {}),
-    next: ajenos.length ? 'Show tell_the_person as it is. If the person wants the message to forward, call team invite again with those emails and copy_instructions yes; or open_panel.' : 'Nobody could be invited. Only work emails of the account holder\'s own domain.' });
-  const conf = await confirmar(ctx, 'team', { ...args, emails: validos }, T(ctx.env, 'team_invite', { n: validos.length, correos: validos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos }, (o, e) => h.res(ctx, o, e));
-  if (!conf.si) return conf.r;
+  return deUnaEnUna(`${k.gw.id}|invitar|${[...correos].sort().join()}`, () => invitarConPermiso(ctx, args, h, k, correos));
+}
+async function invitarConPermiso(ctx, args, h, k, correos) {
+  const c = cuentaDelEquipo(ctx, h, k); if (c.r) return c.r;
+  const dile = (clave, vars) => fraseDelEquipo(ctx, k.gw, clave, vars);
+  // Nothing is asked of the holder if this Gateway cannot do it: a POST-only route answers GET with 405; before 0.1.14 there is no such route.
+  const sonda = await k.p.get('/api/personas/invitar');
+  if (sonda.codigo === 401 || sonda.codigo === 0 || sonda.codigo >= 500) return errorDelPanel(ctx, h, sonda);
+  if (sonda.codigo !== 405) return h.res(ctx, { ok: false, error: 'gateway_needs_update', tell_the_person: fraseDelEquipo(ctx, k.gw, 'inv_actualiza'), next: 'Show tell_the_person as it is. If the person agrees, gateway_action update; then invite again. There is no other way to invite with this version.' });
   const L = await k.p.get('/api/personas');
   if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
-  const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];
-  const deCorreo = (x) => gente.find((q) => correoDe(q) === x);
-  const invitaciones = [];
-  const nuevos = new Map();   // email → id of a seat created now (given back if the email does not go out)
-  for (const x of validos) {
-    const ya = deCorreo(x);
-    if (ya && (ya.estado === 'connected' || ya.estado === 'waiting')) { skipped.push({ email: x, reason: ya.estado === 'connected' ? 'already_connected' : 'waiting_for_approval' }); continue; }
-    if (!cabe(ctx.env, k.gw.id, 'team_change')) { skipped.push({ email: x, reason: 'rate_limited_here' }); continue; }
-    /* eslint-disable no-await-in-loop */
-    const r = ya && /^[A-Za-z0-9_-]{1,64}$/.test(String(ya.id)) ? await k.p.post('/api/personas/codigo', { id: ya.id }) : await k.p.post('/api/personas/alta', { alias: x });
-    if (r.codigo !== 200 || typeof r.json?.codigo !== 'string') {
-      const e = codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias']);
-      skipped.push({ email: x, reason: e === 'seats_full' ? 'no_seats_left' : e });
-      if (e === 'seats_full') { for (const y of validos.slice(validos.indexOf(x) + 1)) skipped.push({ email: y, reason: 'no_seats_left' }); break; }
-      continue;
-    }
-    ctx.secretos.apuntar(r.json.codigo);
-    invitaciones.push({ correo: x, codigo: r.json.codigo });
-    if (!ya) nuevos.set(x, null);
-    /* eslint-enable no-await-in-loop */
+  const gente = Array.isArray(L.json?.personas) ? L.json.personas : [], de = (x) => gente.find((q) => correoDe(q) === x);
+  // Those who are in already are never asked about again, and a full Gateway is said BEFORE bothering the holder.
+  const dentro = correos.filter((x) => de(x)?.estado === 'connected'), esperan = correos.filter((x) => de(x)?.estado === 'waiting'), faltan = correos.filter((x) => !dentro.includes(x) && !esperan.includes(x));
+  const yaEstan = [dentro.length ? dile('inv_ya', { quien: juntos(dentro, c.mercado) }) : null, esperan.length ? dile('inv_ya_espera', { quien: juntos(esperan, c.mercado) }) : null];
+  const skipped = [...dentro.map((x) => ({ email: x, reason: 'already_connected' })), ...esperan.map((x) => ({ email: x, reason: 'waiting_for_approval' }))];
+  if (!faltan.length) return h.res(ctx, { ok: false, invited: [], skipped, tell_the_person: [...yaEstan].filter(Boolean).join(' ') });
+  const tope = Number(L.json?.tope), usadas = gente.filter((q) => q?.estado !== 'waiting').length, nuevas = faltan.filter((x) => !de(x)).length;
+  if (Number.isInteger(tope) && tope >= 1 && usadas + nuevas > tope) return h.res(ctx, { ok: false, error: 'no_seats_left', seats: { used: Math.min(usadas, tope), of: tope }, invited: [],
+    tell_the_person: T(lenguaDelEquipo(ctx, k.gw), 'eq_sin_puestos', { usadas: Math.min(usadas, tope), total: tope, quien: juntos(faltan, c.mercado) }) });
+  const nombre = correos.length === 1 && args.alias !== undefined ? etiqueta(args.alias) : null;
+  const P = await pedirPermiso(ctx, h, c, { modo: 'invitar', ids: faltan, gente: faltan.map((x) => ({ correo: x, ...(nombre ? { nombre } : {}) })) });
+  if (P.viejo) return h.res(ctx, { ok: false, error: 'invite_from_the_panel', tell_the_person: fraseDelEquipo(ctx, k.gw, 'inv_panel'), next: 'Show tell_the_person as it is. If the person agrees, call open_panel. Never send anything yourself.' });
+  if (!P.si) return P.r;
+  // From here on, ONLY the people Nonimo says the holder approved.
+  const idioma = lenguaDeLaInvitacion(args.language, P.lengua, ctx.env), quien = (p) => (p.nombre ? `${p.nombre} (${p.correo})` : p.correo);
+  const bien = [], mal = [];
+  for (const [i, p] of P.personas.entries()) {
+    const x = String(p?.correo ?? ''), ya = de(x);
+    if (!RE_CORREO.test(x) || !faltan.includes(x)) { mal.push({ i, p, por: 'other' }); continue; }
+    if (mal.some((m) => m.por === 'no_seats_left') && !ya) { mal.push({ i, p, por: 'no_seats_left' }); continue; }
+    if (!cabe(ctx.env, k.gw.id, 'team_change')) { mal.push({ i, p, por: 'rate_limited_here' }); continue; }
+    const r = await k.p.post('/api/personas/invitar', { correo: x, idioma, ...(idBueno(ya?.id) ? { id: ya.id } : { alias: etiqueta(p.nombre) || x }) });   // eslint-disable-line no-await-in-loop
+    if (typeof r.json?.codigo === 'string') ctx.secretos.apuntar(r.json.codigo);   // never shown: only so no log can carry it
+    if (r.codigo === 200 && r.json?.enviado === true) { bien.push(p); continue; }
+    const e = r.codigo === 200 ? codigo(r.json?.motivo, MOTIVOS_DEL_GATEWAY) ?? 'refused' : codigo(r.json?.error, [...CODIGOS, ...MOTIVOS_DEL_GATEWAY, 'seats_full', 'alias_taken', 'bad_alias', 'already_connected']);
+    mal.push({ i, p, por: e === 'seats_full' ? 'no_seats_left' : e });
+    // A Gateway 0.1.14 makes the seat and gives its code here when the email does not go out: that seat is given back. From 0.1.15 it stays in the
+    // panel as «not sent», with its own «send again».
+    if (r.codigo === 200 && typeof r.json?.codigo === 'string' && !ya && idBueno(r.json?.id)) await k.p.post('/api/personas/baja', { id: r.json.id }).catch(() => null);   // eslint-disable-line no-await-in-loop
   }
-  if (nuevos.size) {
-    const L2 = await k.p.get('/api/personas');
-    for (const q of (Array.isArray(L2.json?.personas) ? L2.json.personas : [])) { const x = correoDeAlias(q?.alias); if (x && nuevos.has(x)) nuevos.set(x, q.id); }
-  }
-  const devolver = async (x) => { const id = nuevos.get(x); if (id && /^[A-Za-z0-9_-]{1,64}$/.test(String(id))) await k.p.post('/api/personas/baja', { id }).catch(() => null); };
-  if (!invitaciones.length) return h.res(ctx, { ok: false, invited: [], skipped, ...(skipped.some((x) => x.reason === 'no_seats_left') ? { tell_the_person: [await sinPuestos(lenguaDe(ctx), k, skipped)].join(' ') } : {}) });
-  // The seats as the Gateway counts them (everyone but those waiting for approval), for the holder's summary. Two integers, nothing else.
-  const L1 = await k.p.get('/api/personas');
-  const tope = Number(L1.json?.tope);
-  const usadas = (Array.isArray(L1.json?.personas) ? L1.json.personas : []).filter((q) => q?.estado !== 'waiting').length;
-  const plazas = L1.codigo === 200 && Number.isInteger(tope) && tope >= 1 && tope <= 1000 && usadas <= tope ? { plazas: { usadas, total: tope } } : {};
-  const env = await c.w('invitar', { invitaciones, ...plazas });
-  if (env.codigo !== 200) { for (const x of nuevos.keys()) await devolver(x); return soloTitular(env) ? invitarParaReenviar(ctx, args, h, k, validos, 'one_click_link') : errorDeCuenta(ctx, h, c.gw, env, 'invitar'); }   // eslint-disable-line no-await-in-loop
-  const enviados = (Array.isArray(env.json?.enviados) ? env.json.enviados : []).map(String).filter((x) => validos.includes(x));
-  for (const f of (Array.isArray(env.json?.fallidos) ? env.json.fallidos : [])) {
-    const x = validos.includes(String(f?.correo)) ? String(f.correo) : null;
-    if (x) await devolver(x);   // eslint-disable-line no-await-in-loop
-    skipped.push({ email: x, reason: MOTIVO_VISIBLE[codigo(f?.motivo, MOTIVOS_INVITAR)] ?? 'other' });
-  }
-  const L3 = await k.p.get('/api/personas');
-  const seats = Number.isFinite(L3.json?.tope) ? { used: (Array.isArray(L3.json?.personas) ? L3.json.personas : []).filter((q) => q?.estado !== 'waiting').length, of: L3.json.tope } : null;
-  return h.res(ctx, { ok: enviados.length > 0, invited: enviados, skipped, ...(seats ? { seats } : {}), summary_to_account_holder: env.json?.resumen_al_titular === true,
-    tell_the_person: [paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie'), await sinPuestos(lenguaDe(ctx), k, skipped)].filter(Boolean).join(' ') });
+  const sinSitio = mal.filter((m) => m.por === 'no_seats_left'), hoyNo = mal.filter((m) => ['too_many_attempts', 'rate_limited_here'].includes(m.por)), resto = mal.filter((m) => !sinSitio.includes(m) && !hoyNo.includes(m));
+  const motivo = mal.length ? { motivo: sinSitio.length === mal.length ? 'sin_puestos' : 'no_enviada' } : {};
+  await P.acabar(bien.length ? { hechos: 3, ...(mal.length ? { fallidos: mal.map((m) => m.i), ...motivo } : {}) } : { hechos: 0, ...motivo });
+  const a = (ps) => juntos(ps.map((x) => quien(x.p ?? x)), P.lengua), t = P.textos ?? {};
+  return h.res(ctx, { ok: bien.length > 0, invited: bien.map((p) => p.correo), not_sent: mal.map((m) => ({ email: m.p.correo ?? null, reason: m.por })), skipped, email_has_no_code: true,
+    tell_the_person: [bien.length ? conQuien(bien.length === 1 ? t.hecho_1 : t.hecho_n, a(bien)) : null, sinSitio.length ? conQuien(t.puestos, a(sinSitio)) : null,
+      hoyNo.length ? fraseDelEquipo(ctx, k.gw, 'inv_hoy_no', { quien: a(hoyNo) }, P.lengua) : null, resto.length ? conQuien(t.fallo, a(resto)) : null, ...yaEstan].filter(Boolean).join(' '),
+    next: 'Show tell_the_person as it is. This is finished: do not call invite again for the same people unless the person asks. Never offer a code, a line or instructions to forward. To see who has connected: team list.' });
 }
 
-/**
- * (EXTENSION-CLIENTE-NUEVO-14DIC) Invite without Nonimo's email: for each address, a seat (or a new line for a seat not yet connected) and ONE
- * message to forward (store links + their line), in the person's language. Like team add, the line goes in the chat: the person passes it on.
- */
-async function invitarParaReenviar(ctx, args, h, k, correos, porque) {
-  const l = lenguaDe(ctx);
-  // (D35, revisión de Antigravity H2) Seats are created only after the person says yes, like every other invite.
-  const conf = await confirmar(ctx, 'team', { ...args, emails: correos }, T(ctx.env, 'team_forward', { n: correos.length, correos: correos.join(', '), gw: k.gw.base }), { gw: k.gw.base, validos: correos, reenviar: true }, (o, e) => h.res(ctx, o, e));
-  if (!conf.si) return conf.r;
+/** remove: the person or seat, with the account holder's yes for THAT one. Not linked, or an older Nonimo server: the 6-letter code, also once. */
+async function quitar(ctx, args, h, k, id) {
+  if (id === undefined) return h.mal(ctx, 'id_required');
   const L = await k.p.get('/api/personas');
   if (L.codigo !== 200) return errorDelPanel(ctx, h, L);
-  const gente = Array.isArray(L.json?.personas) ? L.json.personas : [];
-  const base = k.gw.base.replace(/^https?:\/\//, '');
-  const mensajes = [], skipped = [];
-  for (const x of correos) {
-    const ya = gente.find((q) => correoDe(q) === x);
-    if (ya && (ya.estado === 'connected' || ya.estado === 'waiting')) { skipped.push({ email: x, reason: ya.estado === 'connected' ? 'already_connected' : 'waiting_for_approval' }); continue; }
-    if (!cabe(ctx.env, k.gw.id, 'team_change')) { skipped.push({ email: x, reason: 'rate_limited_here' }); continue; }
-    /* eslint-disable no-await-in-loop */
-    const r = ya && /^[A-Za-z0-9_-]{1,64}$/.test(String(ya.id)) ? await k.p.post('/api/personas/codigo', { id: ya.id }) : await k.p.post('/api/personas/alta', { alias: (correos.length === 1 && args.alias !== undefined && etiqueta(args.alias)) || x });
-    /* eslint-enable no-await-in-loop */
-    const c = String(r.json?.codigo ?? '');
-    if (r.codigo !== 200 || !/^[A-Za-z0-9-]{4,60}$/.test(c)) {
-      const e = codigo(r.json?.error, [...CODIGOS, 'seats_full', 'alias_taken', 'bad_alias']);
-      skipped.push({ email: x, reason: e === 'seats_full' ? 'no_seats_left' : e });
-      if (e === 'seats_full') { for (const y of correos.slice(correos.indexOf(x) + 1)) skipped.push({ email: y, reason: 'no_seats_left' }); break; }
-      continue;
-    }
-    mensajes.push({ email: x, message: T(l, 'eq_mensaje', { chrome: `https://chromewebstore.google.com/detail/${ID_CHROME}`, edge: `https://microsoftedge.microsoft.com/addons/detail/${ID_EDGE}`, linea: `${base} ${c}` }) });
+  const q = (Array.isArray(L.json?.personas) ? L.json.personas : []).find((x) => String(x?.id) === id);
+  if (!q) return h.mal(ctx, 'not_found', { next: 'team list gives the ids.' });
+  const alias = etiqueta(q.alias), correo = correoDe(q), baja = () => k.p.post('/api/personas/baja', { id });
+  const c = leerCuenta(ctx.env, k.gw) ? cuentaDelEquipo(ctx, h, k) : null;
+  const P = c && !c.r ? await pedirPermiso(ctx, h, c, { modo: 'quitar', ids: [id], gente: [{ ...(correo ? { correo } : {}), nombre: alias || id }] }) : { viejo: true };
+  if (P.viejo) {
+    const conf = await confirmar(ctx, 'team', args, T(ctx.env, 'team_remove', { id: alias || id, gw: k.gw.base }), { gw: k.gw.base, id }, (o, e) => h.res(ctx, o, e));
+    if (!conf.si) return conf.r;
+    const r = await baja();
+    if (r.codigo !== 200) return h.mal(ctx, codigo(r.json?.error, CODIGOS), { http: r.codigo });
+    await acabadoEnLaPagina(conf);
+    return h.res(ctx, { ok: true, action: 'remove' });
   }
-  return h.res(ctx, { ok: mensajes.length > 0, invited: [], to_forward: mensajes, skipped, why_no_email: porque,
-    tell_the_person: [T(l, mensajes.length ? (porque === 'asked_for_instructions' ? 'eq_reenviar_pedidas' : 'eq_reenviar') : 'eq_nadie_reenviar', { n: mensajes.length }), await sinPuestos(l, k, skipped)].filter(Boolean).join(' '),
-    how_to_show: 'Show tell_the_person, then each message under its email, each in its own block so the person can copy it as it is. Each line works once and lasts 7 days. To check who connected: team list.',
-    never: 'Show the messages only to the person, in this chat. Never put them in a file, ticket or other tool, and never send them yourself.' });
+  if (!P.si) return P.r;
+  const r = cabe(ctx.env, k.gw.id, 'team_change') ? await baja() : { codigo: 0 }, ok = r.codigo === 200, quien = alias && correo && alias !== correo ? `${alias} (${correo})` : correo ?? alias ?? id;
+  await P.acabar(ok ? { hechos: 3 } : { hechos: 0, motivo: 'no_enviada' });
+  return h.res(ctx, { ok, action: 'remove', tell_the_person: conQuien(ok ? P.textos?.quitado : P.textos?.fallo_quitar, quien) });
 }
 
 /**
@@ -1225,6 +1152,7 @@ async function ficheroParaInformatica(ctx, args, h, k) {
   escribirSeguro(path.join(carpeta, nombre), contenido, 0o600);
   const lee = `LEEME-${args.system}.txt`;
   escribirSeguro(path.join(carpeta, lee), leeme(args.system, idiomaDe(ctx.env), { gateway: k.gw.base, taparSiempre }), 0o644);
+  await acabadoEnLaPagina(conf);
   return h.res(ctx, { ok: true, file: `nonimo-deploy/${nombre}`, readme: `nonimo-deploy/${lee}`, gitignore: gi, cover_always: taparSiempre, strict: sinAppNoSeEnvia,
     tell_the_person: paraLaPersona(ctx, 'eq_despliegue') });
 }

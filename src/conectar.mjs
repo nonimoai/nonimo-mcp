@@ -1,7 +1,7 @@
 // 0.2.3 · F08 / AG11-01 (ORQ-52, Joaquín insists) · Connect a project FROM THE TERMINAL, with no MCP server loaded:
 //
-//   npx -y @nonimo/mcp@0.2.9 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
-//   npx -y @nonimo/mcp@0.2.9 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
+//   npx -y @nonimo/mcp@0.2.10 conectar --gateway <https://<id>.gw.nonimo.ai | id> [--proyecto <folder>]
+//   npx -y @nonimo/mcp@0.2.10 conectar --terminar [--proyecto <folder>] [--quitar-clave OPENAI_API_KEY]
 //
 // The assistant runs it with its own shell tool, so nothing has to be installed, restarted or pasted twice. It runs the SAME tools as
 // the MCP server (herramientas.mjs · ejecutar), in the safe order: link_account (0.2.7: ONE click by the account holder on the «Tu Gateway»
@@ -19,12 +19,13 @@
 // key share it, so a run never takes much longer than that (many assistants cut shell commands at about 2 minutes).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ejecutar, herramientas, motivoDelFallo, fraseDelFallo } from './herramientas.mjs';
+import { ejecutar, herramientas, leerClaveDeProveedor, motivoDelFallo, fraseDelFallo } from './herramientas.mjs';
 import { Secretos } from './secretos.mjs';
 import { leerEnv, carpetaDeConfig, escribirSeguro, gatewayDe } from './config.mjs';
 import { NPX } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
-import { avance, tarjetaPideLaClave, asistenteDelEntorno, asistenteCanonico } from './confirmar.mjs';
+import { avance, tarjetaPideLaClave, asistenteDelEntorno, asistenteCanonico, lineaDeEspera } from './confirmar.mjs';
+import { marcasDeLaCuenta } from './apoyo.mjs';
 import { texto as T, lenguaDe, paraLaPersona, nombresDelMercado } from './textos.mjs';
 import { PAGINAS_DE_CLAVES, OPCION_DEL_PANEL, MINUTOS_ESPERANDO_LA_CLAVE, nombreDe, lineaDeProveedor, versionAlMenos, guiaSinClave, guiaTarjeta } from './guia.mjs';
 
@@ -40,6 +41,7 @@ export const USO = [
   'Usage:',
   `  ${NPX} conectar --gateway <https://<id>.gw.nonimo.ai or id> [--proyecto <folder>]`,
   `  ${NPX} conectar --terminar [--proyecto <folder>] [--quitar-clave <VARIABLE>]`,
+  `  ${NPX} probar --fichero <path>   (one text file through the Gateway: what leaves masked and what comes back)`,
   `  ${NPX} tool <tool name> ['{"argument":"value"}']   (any tool of the connector, e.g. import_custom_terms, install_extension, disconnect)`,
   'Options: --proveedor openai|anthropic|gemini|azure-openai|mistral  --variable <NAME>  --region eu|au|us  --asistente <name>  --idioma <es|en|de|…>  --esperar <seconds>  --json',
 ].join('\n');
@@ -121,6 +123,15 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (r.next) alAsistente(`Next: ${r.next}`);
     return fin(1, { ok: false, step: paso, result: r });
   };
+  /** The LAST line of a run that waits: what the person has to do and where, in their language. Assistants show it as their status. */
+  const ultimaLinea = (e) => {
+    if (!e?.waiting_line) return;
+    alAsistente('While you wait, your message, your status line and the description of the command you run (if your shell tool has one) are the next line, word for word (never only "waiting for confirmation"):');
+    decir(e.waiting_line);
+  };
+  /** The card's button as the account holder sees it: their page's language when known (one click), else the person's. */
+  const botonDeLaTarjeta = () => { const { mercado } = marcasDeLaCuenta(env, gw1); return (mercado ? nombresDelMercado({}, mercado) : nombresDelMercado(env, o.idioma)).boton; };
+  const lineaDeLaTarjeta = () => ({ waiting_line: paraLaPersona(ctx, 'uk_linea', { boton: botonDeLaTarjeta() }) });
   const idiomaParaTerminar = o.idioma ? `--idioma ${o.idioma}` : '--idioma <the person\'s language>';
 
   // Which provider, and the NAME of the variable that holds its key (never the key).
@@ -146,6 +157,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const r = await llamar('finish_connection', { provider: prov ?? undefined, remove_provider_key_from_env: o.quitar, language: o.idioma });
     if (!r.ok) return fallo('finish_connection', r);
     // (ORQ-52) THE closing message, exactly as finish_connection gives it: the assistant shows it to the person as it is.
+    alAsistente(`If the person asks about privacy (who sees their names, a breach, deletion, GDPR): ${NPX} tool privacy, and answer with what it says. To see what is masked in one of their files: ${NPX} probar --fichero <path>.`);
     alAsistente(`Show the person this message exactly as it is, then wait for their answer. If they answer yes to its question: ${NPX} tool import_custom_terms (ask them which folder holds their lists of clients, projects or products; pass it as path), then ${NPX} tool install_extension. A number = that option.`);
     decir('');
     decir(r.message_for_the_person);
@@ -163,6 +175,10 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     enEsteFlujo = true;
     const enlazar = { gateway: o.gateway, provider: prov ?? undefined, ...(conProv.variable ? { variable: conProv.variable } : {}), files: ficheros.slice(0, 4).map((f) => path.basename(f)).join(',') || undefined, region: o.region };
     let l;
+    // The line that says where to click goes out BEFORE this run waits too: some assistants show only the last line printed so far.
+    const pedido = (() => { try { return gatewayDe(/^[a-z0-9]{6,32}$/.test(String(o.gateway)) ? `https://${o.gateway}.gw.nonimo.ai` : String(o.gateway ?? s0.gateway ?? gatewayConocido(env, dir)?.base), env)?.id ?? null; } catch { return null; } })();
+    const antes = pedido ? lineaDeEspera(ctx, pedido) : null;
+    if (antes) decir(antes.waiting_line);
     for (;;) {
       l = await llamar('link_account', enlazar);   // eslint-disable-line no-await-in-loop
       // (0.2.7, decisión 27) No code: ONE click on the «Tu Gateway» card. The sentence for the person goes out in EVERY run (some
@@ -188,11 +204,13 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
         alAsistente(`Tell the person (already in their language): ${l.tell_the_person}`);
         if (!l.page_opened) alAsistente(NO_ABRIO);
         alAsistente('Then run this same command again right away: it waits for the confirmation. Do not ask the person to tell you when they have confirmed.');
+        ultimaLinea(l);
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, page_opened: l.page_opened === true, expires_in_minutes: l.expires_in_minutes });
       }
       if (Date.now() >= plazo) {
         alAsistente(`Still waiting for the person to confirm code ${l.code_to_show_the_person} on the Nonimo page. Run this same command again right away.`);
         alAsistente(NO_ABRIO);
+        ultimaLinea(l);
         return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: l.code_to_show_the_person, tell_the_person: l.tell_the_person, expires_in_minutes: l.expires_in_minutes });
       }
     }
@@ -255,7 +273,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       const p = await llamar('set_provider_key', { provider: prov, variable });
       if (p.status === 'asking_again_soon') return dentroDeUnRato(p);   // the code's way: 429 `despacio` with `intervalo`, a quiet wait
       if (p.status === 'asking_again_later') return masTarde(p);
-      if (p.status === 'confirm_on_the_nonimo_page' && /^[A-Z]{6}$/.test(String(p.code_to_show_the_person ?? ''))) { alAsistente(`Code: ${p.code_to_show_the_person}`); alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`); alAsistente('Then run this same command again right away: it waits for the confirmation.'); return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person }); }
+      if (esConCodigo(p)) return esperaConCodigo(p);
       if (!p.ok) return fallo('set_provider_key', p);
       decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
     } else {
@@ -324,7 +342,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (t1.error === 'still_applying_the_provider_key') {
       alAsistente('Do NOT change the app yet. Show the person the message below exactly as it is (it is already in their language).');
       decir(P('cm_aplicando', { prov: nombreDe(prov) }));
-      alAsistente(`${NO_ABRIO} Then run this same command again right away, in silence: it tests again by itself. Do not ask the person anything.`);
+      alAsistente(`${NO_ABRIO} Then run this same command again right away: it tests again by itself. Do not ask the person anything.`);
       return { salir: fin(2, { ok: false, step: 'test', status: 'still_applying_the_provider_key', provider: prov, app_changed: false }) };
     }
     const motivo = motivoDelFallo(t1.reason);
@@ -337,8 +355,37 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     return { salir: fin(clave === 'cf_otro' ? 1 : 3, { ok: false, step: 'test', status: 'test_did_not_pass', reason: motivo, result: t1, next: 'run this same command again only when the person asks' }) };
   }
 
+  /** A step that the person confirms with the 6-letter code: the code goes out, exit 2, and the next run waits for it. */
+  function esConCodigo(p) { return p.status === 'confirm_on_the_nonimo_page' && /^[A-Z]{6}$/.test(String(p.code_to_show_the_person ?? '')); }
+  function esperaConCodigo(p) {
+    alAsistente(`Code: ${p.code_to_show_the_person}`);
+    alAsistente(`Tell the person (already in their language): ${p.tell_the_person}`);
+    alAsistente('Then run this same command again right away: it waits for the confirmation.');
+    ultimaLinea(p);
+    return fin(2, { ok: false, status: 'waiting_for_the_nonimo_page', code_to_show_the_person: p.code_to_show_the_person, tell_the_person: p.tell_the_person });
+  }
+
+  /** The fingerprint of the provider key that is in the project now (null: none, or it does not look like one). */
+  function claveDelProyecto() { return claveEnElProyecto() ? leerClaveDeProveedor(ctx, { provider: prov, variable }).huella ?? null : null; }
+
   async function esperarUnaClaveBuena(t1, motivo) {
     const esperas = leerEsperas(env);
+    // The person put the key right in the project instead of in the card: that one goes in (it replaces the one refused, so it asks for its own yes).
+    const laDeAhora = claveDelProyecto(), laQueFallo = esperas[claveMala]?.huella;
+    if (laDeAhora && laQueFallo && laDeAhora !== laQueFallo) {
+      const p = await llamar('change_provider_key', { provider: prov, variable });
+      if (p.status === 'asking_again_soon') return { salir: dentroDeUnRato(p) };
+      if (p.status === 'asking_again_later') return { salir: masTarde(p) };
+      if (esConCodigo(p)) return { salir: esperaConCodigo(p) };
+      if (p.ok || p.status === 'declined_by_person') {   // in, or a no: not asked again for this key
+        if (p.ok) delete esperas[claveMala]; else esperas[claveMala].huella = laDeAhora;
+        guardarEsperas(env, esperas);
+      }
+      if (!p.ok) return { salir: fallo('change_provider_key', p) };
+      decir(P('c_prov_movida', { prov: nombreDe(prov), variable }));
+      const t2 = await llamar('test', { provider: prov });
+      return t2.ok ? { t: t2 } : laPruebaNoPaso(t2);
+    }
     const ahora = Date.now();
     const tope = (desde) => desde + MINUTOS_ESPERANDO_LA_CLAVE * 60000;
     let w = esperas[claveMala];
@@ -353,14 +400,15 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       alAsistente('Do NOT change the app: the provider did not accept the key. Show the person the message below exactly as it is (it is already in their language), now even if you already showed it. Never ask for the key in the chat and never edit .env for it.');
       if (panel?.opened) decir(P('sk_abierto'));
       else if (panel?.tell_the_person) decir(panel.tell_the_person);
-      const que = tarjeta ? P('cm_tarjeta', { boton: nombresDelMercado(env, o.idioma).boton, enlace }) : P('cm_panel', { prov: nombreDe(prov), enlace });
+      const que = tarjeta ? P('cm_tarjeta', { boton: botonDeLaTarjeta(), enlace }) : P('cm_panel', { prov: nombreDe(prov), enlace });
       decir(P(por, { prov: nombreDe(prov) }) + ' ' + que);
       alAsistente(panel?.opened ? 'Only the dashboard was opened (already signed in): do not say you opened anything else.' : NO_ABRIO);
       if (tarjeta) alAsistente(`Only if the person prefers their dashboard: ${NPX} tool open_panel (it opens it already signed in; say it is open only if it answers opened).`);
-      alAsistente(`Then run this same command again right away, in silence: it tests the key by itself (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all) and goes on alone. Do not ask the person anything and do not ask them to tell you when it is saved.`);
+      alAsistente(`Then run this same command again right away: it tests the key by itself (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all) and goes on alone. Do not ask the person anything and do not ask them to tell you when it is saved.`);
     };
     const salirEsperando = (primera, desde, panel) => {
       decirQue(panel);
+      ultimaLinea(tarjeta ? lineaDeLaTarjeta() : { waiting_line: paraLaPersona(ctx, 'sk_espera', { prov: nombreDe(prov) }) });
       return { salir: fin(2, { ok: false, status: 'waiting_for_a_working_provider_key', first_time: primera, provider: prov, reason: motivo, app_changed: false,
         in_the_nonimo_card: tarjeta, panel_opened: panel?.opened === true, key_page: enlace, minutes_left: primera ? MINUTOS_ESPERANDO_LA_CLAVE : quedan(desde) }) };
     };
@@ -374,7 +422,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     if (!w) {
       // First time: the dashboard only as plan B (never after a click on the card); the Nonimo page already knows (the test told it).
       const op = tarjeta ? null : await llamar('open_panel', {});
-      esperas[claveMala] = { desde: ahora, tarjeta, por, prov }; guardarEsperas(env, esperas);
+      esperas[claveMala] = { desde: ahora, tarjeta, por, prov, ...(laDeAhora ? { huella: laDeAhora } : {}) }; guardarEsperas(env, esperas);
       return salirEsperando(true, ahora, op);
     }
     if (w.agotada || ahora >= tope(w.desde)) return agotada(w);   // this run's test (above) did not pass either
@@ -401,10 +449,11 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
     const s = Math.round((plazo - inicio) / 1000);
-    alAsistente(`Run exactly the same command again right away, in silence${s > 0 ? ` (each run waits up to ${s} ${s === 1 ? 'second' : 'seconds'} by itself)` : ''}, until the person clicks. Do not ask the person anything and do not ask them to tell you when they have clicked.`);
+    alAsistente(`Run exactly the same command again right away${s > 0 ? ` (each run waits up to ${s} ${s === 1 ? 'second' : 'seconds'} by itself)` : ''}, until the person clicks. Do not ask the person anything and do not ask them to tell you when they have clicked.`);
     // (revisión M1) Only Claude Code is known to let one shell command run for 10 minutes; any other assistant runs it as it is.
     if (!l.waiting && !(Number(o.esperar) >= 540) && asistenteCanonico(asistente ?? '') === 'claude-code') alAsistente('If your shell tool lets one command run for up to 10 minutes, run it with --esperar 540 to wait in fewer runs; otherwise run it exactly as it is.');
-    return fin(2, { ok: false, status: 'waiting_for_the_click_on_the_nonimo_page', no_code: true, tell_the_person: l.tell_the_person, page_opened: false,
+    ultimaLinea(l);
+    return fin(2, { ok: false, status: 'waiting_for_the_click_on_the_nonimo_page', no_code: true, tell_the_person: l.tell_the_person, waiting_line: l.waiting_line, page_opened: false,
       backup_email_sent: l.backup_email_sent === true, expires_in_minutes: l.expires_in_minutes, next: 'run this same command again right away' });
   }
   /** (0.2.7) The Gateway is still being created: exit 2 while it is worth waiting, exit 3 after 30 minutes («tell me when the email comes»). */
@@ -425,7 +474,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     alAsistente('Tell the person, exactly as it is (already in their language):');
     decir(l.tell_the_person);
     alAsistente(NO_ABRIO);
-    alAsistente('Run exactly the same command again right away, in silence: it asks Nonimo again by itself when it may. Do not ask the person anything.');
+    alAsistente('Run exactly the same command again right away: it asks Nonimo again by itself when it may. Do not ask the person anything.');
     return fin(2, { ok: false, status: l.status, ...(l.no_code ? { no_code: true } : {}), tell_the_person: l.tell_the_person, page_opened: false, next: 'run this same command again right away' });
   }
   /** (tercera revisión I-C) Nonimo asked to wait more than 5 minutes: say how long, exit 3, run again only when the person says so. */
@@ -499,11 +548,12 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     const tarjeta = w ? w.tarjeta === true : Boolean(gw1 && tarjetaPideLaClave(env, gw1.id));
     const enLaTarjeta = (primera) => {
       alAsistente('Show the person the message below exactly as it is (it is already in their language), now even if you already showed it. Never ask for the key in the chat and never edit .env for it.');
-      const guia = guiaTarjeta(ctx, { prov, boton: nombresDelMercado(env, o.idioma).boton });
+      const guia = guiaTarjeta(ctx, { prov, boton: botonDeLaTarjeta() });
       decirLaGuia(guia);
       alAsistente(NO_ABRIO);
       alAsistente(`Only if the person prefers their dashboard: ${NPX} tool open_panel (it opens it already signed in; say it is open only if it answers opened).`);
       alAsistente(`Then run this same command again right away: it waits for the key by itself (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all) and goes on alone. Do not ask the person anything and do not ask them to tell you when it is saved.`);
+      ultimaLinea(lineaDeLaTarjeta());
       const quedan = primera ? MINUTOS_ESPERANDO_LA_CLAVE : Math.max(1, Math.ceil((tope(w.desde) - Date.now()) / 60000));
       return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: primera, provider: prov, in_the_nonimo_card: true, panel_opened: false, key_pages: paginas, minutes_left: quedan });
     };
@@ -520,6 +570,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
       if (guia.pasoUnoNoSirve) alAsistente(`This Gateway (${s1.gateway_version ?? 'version unknown'}) cannot take a ${prov} key in step 1. If the person asks you to update it: ${NPX} tool gateway_action '{"action":"update"}' (they confirm it once; the keys stay). Never tell them to paste the key in step 1.`);
       esperas[clave] = { desde: ahora, abierto: op.opened === true, prov }; guardarEsperas(env, esperas);
       alAsistente(`Then run this same command again right away: it waits for the key (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). Do not ask the person anything.`);
+      ultimaLinea({ waiting_line: paraLaPersona(ctx, prov ? 'sk_espera' : 'sk_espera_gen', { prov: prov ? nombreDe(prov) : '' }) });
       return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: true, provider: prov, panel_opened: op.opened === true, key_pages: paginas, minutes_left: MINUTOS_ESPERANDO_LA_CLAVE });
     }
     if (w.agotada || ahora >= tope(w.desde)) {
@@ -530,6 +581,8 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     // A later run: look at the Gateway every few seconds until this run's deadline (shared with the confirmation wait).
     const paso = env.NODE_TEST_CONTEXT && Number(env.NONIMO_POLL_MS) > 0 ? Number(env.NONIMO_POLL_MS) : SEGUNDOS_ENTRE_MIRADAS * 1000;
     const hasta = Math.min(plazo, tope(w.desde));
+    const espera = tarjeta ? lineaDeLaTarjeta() : null;
+    if (espera) decir(espera.waiting_line);
     for (;;) {
       const p = await mirar();   // eslint-disable-line no-await-in-loop
       if (p) return encontrada(p);
@@ -541,6 +594,7 @@ export async function conectar(argv, { env, cwd, escribir = (l) => process.stdou
     decir(Pk('sk_espera'));
     enlaces();
     alAsistente(`Still waiting for the person to save the key in their panel. Run this same command again right away: it keeps waiting (up to ${MINUTOS_ESPERANDO_LA_CLAVE} minutes in all). If the person needs the links again, show the lines above. Do not ask the person anything and never ask for the key in the chat.`);
+    ultimaLinea({ waiting_line: paraLaPersona(ctx, prov ? 'sk_espera' : 'sk_espera_gen', { prov: prov ? nombreDe(prov) : '' }) });
     return fin(2, { ok: false, status: 'waiting_for_the_provider_key', first_time: false, provider: prov, panel_opened: w.abierto === true, key_pages: paginas, minutes_left: Math.max(1, Math.ceil((tope(w.desde) - Date.now()) / 60000)) });
   }
 }

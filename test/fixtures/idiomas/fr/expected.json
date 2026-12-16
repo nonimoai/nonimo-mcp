@@ -1,0 +1,25 @@
+{
+ "empresa": [
+  "Groupe Albaret",
+  "Boulangerie Montvigne",
+  "Clinique Sorelle Nord",
+  "Maçonnerie Vallonge",
+  "Plomberie Ribaud",
+  "Menuiserie Mestral SARL",
+  "Client Delta"
+ ],
+ "proyecto": [
+  "Projet Héron Bleu",
+  "Chantier Faucon",
+  "Opération Genévrier"
+ ],
+ "maquina": [
+  "La Tortue",
+  "Margot"
+ ],
+ "codigo": [
+  "GT-40",
+  "PE-27",
+  "PE-19"
+ ]
+}

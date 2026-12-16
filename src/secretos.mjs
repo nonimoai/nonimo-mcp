@@ -1,14 +1,31 @@
 // Every key this process touches is registered here, and EVERY tool result goes through `tapar()` before it reaches
 // the assistant. Belt and braces: the tools never put a key in a result on purpose; this catches the accidents.
 
+// Results are JSON: a key at the start of a line comes right after the letters `\n`, so a word boundary before it is not enough.
 const PATRONES = [
+  // Google (Gemini), the keys AI Studio makes since May 2026. Google publishes neither their length nor their characters, so this is wider than
+  // the check that accepts one: dots inside too (the full stop of a sentence stays). Before the generic one, so no piece is left.
+  /(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))AQ\.[0-9A-Za-z._~+\/=-]{11,}[0-9A-Za-z_~+\/=-]/g,
   /sk-ant-[A-Za-z0-9_-]{10,}/g,          // Anthropic
   /sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}/g, // OpenAI
-  /\bngw_[A-Za-z0-9_-]{8,}/g,             // Nonimo Gateway keys (current and future prefixes)
-  /\bnpk_[A-Za-z0-9_-]{8,}/g,
-  /\b[A-Za-z0-9]{40,}\b/g,                 // Gateway keys today: 64 letters/digits, no prefix
-  /\bAIza[0-9A-Za-z_-]{30,}/g,             // Google (Gemini)
+  /nmo_[A-Za-z0-9]{16,}/gi,               // Nonimo Gateway, the key of one app: 40 today; a piece of one is hidden too
+  /ngw_[A-Za-z0-9_-]{8,}/g,               // Nonimo Gateway keys (current and future prefixes)
+  /npk_[A-Za-z0-9_-]{8,}/g,
+  /AIza[0-9A-Za-z_-]{30,}/g,              // Google (Gemini), the older ones; before the generic one, so no piece is left
+  /(?<!\\)[A-Za-z0-9]{40,}/g,             // Gateway keys today: 64 letters/digits, no prefix; also next to a `_`
+  // 32 letters/digits (Azure OpenAI, Mistral) only where the text says it is a key: on its own it is also the id in a file name or a page.
+  /(?<=(?:(?:key|secret|token|password|authorization)[\\"']{0,3}\s{0,3}[:=]\s{0,3}(?:bearer\s)?|bearer\s)[\\"']{0,3})[A-Za-z0-9]{32}(?![A-Za-z0-9])/gi,
 ];
+
+/**
+ * 32 to 39 letters and digits that nobody has named as a key (40 and more are always hidden, above). Hidden only when they look random: capitals,
+ * small letters and digits that change many times, and no whole words with a digit or two among them. A long name in a project
+ * (`…ServiceV2ImplTest`) has words, and the assistant needs it to open the file. Left alone: 32 hexadecimal digits (a checksum, a UUID without its
+ * dashes, the id in the name of an exported file look exactly the same), and what is inside a web address, because the person has to open it.
+ */
+const SUELTAS = /https?:\/\/[^\s"'<>\\]+|(?:(?<![A-Za-z0-9\\])|(?<=\\[nrt]))[A-Za-z0-9]{32,39}(?![A-Za-z0-9])/g;
+export const alAzar = (s) => /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?!0x)(?![0-9A-Fa-f]+$)[A-Za-z0-9]+$/.test(s) && s.match(/[A-Z]+|[a-z]+|\d+/g).length >= 14
+  && (s.match(/\d+/g).length >= 3 || !/[a-z]{5}/.test(s));
 
 export class Secretos {
   constructor() { this.valores = new Set(); }
@@ -17,7 +34,7 @@ export class Secretos {
     let t = String(texto);
     for (const v of this.valores) t = t.split(v).join('[hidden]');
     for (const p of PATRONES) t = t.replace(p, '[hidden]');
-    return t;
+    return t.replace(SUELTAS, (s) => (alAzar(s) ? '[hidden]' : s));
   }
 }
 

@@ -30,13 +30,17 @@ export function gatewayDe(url, env = process.env) {
  *   2. the API saved for this Gateway (unless it was stuck on .ai from 0.2.3 and NONIMO_REGION is explicitly set)
  *   3. NONIMO_REGION (eu | au | us)
  *   4. inferred from the time zone, then the system language (Australia → .com.au, everywhere else → api.nonimo.ai).
- * Production, or the test twin. Nothing else.
+ * Production. Nothing else.
  * (0.2.8) nonimo.eu is now part of nonimo.ai: Europe's API is api.nonimo.ai (the same EU Worker). api.nonimo.eu stays ALLOWED forever
  * (accounts saved by 0.2.4–0.2.7 and old Worker answers), it is just never picked. The US region (api-us.nonimo.ai, its own Worker and
  * Gateways in the US) is chosen only by the Worker's answer (the country the account signed up from) or by `--region us`: never by the
  * time zone or the language.
  */
-export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api-us.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai']);
+function deLasPruebas() {   // one more address for our own tests: only in the source repo, the published package has no test/
+  try { const a = fs.readFileSync(new URL('../test/api-de-pruebas.txt', import.meta.url), 'utf8').trim(); return /^https:\/\/[a-z-]+\.nonimo\.ai$/.test(a) ? [a] : []; } catch { return []; }
+}
+export const APIS = Object.freeze(['https://api.nonimo.ai', 'https://api-us.nonimo.ai', 'https://api.nonimo.eu', 'https://api.nonimo.com.au',
+  ...deLasPruebas()]);
 export const API_DE_LA_REGION = Object.freeze({ eu: 'https://api.nonimo.ai', au: 'https://api.nonimo.com.au', us: 'https://api-us.nonimo.ai' });
 export const HOSTS_DE_LA_API = Object.freeze(APIS.map((a) => new URL(a).hostname));
 
@@ -195,6 +199,21 @@ export function quitarDelEnv(fichero, nombres) {
 
 export function carpetaDeConfig(env = process.env) {
   return env.NONIMO_CONFIG_DIR || path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'nonimo');
+}
+
+/** `~`, `~/x` and (Windows) `~\x`, as a person writes them, from their home folder. */
+export const desdeSuCasa = (dado, casa) => String(dado ?? '').trim().replace(/^~(?=[/\\]|$)/, () => casa);
+/** The path from the home folder to `real` ('' = the folder itself), or null when it is outside. On Windows `c:\Users` and `C:\Users` are the same. */
+export function enSuCasa(casa, real, P = path) {
+  const rel = P.relative(casa, real);
+  return rel === '..' || rel.startsWith(`..${P.sep}`) || P.isAbsolute(rel) ? null : rel;
+}
+
+/** The result of the last test with a file (test_file): the person's own text, so it never stays long. `edad` = only if older than that (ms). */
+export const MS_ULTIMA_PRUEBA = 30 * 60000;
+export const rutaUltimaPrueba = (env) => path.join(carpetaDeConfig(env), 'last-file-test.txt');
+export function borrarUltimaPrueba(env, edad = 0) {
+  try { const f = rutaUltimaPrueba(env); if (!edad || Date.now() - fs.lstatSync(f).mtimeMs >= edad) fs.rmSync(f, { force: true }); } catch { /* there is none */ }
 }
 
 export function guardarPanel(env, gw, clavePanel) {

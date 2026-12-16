@@ -12,16 +12,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { leerCuenta, cabe } from './apoyo.mjs';
-import { gatewayDe, apiDe, API_DE_LA_REGION, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig } from './config.mjs';
+import { gatewayDe, apiDe, API_DE_LA_REGION, dentro, esProyecto, noEsFicheroNormal, escribirSeguro, leerEnv, escribirEnv, asegurarGitignore, ignorarTambien, envEnGit, txtEnGit, guardarPanel, leerPanel, gatewayDelProyecto, carpetaDeConfig, desdeSuCasa, borrarUltimaPrueba, MS_ULTIMA_PRUEBA } from './config.mjs';
 import { panel, salud, porElGateway, modelosDelGateway, api } from './red.mjs';
-import { guardarCopia } from './deshacer.mjs';
+import { guardarCopia, apuntarClavesDelProyecto } from './deshacer.mjs';
 import { escanear, propuesta } from './escanear.mjs';
-import { confirmar } from './confirmar.mjs';
+import { confirmar, apuntarLoHecho } from './confirmar.mjs';
 import { texto as T, paraLaPersona, catalogo, lenguaDe, nombresDelMercado } from './textos.mjs';
 import { carpetaVisible } from './mas.mjs';
 import { final, codigo, idEstricto, CODIGOS, FAMILIAS } from './secretos.mjs';
 import { DEFS_MAS, H_MAS } from './mas.mjs';
 import { DEFS_R1, H_R1 } from './r1.mjs';
+import { DEF_PRIVACIDAD, herramientaPrivacidad } from './privacidad.mjs';
+import { DEF_PROBAR, probarFichero } from './probar.mjs';
 import { avance, tarjetaPideLaClave } from './confirmar.mjs';
 import { esperaDe, esperaAgotada, quitarEspera, guiaSinClave, guiaCambiarClave, guiaTarjeta, versionAlMenos, OPCION_DEL_PANEL, marcarEspera, agotarEspera, nombreDe, PAGINAS_DE_CLAVES, MINUTOS_ESPERANDO_LA_CLAVE } from './guia.mjs';
 import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan, NOMBRE_DEL_PLAN, planVisible } from './planes.mjs';
@@ -31,7 +33,7 @@ import { PLANES_DE_LA_PRUEBA_ACEPTADOS, planConPrueba, planParaElAlta, canonPlan
 export const PROVEEDORES = {
   openai: { nombre: 'OpenAI', puerta: 'openai', host: (h) => h === 'api.openai.com', clave: /^sk-[A-Za-z0-9_-]{20,}$/, modelo: 'gpt-4o-mini' },
   anthropic: { nombre: 'Anthropic (Claude)', puerta: 'anthropic', host: (h) => h === 'api.anthropic.com', clave: /^sk-ant-[A-Za-z0-9_-]{20,}$/, modelo: 'claude-haiku-4-5' },
-  gemini: { nombre: 'Google Gemini', puerta: 'openai', host: (h) => h === 'generativelanguage.googleapis.com', clave: /^AIza[0-9A-Za-z_-]{30,}$/, modelo: 'gemini-2.5-flash' },
+  gemini: { nombre: 'Google Gemini', puerta: 'openai', host: (h) => h === 'generativelanguage.googleapis.com', clave: /^(?:AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z._-]{20,})$/, modelo: 'gemini-2.5-flash' },
   'azure-openai': { nombre: 'Azure OpenAI', puerta: 'openai', host: (h) => /^[a-z0-9-]+\.(openai\.azure\.com|services\.ai\.azure\.com)$/.test(h), clave: /^[A-Za-z0-9]{32,100}$/, modelo: null },
   mistral: { nombre: 'Mistral', puerta: 'openai', host: (h) => h === 'api.mistral.ai' || h === 'api.eu.mistral.ai', clave: /^[A-Za-z0-9]{32}$/, modelo: 'mistral-small-latest' },
 };
@@ -180,7 +182,8 @@ const DEFS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
-export const herramientas = () => [...DEFS, ...DEFS_MAS, ...DEFS_R1];
+export const herramientas = () => [...DEFS, ...DEFS_MAS, ...DEFS_R1, DEF_PROBAR, DEF_PRIVACIDAD];
+const H_0210 = { test_file: probarFichero, privacy: herramientaPrivacidad };
 
 // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -258,7 +261,7 @@ const H = {
       account_linked: Boolean(leerCuentaDe(ctx, gw)),
       // (0.2.9, D40) Said once when the person asks what is protected: this chat itself never goes through the Gateway.
       what_is_protected: paraLaPersona(ctx, 'd40_alcance'),
-      other_providers: 'A Gateway can have several AI providers: gateway_action add_provider adds one, remove_provider removes one (the account holder confirms by email).' });
+      other_providers: 'A Gateway can have several AI providers: gateway_action add_provider adds one, remove_provider removes one (the account holder confirms by email). providers_served are the ones the Gateway CAN use: nothing is sent to one until its key is used (provider_key_in_gateway, or the app sends its own key); never tell the person their data goes to a provider without a key.' });
   },
 
   async signup(ctx, args) {
@@ -318,7 +321,7 @@ const H = {
 
   async save_keys(ctx, args) {
     if (!esProyecto(ctx.cwd)) return mal(ctx, 'no_project_folder', { hint: 'Open the assistant in the project folder (or set NONIMO_PROJECT_DIR in the MCP config).' });
-    const f = path.resolve(ctx.cwd, String(args.keys_file ?? ''));
+    const f = path.resolve(ctx.cwd, desdeSuCasa(args.keys_file, os.homedir()));
     const permitidas = [ctx.cwd, path.join(os.homedir(), 'Downloads'), path.join(os.homedir(), 'Desktop')].map((d) => { try { return fs.realpathSync(d); } catch { return d; } });
     let real;
     try { real = fs.realpathSync(f); } catch { return mal(ctx, 'keys_file_not_found'); }
@@ -363,6 +366,7 @@ const H = {
     const m = await modelosDelGateway(gw, k.acceso);
     if (m.codigo === 401 && /nonimo_(unauthorized|no_autorizado)/.test(JSON.stringify(m.json ?? {}))) return mal(ctx, 'access_key_rejected');
     escribirEnv(path.join(ctx.cwd, '.env'), { NONIMO_GATEWAY_URL: gw.base, NONIMO_GATEWAY_KEY: k.acceso });
+    apuntarLoHecho(ctx.env, gw.id, ctx.cwd, { puestas: true });
     const gi = asegurarGitignore(ctx.cwd);
     // The keys .txt inside the project: keep it out of git too (seen in the real test: a `git add .` would take it).
     const relTxt = path.relative(fs.realpathSync(ctx.cwd), real);
@@ -399,10 +403,12 @@ async function ponerClave(ctx, args, op) {
     if (!servidos(a.json).includes(k.prov)) return mal(ctx, 'provider_not_served_by_this_gateway', { provider: k.prov, served: servidos(a.json), hint: `${k.P.nombre} is not in this Gateway yet: gateway_action add_provider adds it (the others stay). Nothing was sent.` });
     const c = await confirmar(ctx, 'set_provider_key', args, T(ctx.env, 'set_provider_key', { prov: k.P.nombre, final: final(k.valor), variable: k.nombre, origen: k.origen === 'environment' ? T(ctx.env, 'entorno') : k.origen, gw: gw.base,
       cual: proveedoresDe(a.json).find((x) => x.id === k.prov)?.multi ? k.P.nombre : (k.P.puerta === 'anthropic' ? 'Anthropic' : T(ctx.env, 'compatible')) }),
-      { gw: gw.base, v: huellaDe(k.valor), p: k.prov, op, enProyecto: k.origen !== 'environment' }, (o, e) => res(ctx, o, e));
+      { gw: gw.base, v: k.huella, p: k.prov, op, ...(proveedoresDe(a.json).find((x) => x.id === k.prov)?.clave ? { yaHay: true } : {}), enProyecto: k.origen !== 'environment' }, (o, e) => res(ctx, o, e));
     if (!c.si) return c.r;
+    apuntarLoHecho(ctx.env, gw.id, ctx.cwd, { prov: k.prov, clave: k.huella });
     const m = await mandarClaveDeProveedor(p, a.json, k);
     if (m.error) return mal(ctx, m.error, { http: m.http });
+    apuntarLoHecho(ctx.env, gw.id, ctx.cwd, { prov: k.prov, clave: k.huella, dentro: true });
     await avance(ctx, gw, { hechos: 1, clavePuesta: true });   // (0.2.5, ORQ-53) step 1 on the Nonimo page = the provider key really in the Gateway
     return res(ctx, { ok: true, confirmed_by: c.via, provider: k.prov, key_in_gateway: true, provider_check: m.check,
       next: 'test with this provider. Only when it passes, change the app (connect_project says how), then finish_connection.' });
@@ -620,7 +626,7 @@ function frasesDelFallo(ctx, gw, prov, http, tipo) {
 }
 
 function pista(http, tipo) {
-  if (tipo === 'nonimo_unauthorized' || tipo === 'nonimo_no_autorizado' || tipo === 'wrong_key') return 'The Gateway access key in .env is not valid: download the keys again and call save_keys.';
+  if (tipo === 'nonimo_unauthorized' || tipo === 'nonimo_no_autorizado' || tipo === 'wrong_key') return 'The Gateway access key in .env is not valid: call install_keys, which gets a new one (it asks the person once).';
   if (tipo === 'nonimo_provider_rejected_key' || tipo === 'provider_key' || tipo === 'authentication_error' || http === 401) return 'The provider rejected the key stored in the Gateway: call set_provider_key with a valid key.';
   if (http === 402 || tipo === 'licence' || tipo.startsWith('nonimo_license') || tipo === 'nonimo_trial_ended') return 'The trial or plan has ended: call activate.';
   if (http === 404 || tipo === 'not_found_error' || tipo === 'invalid_request_error' || tipo === 'model') return 'The model name may be wrong for this provider, or the Gateway does not serve this provider yet (see status).';
@@ -805,7 +811,7 @@ const abrirElPanel = async (ctx) => { const r = await H_R1.open_panel(ctx, {}, A
 const AYUDA = { abrirElPanel, esperarLaClave, probar: probarEsperando, ponerClave, accionDelGateway: (ctx, a) => H_MAS.gateway_action(ctx, a, AYUDA), res, mal, proyecto, SIN_GATEWAY, mapa, proveedoresDe, proveedorParaElPanel, leerClaveDeProveedor, mandarClaveDeProveedor, servidos, PROVEEDORES, final, huellaDe, T };
 
 export async function ejecutar(nombre, args, ctx) {
-  const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : null));
+  const f = Object.hasOwn(H, nombre) ? H[nombre] : (Object.hasOwn(H_MAS, nombre) ? (c, a) => H_MAS[nombre](c, a, AYUDA) : (Object.hasOwn(H_R1, nombre) ? (c, a) => H_R1[nombre](c, a, AYUDA) : (Object.hasOwn(H_0210, nombre) ? (c, a) => H_0210[nombre](c, a, AYUDA) : null)));
   if (!f) return mal(ctx, 'unknown_tool');
   if (args === null || typeof args !== 'object' || Array.isArray(args)) return mal(ctx, 'bad_arguments');
   const def = herramientas().find((d) => d.name === nombre);
@@ -813,5 +819,7 @@ export async function ejecutar(nombre, args, ctx) {
   // (tercera revisión M-a) Every value stays a short string; a true/false or a number is told exactly how to pass it (the guard does not change).
   for (const [k, v] of Object.entries(args)) if (typeof v !== 'string' || v.length > 1000) return mal(ctx, 'arguments_must_be_short_strings', ['boolean', 'number'].includes(typeof v) ? { argument: k, hint: `Pass it as text: "${k}":"${String(v)}"` } : {});
   ctx = { ...ctx, cabePregunta: () => cabe(ctx.env, 'any', 'confirm_questions') };
+  borrarUltimaPrueba(ctx.env, MS_ULTIMA_PRUEBA);
+  try { apuntarClavesDelProyecto(ctx); } catch { /* unreadable: the tool says it */ }
   try { return await f(ctx, args); } catch (e) { return mal(ctx, 'internal_error', { kind: /^[a-z_]{1,40}$/i.test(String(e?.code ?? '')) ? e.code : 'error' }); }
 }

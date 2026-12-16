@@ -1,5 +1,5 @@
 # Lives at .github/workflows/npm-publicar.yml of the PUBLIC repo nonimoai/nonimo-mcp (provenance needs a public repo).
-# Source of truth: mcp/publicar/npm-publicar.yml in nonimoai/nonimo; publicar/preparar-repo-publico.sh copies it there.
+# Source of truth: this file. Never overwrite it with an older copy from another repository.
 # Publishes when a tag vX.Y.Z is pushed (or by hand for an existing tag). No npm token anywhere:
 # npm "trusted publishing" (OIDC) lets ONLY this workflow, in this repo, in the environment `npm`, publish @nonimo/mcp,
 # and npm signs the provenance (the "Provenance" badge on npmjs.com).
@@ -46,6 +46,9 @@ jobs:
           done
           grep -q "\"@nonimo/mcp@${V}\"" plugin/.mcp.json || { echo "plugin/.mcp.json != the pinned version ${V}"; exit 1; }   # 0.2.7: install lines pin the exact version
       - run: npm test
+      # Only this checkout is rewritten: the tag keeps its comments. `npm publish` runs the tests again (prepublishOnly), now on the clean code.
+      - name: Take the comments out of what is published (same syntax tree, or it stops)
+        run: node publicar/sin-comentarios.mjs . && node publicar/sin-comentarios.mjs --check .
       - run: npm pack --dry-run
       - name: Publish with provenance, no token (OIDC)
         run: npm publish --provenance --access public
@@ -66,6 +69,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: '24' }
+      - name: Take the comments out, as in the npm package
+        run: node publicar/sin-comentarios.mjs . && node publicar/sin-comentarios.mjs --check .
       - name: Build nonimo-<version>.mcpb (a zip with manifest.json at its root; no dependencies to vendor)
         run: |
           V="${TAG#v}"

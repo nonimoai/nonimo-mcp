@@ -1,6 +1,6 @@
 {
   "name": "@nonimo/mcp",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Nonimo Gateway connector for AI assistants (Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf). Runs on your machine: your keys never pass through Nonimo.",
   "keywords": [
     "mcp",
@@ -44,7 +44,8 @@
   },
   "scripts": {
     "test": "node --test --test-timeout=15000 test/*.test.mjs",
-    "prepublishOnly": "node publicar/guarda-publicar.mjs && npm test"
+    "test:limpio": "sh publicar/probar-limpio.sh",
+    "prepublishOnly": "node publicar/guarda-publicar.mjs && node publicar/sin-comentarios.mjs --check . && npm test"
   },
   "mcpName": "io.github.nonimoai/nonimo-mcp"
 }

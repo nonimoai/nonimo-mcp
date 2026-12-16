@@ -28,7 +28,7 @@ const leer = (r) => JSON.parse(r.content[0].text);
 test('promesa 1: the instructions say billing and cancelling need a link made with a code (one click: the holder)', () => {
   const t = Array.isArray(INSTRUCCIONES) ? INSTRUCCIONES.join('\n') : String(INSTRUCCIONES);
   assert.match(t, /billing and cancel_subscription need a link made with a code/);
-  assert.match(t, /linked with ONE click \(no code\), billing, cancel_subscription and team invite are the account holder's/);
+  assert.match(t, /linked with ONE click \(no code\), billing and cancel_subscription are the account holder's/);
   assert.doesNotMatch(t, /hand them the link, never try/, 'with one click no link reaches the assistant');
 });
 

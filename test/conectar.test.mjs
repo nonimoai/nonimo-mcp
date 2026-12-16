@@ -204,7 +204,7 @@ test('conectar planted reds: the app before the test, keys printed, no subcomman
   const RAIZ = fileURLToPath(new URL('../', import.meta.url));
   const muta = [
     ['F04 sigue tras un test que falla', 'src/conectar.mjs', '    if (x.salir !== undefined) return x.salir;\n', ''],
-    ['F04 «cambia la app» antes del test', 'src/conectar.mjs', "  // 3 · Test through the Gateway BEFORE anything in the app changes.", "  alAsistente('Now change the app now.');\n  // 3 ·"],
+    ['F04 «cambia la app» antes del test', 'src/conectar.mjs', '  const claveMala = `${claveEspera}|mala`;', "  alAsistente('Now change the app now.');\n  const claveMala = `${claveEspera}|mala`;"],
     ['F08 sin subcomando', 'bin/nonimo-mcp.mjs', "if (sub === 'conectar' || sub === 'connect') {", 'if (false) {'],
     ['una clave en pantalla', 'src/conectar.mjs', "    decir(P('c_claves'));", "    decir(require_secret_never);\n    decir(P('c_claves'));"],
     ['POSPAGO 2a claves rotadas: sin volver a pedirlas', 'src/conectar.mjs', 'if (!t0.ok && CLAVE_DE_ACCESO_RECHAZADA.includes(t0.reason)) {', 'if (false) {'],
@@ -810,7 +810,7 @@ test('0.2.5 Antigravity 2 planted reds: the code without its action, one action 
     ['sin el alias agy', 'src/confirmar.mjs', ", agy: 'antigravity' }", ' }'],
     ['quitar la clave dice «quitar el proveedor»', 'src/confirmar.mjs', "  if (nombre === 'remove_provider_key') return 'quitar_clave';\n", ''],
     ['anular una app dice «clave nueva»', 'src/confirmar.mjs', "(args.action === 'revoke' ? 'anular_app' : null)", "(args.action === 'revoke' ? 'rotar_claves' : null)"],
-    ['quitar a alguien dice «dar acceso»', 'src/confirmar.mjs', "args.action === 'remove' ? 'quitar_persona' : 'dar_acceso'", "'dar_acceso'"],
+    ['quitar a alguien dice «dar acceso»', 'src/confirmar.mjs', "({ remove: 'quitar_persona', ", "({ "],
     ['rotar una app dice «la principal»', 'src/confirmar.mjs', "datos?.app ? 'rotar_app' : 'rotar_claves'", "'rotar_claves'"],
     ['confirmar sin la frase', 'src/confirmar.mjs', 'frase: fraseDelCodigo(nombre, resto, datos, op), ', ''],
   ];

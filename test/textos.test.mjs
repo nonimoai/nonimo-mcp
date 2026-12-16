@@ -26,7 +26,7 @@ test('every language has every text, with the same holes as English, and no Engl
       assert.ok(!/["\\\n]/.test(catalogo(l)[k]), `${l}.${k}: no quotes, backslashes or newlines (they go into a dialog)`);
     }
   }
-  for (const l of ['es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br']) for (const k of ['signup', 'install_keys', 'rotate', 'footer', 'code_team', 'btn_confirm']) assert.notEqual(catalogo(l)[k], catalogo('en')[k], `${l}.${k} translated`);
+  for (const l of ['es', 'es-vos', 'de', 'fr', 'it', 'pt', 'pt-br']) for (const k of ['signup', 'install_keys', 'rotate', 'footer', 'code_office', 'btn_confirm']) assert.notEqual(catalogo(l)[k], catalogo('en')[k], `${l}.${k} translated`);
 });
 
 test('no text tells the person about versions, markets, panel keys or how often keys are shown (TEXTOS-SOBRANTES, ORQ-52)', () => {

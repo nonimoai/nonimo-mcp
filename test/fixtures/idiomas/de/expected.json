@@ -1,0 +1,25 @@
+{
+ "empresa": [
+  "Hagedorn Immobilien GmbH",
+  "Bäckerei Lindmoor",
+  "Zahnklinik Nordwall",
+  "Bauunternehmen Thalbrück",
+  "Spedition Riebach",
+  "Tischlerei Mestre GmbH",
+  "Kunde Delta"
+ ],
+ "proyecto": [
+  "Projekt Blauer Reiher",
+  "Bauvorhaben Turmfalke",
+  "Operation Wacholder"
+ ],
+ "maquina": [
+  "Die Schildkröte",
+  "Berta"
+ ],
+ "codigo": [
+  "TK-40",
+  "BG-27",
+  "BG-19"
+ ]
+}

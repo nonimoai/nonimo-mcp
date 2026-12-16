@@ -13,7 +13,7 @@ import { IDIOMAS, catalogo, texto, nombresDelMercado, NOMBRES_DEL_MERCADO, lengu
 
 const RAIZ = new URL('../', import.meta.url);
 const FICHEROS = ['src', 'bin', 'instalar'].flatMap((d) => fs.readdirSync(new URL(`${d}/`, RAIZ)).filter((f) => f.endsWith('.mjs')).map((f) => `${d}/${f}`))
-  .filter((f) => f !== 'src/textos.mjs');
+  .filter((f) => !['src/textos.mjs', 'src/textos-equipo.mjs'].includes(f));
 const leer = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 /** A string literal that reads like a sentence (3+ words): what must not be handed to the person. */
 const FRASE = /(['"`])(?=[^'"`\n]*?\p{L}{2,}[\s,]+\p{L}{2,}[\s,]+\p{L}{2,})[^'"`\n]*\1/u;
@@ -35,15 +35,15 @@ function expresion(src, desde) {
 const linea = (src, i) => src.slice(0, i).split('\n').length;
 /** Inside a string literal of its own line (a text for the assistant that names the field)? */
 const enUnTexto = (src, i) => { const antes = src.slice(src.lastIndexOf('\n', i) + 1, i).replace(/\\./g, ''); return (antes.match(/'/g) ?? []).length % 2 === 1 || (antes.match(/`/g) ?? []).length % 2 === 1; };
-const PERMITIDO = /^\s*(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|mensajeFinal\(|leeme\(|gastoVisible\(|guia\.lineas\.join\(|\[|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\b)/;
-const PARA_DECIR = /^\s*(P\(|Pk\(|T\(|paraLaPersona\(|lineaDeProveedor\(|guia\.lineas\.join\(|''\s*$|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person)\s*$)/;
+const PERMITIDO = /^\s*(T\(|paraLaPersona\(|limpio\((T|paraLaPersona)\(|fraseDelEquipo\(|deNonimo\(|conQuien\(|mensajeFinal\(|leeme\(|gastoVisible\(|guia\.lineas\.join\(|\[|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person|waiting_line)\b)/;
+const PARA_DECIR = /^\s*(P\(|Pk\(|T\(|paraLaPersona\(|lineaDeProveedor\(|guia\.lineas\.join\(|''\s*$|[a-z]\w*(\?)?\.(tell_the_person|message_for_the_person|waiting_line)\s*$)/;
 
 export function frasesFijas(src) {
   const malas = [];
   const sinComentarios = src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, (x) => ' '.repeat(x.length));
   // 1 · Every field for the person: from the catalogue (an allowed start) and NO sentence literal anywhere in its whole value (also after
   //     the first 60 characters, inside a + or a ternary, or as an argument).
-  for (const m of sinComentarios.matchAll(/\b(tell_the_person|\w*_for_the_person|say)\s*(?::|=(?!=))\s*/g)) {
+  for (const m of sinComentarios.matchAll(/\b(tell_the_person|\w*_for_the_person|waiting_line|say)\s*(?::|=(?!=))\s*/g)) {
     if (enUnTexto(sinComentarios, m.index)) continue;
     const v = expresion(sinComentarios, m.index + m[0].length);
     if (!PERMITIDO.test(v) || FRASE.test(v)) malas.push(`${linea(src, m.index)}: ${v.trim().slice(0, 140)}`);
@@ -92,19 +92,22 @@ test('B-09 planted reds: a fixed English tell_the_person, a person line printed 
     ['src/deshacer.mjs', "tell_the_person: [paraLaPersona(ctx, 'des_hecho'), anulada", "tell_the_person: ['Done: your app is back to how it was before Nonimo.', anulada"],
     // (revisión 8) A sentence glued on after the first 60 characters, inside a ternary, or as a hole's value.
     ['src/mas.mjs', "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') });", "tell_the_person: paraLaPersona(ctx, 'eq_despliegue') + ' Your IT person has everything they need now.' });"],
-    ['src/mas.mjs', "tell_the_person: [paraLaPersona(ctx, enviados.length ? 'eq_invitados' : 'eq_nadie'), await sinPuestos(", "tell_the_person: [enviados.length ? paraLaPersona(ctx, 'eq_invitados') : 'Nobody was invited at all.', await sinPuestos("],
+    ['src/mas.mjs', "hoyNo.length ? fraseDelEquipo(ctx, k.gw, 'inv_hoy_no', { quien: a(hoyNo) }, P.lengua) : null", "hoyNo.length ? 'Too many invitations went out today.' : null"],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: 'the key of your provider' })"],
     // decir() with a variable that holds a fixed sentence.
     ['src/conectar.mjs', "decir(P('c_enlazado', { gw: l.gateway }));", "const aviso = 'I will carry on by myself.'; decir(aviso);"],
     // (0.2.5, Antigravity 2) The guided message is ONLY src/guia.mjs's: a `guia` of one's own, or one changed afterwards, is caught.
     ['src/conectar.mjs', "const guia = guiaSinClave(", "const guia = { lineas: ['Paste your key in the panel please.'] } || guiaSinClave("],
-    ['src/herramientas.mjs', "tell_the_person: guia.lineas.join('\\n'),   // the same message", "tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',   // the same message"],
+    ['src/herramientas.mjs', "\n    tell_the_person: guia.lineas.join('\\n'),", "\n    tell_the_person: guia.lineas.join('\\n') + ' Then tell me when you are done.',"],
     ['src/conectar.mjs', "decir(guia.lineas.join('\\n'));", "guia = { lineas: ['Paste it in the panel please.'] }; decir(guia.lineas.join('\\n'));"],
     ['src/mas.mjs', "say: paraLaPersona(ctx, 'gasto_aprox',", "say: `about ${importe(usd)} ${L.currency}`, x: ('gasto_aprox',"],
     ['src/mas.mjs', "total_for_the_person: gastoVisible(ctx, Number(total.usd), L)", "total_for_the_person: `About ${total.usd} USD this month`"],
     ['src/herramientas.mjs', "tell_the_person: paraLaPersona(ctx, 'vn_no_esta', { variable: nombre })", "tell_the_person: `I can't find ${nombre} in this project.`"],
   ]) { const src = leer(f); assert.equal(src.split(de).length, 2, de); assert.ok(frasesFijas(src.replace(de, a)).length > 0, `🌱 ${f}: ${a} → NOT caught`); }
   const k = leer('src/confirmar.mjs');
+  const dw = "waiting_line: T(tl, 'un_linea', nombresPara(p))";   // the line shown while waiting is the person's too
+  assert.equal(k.split(dw).length, 2);
+  assert.ok(frasesFijas(k.replace(dw, "waiting_line: 'Waiting for your click on the page'")).length > 0, '🌱 waiting_line literal → NOT caught');
   const dk = "tell_the_person: T(tl, op === 'conectar' ? 'cod_rechazado' : 'cod_rechazado_otro')";
   assert.equal(k.split(dk).length, 2);
   assert.ok(frasesFijas(k.replace(dk, "tell_the_person: 'Nothing was done.'")).length > 0, '🌱 confirmar literal → NOT caught');

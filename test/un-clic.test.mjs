@@ -44,7 +44,7 @@ before(async () => {
           if (G.noListo) return j(409, { ok: false, error: 'gateway_no_listo' });
           if (G.despacio !== undefined) return j(429, { ok: false, error: G.motivo429 ?? 'despacio', reintentar: true, ...(G.despacio ? { intervalo: G.despacio } : {}) });
           G.recogidas = 0;
-          return j(200, { ok: true, dispositivo: DISP, caduca_ms: Date.now() + G.caduca, intervalo: 5, sin_codigo: true, respaldo_ms: Date.now() + 120000, lengua: 'es',
+          return j(200, { ok: true, dispositivo: DISP, caduca_ms: Date.now() + G.caduca, intervalo: 5, sin_codigo: true, respaldo_ms: Date.now() + 120000, lengua: G.lengua ?? 'es',
             ...(G.modo === 'nuevo_con_codigo' ? { codigo: 'ZQXWVY' } : {}) });
         }
         if (c.accion === 'recoger') {
@@ -349,7 +349,7 @@ test('0.2.7 (H5) el asistente sale de las variables de su terminal si no hay --a
 test('0.2.7 frases nuevas: en los 8 idiomas, traducidas, sin rayas largas, sin «pulsa» en es, sin código y sin «te he abierto»', async () => {
   const { IDIOMAS, catalogo } = await import('../src/textos.mjs');
   const nuevas = Object.keys(catalogo('en')).filter((k) => /^(un|uk)_/.test(k));
-  assert.equal(nuevas.length, 15, nuevas.join(','));   // (ensayo) un_correo_sin se fue: sin código, el correo nunca se cita por su asunto
+  assert.equal(nuevas.length, 17, nuevas.join(','));   // (ensayo) un_correo_sin se fue: sin código, el correo nunca se cita por su asunto
   for (const l of IDIOMAS) for (const k of nuevas) {
     const t = catalogo(l)[k];
     assert.ok(typeof t === 'string' && t.length > 20, `${l}.${k}`);
@@ -400,7 +400,7 @@ test('revisión B1: un recoger que falla (500, sin red) NO borra la petición vi
   const e = await conectar([], { h: r.h, cwd: r.d });
   // (segunda revisión M-a) Para la persona sigue siendo la espera («vuelvo a pedirlo yo solo»): salida 2 y relanzar en silencio.
   assert.equal(e.codigo, 2, e.salida);
-  assert.match(e.salida, /Run exactly the same command again right away, in silence/); assert.doesNotMatch(e.salida, /✗|link_account:/);
+  assert.match(e.salida, /Run exactly the same command again right away/); assert.doesNotMatch(e.salida, /✗|link_account:/);
   assert.ok(e.salida.includes(NO_ABRIO));
   assert.deepEqual(sinCodigoNiPagina(e.salida), []); assert.doesNotMatch(e.salida, /undefined/);
   assert.ok(e.salida.includes('No he podido comprobar si hiciste clic.'), e.salida);
@@ -447,7 +447,7 @@ test('revisión I2: 429 `despacio` con `intervalo` al iniciar → espera en sile
   const a = await conectar([], { h, cwd: d });
   assert.equal(a.codigo, 2, a.salida);
   assert.ok(a.salida.includes('Nonimo me pide esperar un momento antes de mandar una nueva solicitud.'), a.salida);
-  assert.ok(a.salida.includes(NO_ABRIO)); assert.match(a.salida, /Run exactly the same command again right away, in silence/);
+  assert.ok(a.salida.includes(NO_ABRIO)); assert.match(a.salida, /Run exactly the same command again right away/);
   assert.doesNotMatch(a.salida, /una hora/); assert.deepEqual(sinCodigoNiPagina(a.salida), []);
   G.despacio = undefined;
   const b = await conectar([], { h, cwd: d });
@@ -469,7 +469,7 @@ test('corrección del contrato: `intervalo` siempre en segundos (1500 no son 1,5
   const l1 = await conectar([], { h: p.h, cwd: p.d });
   assert.equal(l1.codigo, 3, l1.salida);
   assert.ok(l1.salida.includes('Nonimo me pide esperar unos 25 minutos antes de volver a pedirlo. Cuando pasen, dímelo y sigo.'), l1.salida);
-  assert.match(l1.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(l1.salida, /in silence/);
+  assert.match(l1.salida, /Do NOT run this command again on your own/); assert.doesNotMatch(l1.salida, /again right away/);
   assert.deepEqual(sinCodigoNiPagina(l1.salida), []);
   G.despacio = undefined;
   await new Promise((ok) => setTimeout(ok, 1700));
@@ -676,7 +676,7 @@ test('respuestas del Worker: camino viejo con código, 429 despacio con interval
   const a = await conectar([], { h, cwd: d });
   assert.equal(a.codigo, 2, a.salida);
   assert.ok(a.salida.includes('Nonimo me pide esperar un momento antes de mandar una nueva solicitud.'), a.salida);
-  assert.match(a.salida, /in silence/); assert.doesNotMatch(a.salida, /una hora|Code: /);
+  assert.match(a.salida, /again right away/); assert.doesNotMatch(a.salida, /una hora|Code: /);
   assert.equal(G.iniciar.length, 2, 'con sin_codigo (400) y sin él (429)');
   G.despacioViejo = undefined;
   const b = await conectar([], { h, cwd: d });
@@ -703,22 +703,12 @@ test('tercera revisión I-A: enlazado sin código → team invite, billing pay/p
   const cuenta = JSON.parse(fs.readFileSync(path.join(dc, fs.readdirSync(dc)[0]), 'utf8'));
   assert.equal(cuenta.sin_codigo, true, 'la marca va con la cuenta (dura lo que el testigo)'); assert.equal(cuenta.mercado, 'es');
   const n0 = G.recibido.length;
-  // (EXTENSION-CLIENTE-NUEVO-14DIC) Con un clic, invitar ya no se niega: un puesto y un mensaje para reenviar por persona; Nonimo no manda correos.
-  // (D35, H2) Primero se pregunta: sin el sí no se crea ningún puesto.
-  const pide = JSON.parse((await tool('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
-  assert.equal(pide.status, 'confirm_on_the_nonimo_page', JSON.stringify(pide)); assert.match(pide.summary, /Nonimo no escribe a nadie/);
-  const conSi = (n, a) => correr('tool', [n, JSON.stringify(a)], { h, cwd: d, extra: { NONIMO_TEST_CONFIRM: 'yes' } });
-  const inv = JSON.parse((await conSi('team', { action: 'invite', emails: 'ana@empresa.example' })).salida);
-  assert.equal(inv.ok, true, JSON.stringify(inv)); assert.equal(inv.why_no_email, 'one_click_link'); assert.deepEqual(inv.invited, []);
-  assert.match(inv.tell_the_person, /^Con esta conexión rápida no puedo mandar correos, así que aquí tienes un mensaje para cada persona \(1\)/);
-  assert.match(inv.to_forward[0].message, /^Te he dado un puesto en nuestro Gateway de Nonimo: .* haz clic en Conectar: 127\.0\.0\.1:\d+ NGP-PRUEBA-0001 /);
-  assert.equal(inv.code_to_show_the_person, undefined);
   const pay = JSON.parse((await tool('billing', { action: 'pay' })).salida);
   assert.equal(pay.error, 'needs_account_holder_email', JSON.stringify(pay)); assert.match(pay.tell_the_person, /^Por seguridad, el pago solo lo puede hacer el titular/);
   const nuevas = G.recibido.slice(n0).map((x) => x.cuerpo?.accion).filter(Boolean);
-  // Lo único que llega al Worker es la tarjeta de confirmar de invitar (D35, H2): ni invitar_comprobar, ni invitar, ni el pago.
-  assert.deepEqual(nuevas, ['iniciar'], `sólo la confirmación de invitar (${nuevas.join(',')})`);
-  assert.equal(G.iniciar.length, 2);
+  // (INVITAR-EQUIPO-15DIC) Invitar con un clic, en equipo.test.mjs. El pago no llega al Worker.
+  assert.deepEqual(nuevas, [], nuevas.join(','));
+  assert.equal(G.iniciar.length, 1);
   // La persona pide el camino clásico y enlaza con código: la marca desaparece y portal ya llega al Worker.
   G.estado = 'pendiente';
   await tool('link_account', { gateway: `http://${host}`, classic: 'true' });
@@ -781,7 +771,7 @@ test('cuarta revisión M-2: el mensaje final con la marca sin_codigo: la opción
   }
   const { readFileSync } = await import('node:fs');
   const r1 = readFileSync(fileURLToPath(new URL('../src/r1.mjs', import.meta.url)), 'utf8');
-  assert.match(r1, /mensajeFinal\(l, t\.covered, \{ sinCodigo \}\)/); assert.match(r1, /linked with one click, team invite gives one ready-to-forward message per colleague/);
+  assert.match(r1, /mensajeFinal\(l, t\.covered, \{ sinCodigo \}\)/); assert.doesNotMatch(r1, /ready-to-forward/);
 });
 
 test('cuarta revisión M-3: la descripción de classic y el CHANGELOG dicen que volver a enlazar sin código cambia el testigo completo por el recortado', async () => {
@@ -821,7 +811,7 @@ test('ensayo 1: clave mala en el proyecto → la app sin tocar, avance clave_mal
   const app = fs.readFileSync(path.join(d, 'app.py'), 'utf8');
   assert.equal(b.codigo, 2, b.salida);
   assert.ok(b.salida.includes(CLAVE_MALA_ES), b.salida);
-  assert.ok(b.salida.includes(NO_ABRIO)); assert.match(b.salida, /Do NOT change the app/); assert.match(b.salida, /run this same command again right away, in silence/);
+  assert.ok(b.salida.includes(NO_ABRIO)); assert.match(b.salida, /Do NOT change the app/); assert.match(b.salida, /run this same command again right away/);
   assert.doesNotMatch(b.salida, /Now change the app|test_failed|The provider rejected/);
   assert.deepEqual(abiertos(h), [], 'con la tarjeta no se abre nada');
   assert.ok(G.recibido.some((x) => x.cuerpo?.accion === 'avance' && x.cuerpo?.motivo === 'clave_mal'), 'la página sabe que la clave no vale (pide otra en la tarjeta)');
@@ -949,7 +939,7 @@ test('quinta revisión B-5: la clave buena ya pegada y todavía «aplicando» �
   assert.equal(c.codigo, 2, c.salida);
   assert.ok(s < 12, `la vuelta respeta su plazo (${s} s)`);
   assert.ok(c.salida.includes('Tu clave de OpenAI ya está guardada y tu Gateway la está terminando de aplicar, así que todavía no he cambiado nada en tu app. La vuelvo a probar yo solo en un momento; no tienes que hacer nada.'), c.salida);
-  assert.match(c.salida, /run this same command again right away, in silence/);
+  assert.match(c.salida, /run this same command again right away/);
   assert.doesNotMatch(c.salida, /no consigo hablar|Gateway no responde|gateway_unreachable|Now change the app/);
   // Por MCP, sin plazo de vuelta: un tope por llamada y el mismo estado propio.
   const r = JSON.parse((await correr('tool', ['test', JSON.stringify({ provider: 'openai' })], { h, cwd: d, extra: { NONIMO_RETRY_MS: '5' } })).salida);
@@ -971,4 +961,56 @@ test('quinta revisión M-1: en el bucle de la clave mala, el aviso a la página 
   assert.equal(c.codigo, 2, c.salida);
   assert.ok(G.pruebas - p0 >= 4, `varias pruebas en la vuelta (${G.pruebas - p0})`);
   assert.equal(avisos() - n0, 1, 'un solo aviso clave_mal en toda la vuelta');
+});
+
+// 0.2.10 · The line shown while waiting: some assistants show only the last line of a run (or the last one printed so far), so it is there
+// BEFORE waiting (from the second run on) and is the LAST of every run that waits, and it always says where to click.
+const ultima = (s) => s.trimEnd().split('\n').at(-1);
+test('0.2.10 la línea de espera: dice dónde hacer clic, es la última de cada vuelta y sale también antes de esperar; en los 8 idiomas', { timeout: 90000 }, async () => {
+  const { IDIOMAS, texto, nombresDelMercado } = await import('../src/textos.mjs');
+  for (const l of IDIOMAS) {
+    reiniciar(); G.lengua = l;   // the account's page is in that language: the button is named as the person sees it
+    const { h, d } = proyecto();
+    const args = ['--gateway', `http://${host}`, '--esperar', '0', '--idioma', l];
+    const linea = texto({ NONIMO_LANG: l }, 'un_linea', nombresDelMercado({}, l));
+    const a = await correr('conectar', args, { h, cwd: d });
+    assert.equal(a.codigo, 2, a.salida); assert.equal(ultima(a.salida), linea, l);
+    assert.ok(linea.includes(nombresDelMercado({}, l).boton) && linea.includes(nombresDelMercado({}, l).pagina), `${l}: names the button and the page`);
+    const b = await correr('conectar', args, { h, cwd: d });
+    assert.equal(b.codigo, 2, b.salida); assert.equal(ultima(b.salida), linea, l);
+    assert.equal(b.salida.split(linea).length, 3, `${l}: before waiting and at the end`);
+    assert.deepEqual(sinCodigoNiPagina(b.salida), []); sinSecretos(b.salida);
+  }
+  G.lengua = undefined;
+});
+
+test('0.2.10 la línea de espera de la clave: en la tarjeta, en el panel y con una clave rechazada; con el código de siempre, el código', { timeout: 90000 }, async () => {
+  const { texto, nombresDelMercado } = await import('../src/textos.mjs');
+  const es = { NONIMO_LANG: 'es' }; const tarjeta = texto(es, 'uk_linea', { boton: nombresDelMercado({}, 'es').boton });
+  reiniciar(); G.estado = 'aprobado';
+  const q = proyecto(); await conectar([], { h: q.h, cwd: q.d }); let r = await conectar([], { h: q.h, cwd: q.d });
+  assert.equal(r.codigo, 2, r.salida); assert.equal(ultima(r.salida), tarjeta);
+  r = await conectar([], { h: q.h, cwd: q.d }); assert.equal(r.codigo, 2, r.salida); assert.equal(ultima(r.salida), tarjeta);
+  reiniciar(); G.estado = 'aprobado'; G.pegarClave = false;
+  const p = proyecto(); await conectar([], { h: p.h, cwd: p.d }); r = await conectar([], { h: p.h, cwd: p.d });
+  assert.equal(r.codigo, 2, r.salida); assert.match(ultima(r.salida), /OpenAI/); assert.match(ultima(r.salida), /panel/);
+  reiniciar(); G.estado = 'aprobado'; G.rechazaClave = true;
+  const m = proyecto({ conClave: true }); await conectar([], { h: m.h, cwd: m.d }); r = await conectar([], { h: m.h, cwd: m.d });
+  assert.equal(r.codigo, 2, r.salida); assert.equal(ultima(r.salida), tarjeta); assert.match(r.salida, /Do NOT change the app/);
+  reiniciar(); G.modo = 'viejo';
+  const v = proyecto(); r = await conectar([], { h: v.h, cwd: v.d });
+  assert.equal(r.codigo, 2, r.salida); assert.match(ultima(r.salida), /KVNCXW/);
+});
+
+test('0.2.10 la línea de espera es de ESTA carpeta y de la página del titular: otra carpeta sin petición no la ve; el botón, en la lengua de su cuenta', { timeout: 60000 }, async () => {
+  reiniciar();
+  const { h, d } = proyecto(); const otra = path.join(h, 'otra'); fs.mkdirSync(otra); fs.writeFileSync(path.join(otra, 'app.py'), 'from openai import OpenAI\n');
+  await conectar([], { h, cwd: d });
+  G.noListo = true;   // the other folder's request cannot even start: no card to click
+  const b = await conectar([], { h, cwd: otra });
+  assert.doesNotMatch(b.salida, /Esperando: haz clic/, b.salida);
+  reiniciar(); G.estado = 'aprobado';   // the account is in Spanish; the person talks in German
+  const q = proyecto(); const de = ['--gateway', `http://${host}`, '--esperar', '0', '--idioma', 'de'];
+  await correr('conectar', de, { h: q.h, cwd: q.d }); const r = await correr('conectar', de, { h: q.h, cwd: q.d });
+  assert.equal(r.codigo, 2, r.salida); assert.match(ultima(r.salida), /„Sí, conectar“/); assert.doesNotMatch(r.salida, /Ja, verbinden/);
 });

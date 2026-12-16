@@ -1,5 +1,51 @@
 # Changelog · @nonimo/mcp
 
+## 0.2.10
+
+- While it waits for the person, the connector says WHERE to click: `waiting_line` in every answer that waits, and in `conectar` the
+  last line of every run (from the second run on, also before it starts waiting). In 8 languages, with the button and the page named as
+  the person sees them.
+- New tool `privacy` and MCP resource `nonimo://privacy`: checked answers to the privacy questions people ask their assistant. The region
+  is the one of the account. «Can Nonimo see my names?» and «What does Nonimo receive?», in 8 languages.
+- New tool `test_file` and command `probar --fichero <path>`: what your Gateway masks in one text file. The assistant gets
+  counts only, never the text; the result opens for the person on their computer and is deleted after a while. Nothing goes to the AI provider
+  unless the person says yes (`send` / `--enviar`).
+- Windows: what the connector keeps between two runs is in the person's own folder also when the system has no `HOME`, so a confirmation
+  is asked once; `~\` and the drive letter in either case work in the paths of `import_custom_terms` and `test_file`.
+- A yes to renew or revoke a key, to create an app or to remove a provider's key is for that request, once. Connecting still asks for ONE yes
+  from beginning to end: it covers that setup (that folder, that provider and that key) for 45 minutes at most, and ends with it, or when the
+  project is disconnected or the assistant unlinked. `install_keys` called again in the same setup keeps the key that is already in the project.
+- Connecting asks once also when the keys could not be fetched right after the yes: the next run goes on with the link it already has.
+- A yes counts only when the whole answer comes from Nonimo. If something on the network answers in its place, the connector says that it could
+  not check the confirmation and changes nothing.
+- Asking for the link again in the same setup does not ask the person again while the Gateway has no working key of the AI provider yet.
+- `conectar`: a provider key put right in the project after the provider refused the first one is taken, with one yes to replace it.
+- A key already in the Gateway is replaced only by a yes that names the new one.
+- Windows: the project folder is found when the program names it (VS Code, Windsurf and others), also with spaces, accents or another drive.
+  `save_keys` takes a path that starts with `~`.
+- Every sentence with a number reads right when the number is one, in the 8 languages.
+- `import_custom_terms` reads the lists Excel saves on Windows with their accents and their ñ.
+- Every provider key of the project is registered before any tool runs, so no answer and no error can carry it, also without a known prefix.
+- Gemini: the keys Google AI Studio creates now (`AQ.`) are accepted, and hidden in every answer like the `AIza` ones.
+- Every answer hides keys by their shape too, the key of each app of your Gateway included, wherever they are in the text.
+- `import_custom_terms`: the variables used by our own tests have no effect in the published package.
+- With neither Chrome nor Edge on the computer, the extension asks for one of them, and no longer offers the Nonimo app.
+- `conectar` no longer asks to run again «in silence» while it also asks to show its message every time.
+- `conectar`: the waiting line is also for the description of the command, which some assistants show as their status.
+- `llms.txt`: the whole closing message, as the connector gives it, and check that the app really loads its `.env`.
+- After a test with a file, the names that stayed in view can be added to the vocabulary: only after a yes, and they wait in the
+  dashboard until the person selects them and saves. A Gateway that cannot do it says so, and nothing is sent.
+- One way to invite: `team invite` with the colleague's work email. Nonimo emails the account holder «Confirm the invitation to …» with one
+  button and no code, also when the assistant was linked with one click. With their yes, each colleague gets an email with a button to install it.
+- Only emails of the account holder's own company (Nonimo decides). Anyone else: no request, no seat, no email, and the reason in plain words.
+- The yes is for those people, once, for one hour. It is never taken from, or kept in, the 45-minute approvals of other steps; `remove`,
+  `approve`, `office_code`, `office_code_off` and `deploy_file` ask every time too. It never hands over a key or changes the link this computer has.
+- Gone: `add`, `new_code`, `copy_instructions` and the messages to forward (codes in the chat), and `no_approval` (only in the panel).
+  `install_extension` is for the account holder's own browser: it no longer takes a `name` (it made a seat for someone else without asking).
+- The whole sentence (which email, which button) comes back in every wait, in the account's language even on a computer in another one.
+- If the email cannot go out it says so for that person, and the Nonimo page shows it. A run cut halfway goes on without asking again.
+- Needs Gateway 0.1.14 or later to invite; with an older Nonimo server it sends the person to their Gateway panel.
+
 ## 0.2.9
 
 - `import_custom_terms` learns the company's own names the right way (the real test of 14-dic-2026 let half of them out and learned
@@ -138,7 +184,7 @@
   extension); a yes = options 1 and 2. The 7 options stay.
 - The assistant is named on the card from its shell's variables when the copied text has no `--asistente` (Claude Code, Cursor,
   Gemini CLI, Codex, Antigravity, GitHub Copilot, or `AI_AGENT`: only variables checked in code).
-- Install lines pin the exact version, `@nonimo/mcp@0.2.9`, everywhere (the «Your Gateway» page copies that same pin).
+- Install lines pin the exact version, `@nonimo/mcp@0.2.10`, everywhere (the «Your Gateway» page copies that same pin).
 
 ## 0.2.6
 

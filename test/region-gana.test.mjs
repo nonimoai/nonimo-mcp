@@ -21,7 +21,7 @@ function conWorker(apiQueNombra, pagina = null) {
     pedidas.push({ url: String(url), origin: o.headers?.origin, cuerpo });
     const json = cuerpo.accion === 'iniciar'
       ? { ok: true, dispositivo: 'b'.repeat(64), codigo: 'QWERTY', caduca_ms: Date.now() + 15 * 60000, ...(apiQueNombra ? { api: apiQueNombra } : {}), ...(pagina ? { pagina } : {}) }
-      : { ok: true, testigo_agente: 't'.repeat(40), caduca_ms: Date.now() + 3600000 };
+      : { ok: true, testigo_agente: `ag.NLG-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}.1800000000000.0.${'a'.repeat(32)}`, caduca_ms: Date.now() + 3600000, confirmado_en_la_pagina: true, operacion: 'conectar' };
     return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   return { pedidas, fin: () => { globalThis.fetch = fetchReal; } };

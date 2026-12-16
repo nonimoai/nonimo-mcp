@@ -86,6 +86,10 @@ test('fr, it, pt and pt-br: the 7 options in the same order and meaning as every
 
 test('the same list everywhere: llms.txt carries it word for word; the instructions and the connect command end with finish_connection', () => {
   assert.ok(llevaLaLista(leer('llms.txt')), 'llms.txt shows the list as finish_connection gives it');
+  // The WHOLE message, not only the list: every line of the English one is in llms.txt, in order.
+  const lleva = (doc) => { let i = 0; return mensajeFinal('en', 3).split('\n').filter(Boolean).every((l) => { i = doc.indexOf(`    ${l}\n`, i); return i >= 0; }); };
+  assert.ok(lleva(leer('llms.txt')), 'llms.txt shows the closing message as finish_connection gives it');
+  assert.ok(!lleva(leer('llms.txt').replace(/\n {4}Your Gateway protects[^\n]*/, '')), '🌱 a missing line → NOT caught');
   assert.match(INSTRUCCIONES, /LAST, finish_connection with language .* show its message_for_the_person exactly as it comes/);
   const c = textoDeLaOrden('connect', { gateway: 'https://abcdef1234.gw.nonimo.ai' });
   assert.match(c.split('\n').filter((l) => /^\d\./.test(l)).at(-1), /^7\. LAST: finish_connection .*message_for_the_person exactly as it comes/);

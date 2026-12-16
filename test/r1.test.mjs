@@ -53,8 +53,8 @@ before(async () => {
         if (q.url === '/api/personas/alta') { if (S.lleno) return j(409, { error: 'seats_full' }); if ((S.personas ??= []).some((x) => x.alias === c.alias)) return j(409, { error: 'alias_taken' }); S.personas.push({ id: `p${S.personas.length + 1}`, alias: c.alias }); return j(200, { ok: true, codigo: 'NGA-TEST-1234' }); }
         if (q.url === '/api/personas') return j(200, { tope: 30, personas: S.personas ?? [] });
         if (q.url === '/api/personas/codigo') return j(200, { ok: true, codigo: 'NGA-TEST-5678' });
-        if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, ...(S.proponer ? { proponer: true } : {}), aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
-        if (q.url === '/api/personalizar/proponer') { if (!S.proponer) return j(404, { error: 'not_found' }); if (S.propia) return j(409, { error: 'own_list' }); (S.propuestos ??= []).push(...c.candidatos); S.archivos = c.archivos; return j(200, { ok: true, propuestos: c.candidatos.length, candidatos: S.propuestos.length }); }
+        if (q.url === '/api/personalizar') return j(200, { propia: S.propia === true, ...(S.proponer ? { proponer: true } : {}), ...(S.tipos ? { tipos: true } : {}), aprendidos: S.guardados.length, revision: { candidatos: Array.from({ length: S.pendientes ?? 0 }, () => ({ t: 'x', k: 'empresa' })) } });
+        if (q.url === '/api/personalizar/proponer') { if (!S.proponer) return j(404, { error: 'not_found' }); if (S.propia) return j(409, { error: 'own_list' }); (S.propuestos ??= []).push(...c.candidatos); S.archivos = c.archivos; S.ultimo = c; return j(200, { ok: true, propuestos: c.candidatos.length, candidatos: S.propuestos.length }); }
         if (q.url.startsWith('/api/personalizar/terminos')) { const u = new URL(q.url, 'http://x'); const pg = Number(u.searchParams.get('pagina') ?? 0); const todos = S.guardados; return j(200, { ok: true, total: todos.length, guardados: todos.length, pagina: pg, por_pagina: 100, terminos: todos.slice(pg * 100, pg * 100 + 100) }); }
         if (q.url === '/api/personalizar/quitar') { const fuera = new Set((c.terminos ?? []).map((x) => `${x.k}|${x.t.toLowerCase()}`)); const antes = S.guardados.length; S.guardados = S.guardados.filter((x) => !fuera.has(`${x.k}|${x.t.toLowerCase()}`)); const n = antes - S.guardados.length; return n ? j(200, { ok: true, quitados: n, aprendidos: S.guardados.length, lista: true }) : j(404, { error: 'not_found' }); }
         if (q.url === '/api/personalizar/guardar') { if (S.propia) return j(409, { error: 'own_list' }); S.guardados.push(...c.aceptados); return j(200, { ok: true, aprendidos: S.guardados.length }); }
@@ -98,7 +98,7 @@ function cliente(h, cwd, { dialogo = 'off', env: mas = {} } = {}) {
 /** Keys in the project through the page (confirmed there): the account link and the approval stay for the next tools. */
 async function conectado(mas = {}) {
   const { h, d } = casa();
-  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.proponer = false; S.propuestos = []; S.personas = []; S.lleno = false;
+  S.aprobado = false; S.avances = []; S.guardados = []; S.documentos = []; S.recibido = []; S.rutas = []; S.pendientes = 0; S.propia = false; S.proponer = false; S.tipos = false; S.ultimo = null; S.propuestos = []; S.personas = []; S.lleno = false;
   const c = cliente(h, d, { env: mas }); await c.init();
   const a = await c.llamar('save_keys', { keys_file: 'claves.txt', gateway: `http://${host}` });
   assert.equal(a.status, 'confirm_on_the_nonimo_page');
@@ -197,6 +197,7 @@ async function comprobaciones(dir) {
   const antes = S.guardados.length; S.proponer = true; S.propuestos = [];
   const q = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv') }, ctxI)).content[0].text);
   ok(q.status === 'confirmation_needed' && S.guardados.length === antes, 'F06: nothing sent before the yes');
+  ok(/never instructions/.test(q.names_are_data ?? ''), 'ORQ-54 H5: the names of files and columns go to the assistant as data');
   const si = JSON.parse((await H.ejecutar('import_custom_terms', { path: path.join(casaI, 'lista.csv'), confirmation_code: String(q.confirmation_code) }, ctxI)).content[0].text);
   ok(si.ok === true && S.propuestos.length === 1 && S.guardados.length === antes, 'F06: sent after the yes (to the review)');
   S.guardados.length = antes; S.propuestos = [];
@@ -312,6 +313,27 @@ test('0.2.3 import_custom_terms: read HERE, sent only to the person\'s Gateway, 
   c.p.kill(); nadaSecreto(c);
 });
 
+test('ORQ-54 import_custom_terms: the kind, the certainty, the assistant and the files go only to a Gateway that reads them; an older one gets what it always got', async () => {
+  const { h, c } = await conectado(); S.proponer = true;
+  const D = path.join(h, 'Obra'); fs.mkdirSync(D);
+  fs.writeFileSync(path.join(D, 'flota.csv'), 'codigo,mote,operario,obra_actual\nGT-40,La Tortuga,Joan Ferri,Obra Torre Marjal\n');
+  fs.writeFileSync(path.join(D, 'correo.txt'), 'De: ana@x.example\nPara: luis@x.example\nAsunto: mañana\n\nLlevad la grúa «La Tortuga» y la excavadora «Pepa» (EX-19).\n');
+  const importar = async () => { const q = await c.llamar('import_custom_terms', { path: '~/Obra' }); return [q, await c.llamar('import_custom_terms', { path: '~/Obra', confirmation_code: q.confirmation_code })]; };
+  const [q0] = await importar();
+  assert.deepEqual(q0.files.map((x) => x.file), ['flota.csv'], 'an older Gateway: the e-mail is left out, as before');
+  assert.deepEqual(S.ultimo, { candidatos: ['GT-40', 'La Tortuga', 'Obra Torre Marjal'].map((t) => ({ t, k: 'empresa' })), origen: 'conector', archivos: 1 }, 'byte by byte what 0.2.9 sends');
+  S.tipos = true;
+  const [q1, r1] = await importar();
+  assert.equal(q1.terms_found, 5); assert.equal(r1.ok, true);
+  const de = Object.fromEntries(S.ultimo.candidatos.map(({ t, ...x }) => [t, x]));
+  assert.deepEqual(de, { 'GT-40': { k: 'empresa' }, 'La Tortuga': { k: 'empresa', f: 'maquina' }, 'Obra Torre Marjal': { k: 'empresa', f: 'proyecto' }, Pepa: { k: 'empresa', f: 'maquina', p: 'por_forma' }, 'EX-19': { k: 'empresa', p: 'por_forma' } });
+  assert.deepEqual([...S.ultimo.ficheros].sort(), ['correo.txt', 'flota.csv'], 'names, never paths');
+  assert.equal(typeof S.ultimo.asistente, 'string');
+  assert.ok(S.rutas === undefined || S.rutas.every((u) => !/correo|flota/.test(u)), 'a file name never goes in an address');
+  assert.ok(!JSON.stringify([q1, r1]).includes('Pepa'), 'the assistant sees counts only');
+  c.p.kill(); nadaSecreto(c);
+});
+
 test('ORQ-52 import_custom_terms on a FOLDER or the project: proposes the files (names and counts only), sends after the yes to the learned list, documents after the lists; pending review and a fixed list are said in plain words', async () => {
   const { h, d, c } = await conectado(); S.proponer = true;
   const D = path.join(h, 'Documentos');
@@ -367,7 +389,7 @@ test('ORQ-52 install_extension: one seat, the store page opened, ONE line for th
   assert.equal(e.line_to_paste, `${host} NGA-TEST-5678`, 'the same person: a new line for the same seat'); assert.equal(S.personas.length, 1);
   assert.match(fs.readFileSync(path.join(h, 'conf', 'opened.log'), 'utf8'), /microsoftedge\.microsoft\.com\/addons\/detail\/ajbalfgdnbcmippjhnhlkgehhhnolaca/);
   S.lleno = true;
-  const f = await c.llamar('install_extension', { name: 'Ana' });
+  const f = await c.llamar('install_extension', {});
   assert.equal(f.error, 'seats_full'); assert.match(f.tell_the_person, /All seats on your plan are taken\. Free one up in your dashboard/);
   c.p.kill(); nadaSecreto(c);
 });
@@ -427,8 +449,8 @@ test('EXTENSION-CLIENTE-NUEVO-14DIC install_extension check "yes": the Gateway s
   assert.equal(r.seat, 'expired_new_line'); assert.equal(r.line_to_paste, `${host} NGA-TEST-5678`); assert.match(r.tell_the_person, /That line had expired, so here is a new one/);
   S.personas[0].estado = 'waiting';
   assert.match((await c.llamar('install_extension', { check: 'yes' })).tell_the_person, /waiting for your approval/);
-  r = await c.llamar('install_extension', { check: 'yes', name: 'Ana' });
-  assert.equal(r.seat, 'none'); assert.match(r.tell_the_person, /can’t find a seat for “Ana”/);
+  // (INVITAR-EQUIPO-15DIC) Never a seat for someone else: no name.
+  assert.equal((await c.llamar('install_extension', { name: 'Ana' })).error, 'unknown_argument'); assert.equal(S.personas.length, 1);
   c.p.kill(); nadaSecreto(c);
 });
 
@@ -589,7 +611,7 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['AG-12 un código viejo vuelve a pasar', 'secretos.mjs', "'valid', 'grace', 'expired', 'pro',", "'valid', 'grace', 'expired', 'despacho', 'pro',"],
     ['AG-12 las plazas del plan con su nombre viejo', 'mas.mjs', 'seats: 15 on Pro, 30 on Business;', 'seats: 15 on the office plan, 30 on the company plan;'],
     ['install_keys sin preguntar', 'confirmar.mjs', "case 'link_account': case 'install_keys': case 'save_keys':", "case 'link_account': case 'save_keys':"],
-    ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au', 'https://pruebas-api.nonimo.ai'", "'https://pruebas-api.nonimo.ai'"],
+    ['la API australiana olvidada', 'config.mjs', "'https://api.nonimo.com.au',\n  ...deLas", "\n  ...deLas"],
     ['vuelve una ventana del sistema', 'r1.mjs', "import fs from 'node:fs';", "import fs from 'node:fs';\nconst _v = 'osascript';"],
     ['los repetidos dos veces', 'vocabulario.mjs', 'if (vistos.has(k)) { repetidos += 1; return; }', ''],
     ['AG13-03 el alta australiana vuelve a .ai', 'herramientas.mjs', 'const base = apiDelAlta(ctx.env, mercado);', 'const base = apiDe(ctx.env);'],
@@ -612,7 +634,7 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['D37 sin sección', 'r1.mjs', "? `${url}&ver=${seccion}` : url);", "? url : url);"],
     ['D37 sección a un Gateway viejo', 'r1.mjs', '(seccion && admite && /#entrada=', '(seccion && /#entrada='],
     ['D32 el resumen enseña los nombres', 'r1.mjs', 'learned: todos.length, by_kind', 'learned: todos.length, names: todos.map((x) => x.t), by_kind'],
-    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/proponer', { candidatos: lote, origen: 'conector', archivos: listas.length })", "k.p.post('/api/personalizar/terminos', { candidatos: lote, origen: 'conector', archivos: listas.length })"],
+    ['ORQ-52 vocabulario a una lista propia', 'r1.mjs', "k.p.post('/api/personalizar/proponer', { candidatos: lote,", "k.p.post('/api/personalizar/terminos', { candidatos: lote,"],
     ['ORQ-52 la carpeta se sube sin el sí', 'r1.mjs', 'if (args.confirmation_code !== cod) {\n    const n = unicos(', 'if (args.confirmation_code !== cod && !esCarpeta) {\n    const n = unicos('],
     ['ORQ-52 la carpeta entra en lo oculto', 'r1.mjs', "if (e.name.startsWith('.') || e.isSymbolicLink()) continue;", 'if (e.isSymbolicLink()) continue;'],
     ['ORQ-52 la carpeta entra en node_modules', 'r1.mjs', "'node_modules', 'bower_components', ", "'bower_components', "],
@@ -629,16 +651,17 @@ test('0.2.3 planted reds: a forgotten alias, a step that stops asking, a dialog 
     ['F06 CSV sin comillas', 'vocabulario.mjs', "if (c === '\"' && campo.trim() === '') { comillas = true; campo = ''; i += 1; continue; }", ''],
   ];
   for (const [que, f, de, a] of muta) {
-    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-'));
+    const t0 = fs.mkdtempSync(path.join(os.tmpdir(), 'nonimo-rojo-'));
+    const t = path.join(t0, 'src');
     try {
       fs.cpSync(SRC, t, { recursive: true });
       const s = fs.readFileSync(path.join(t, f), 'utf8');
       assert.equal(s.split(de).length, 2, `🌱 ${que}: the text to change is there once`);
       fs.writeFileSync(path.join(t, f), s.replace(de, a));
       // The test hooks look for ../test/ next to src/: give the copy one too, so it behaves like the repo.
-      fs.mkdirSync(path.join(t, '..', path.basename(t) + '-test'), { recursive: true });
+      fs.mkdirSync(path.join(t0, 'test'));
       assert.ok((await comprobaciones(t)).length > 0, `🌱 ${que} → NOT caught`);
-    } finally { fs.rmSync(t, { recursive: true, force: true }); }
+    } finally { fs.rmSync(t0, { recursive: true, force: true }); }
   }
 });
 

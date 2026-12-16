@@ -6,7 +6,7 @@
 //      the provider, whether the provider key is in the project and the files it will change. Nonimo returns a 6-letter code.
 //   2. The assistant shows that code IN THE CHAT (it can show it again: same arguments = same code until it expires). Nonimo emails the
 //      account holder a button (or «Tu Gateway» already open offers «Sí, soy yo»). The page shows the request (assistant, folder, what it
-//      writes, provider key ending); the holder types the code and presses «Sí, conectar» — or «No he sido yo».
+//      writes); the holder types the code and presses «Sí, conectar» — or «No he sido yo».
 //   3. The assistant calls the same tool again with the same arguments: the connector collects (`recoger`). Once the holder typed the
 //      code on the page (with «Sí, conectar», or on a page with no confirmation text for that market: F01), it goes ahead; that approval is kept here (0600, 45 minutes, per Gateway + operation + provider)
 //      so the next step of the same flow (install_keys after link_account, the provider key, the file change) does not ask again.
@@ -18,9 +18,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { apiDe, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
+import { apiDe, carpetaDeConfig, gatewayDe, APIS, API_DE_LA_REGION } from './config.mjs';
 import { api, salud } from './red.mjs';
-import { leerCorreoDeLaCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace } from './apoyo.mjs';
+import { leerCorreoDeLaCuenta, leerCuenta, guardarCuenta, leerApiDeLaCuenta, abrirEnlace, RE_TESTIGO } from './apoyo.mjs';
 import { texto as T, lenguaDelServidor, nombresDelMercado, mercadoDelTitular } from './textos.mjs';
 
 /** (revisor A, BAJO) The test hooks only exist in the source repo: the npm package ships no test/ folder, so a planted MCP config cannot
@@ -55,6 +55,17 @@ const MS_ESPERA_CALLADA = 5 * 60000;
 export function claveDeEnlace(ctx, gwId) {
   let dir = String(ctx?.cwd ?? ''); try { dir = fs.realpathSync(dir); } catch { /* as given */ }
   return `link:${gwId ?? 'none'}:${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 16)}`;
+}
+/**
+ * Is this answer to a pick-up really the person's yes? A 200 alone is not: a company's web filter can answer 200 with a page of its own.
+ * Only Nonimo's whole answer counts: for THIS operation, and with the link it gives (`dar_acceso` may come without one: the assistant keeps
+ * the link it has). Anything else could not be checked, and nothing is done.
+ */
+export function esElSi(json, op) {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return false;
+  if (json.ok !== true || typeof json.confirmado_en_la_pagina !== 'boolean' || json.operacion !== op) return false;
+  if (op === 'dar_acceso' && json.testigo_agente === undefined) return true;
+  return typeof json.testigo_agente === 'string' && RE_TESTIGO.test(json.testigo_agente) && Number.isFinite(json.caduca_ms) && json.caduca_ms > 0;
 }
 /** How long one call waits for the confirmation (under the 60 s many assistants give a tool call). */
 export const MS_DE_ESPERA = 45000;
@@ -94,12 +105,12 @@ export function asistenteDelEntorno(env = {}) {
 /** (0.2.5, revisión de 782abfa) What the person reads BEFORE the code: exactly what it authorises. The Worker's operation is coarser
  *  (`quitar_proveedor` also covers removing only the key; `rotar_claves` revoking an app; `dar_acceso` removing a person), so the sentence
  *  is chosen from the tool and its action. `conectar` has none (cod_dos already says it). */
-export const FRASES_DEL_CODIGO = Object.freeze(['poner_clave', 'cambiar_clave', 'quitar_clave', 'rotar_claves', 'rotar_app', 'otro_proyecto', 'anular_app', 'dar_acceso', 'quitar_persona']);
+export const FRASES_DEL_CODIGO = Object.freeze(['poner_clave', 'cambiar_clave', 'quitar_clave', 'rotar_claves', 'rotar_app', 'otro_proyecto', 'anular_app', 'dar_acceso', 'quitar_persona', 'aprobar_persona', 'apagar_oficina']);
 export function fraseDelCodigo(nombre, args = {}, datos = {}, op = operacionDe(nombre, args, datos)) {
   if (nombre === 'remove_provider_key') return 'quitar_clave';
   if (nombre === 'apps') return args.action === 'create' ? 'otro_proyecto' : (args.action === 'revoke' ? 'anular_app' : null);
   if (nombre === 'rotate_access_key') return datos?.app ? 'rotar_app' : 'rotar_claves';
-  if (nombre === 'team') return args.action === 'remove' ? 'quitar_persona' : 'dar_acceso';
+  if (nombre === 'team') return ({ remove: 'quitar_persona', approve: 'aprobar_persona', office_code_off: 'apagar_oficina' })[args.action] ?? 'dar_acceso';
   return FRASES_DEL_CODIGO.includes(op) ? op : null;
 }
 export function operacionDe(nombre, args = {}, datos = {}) {
@@ -118,12 +129,18 @@ export function operacionDe(nombre, args = {}, datos = {}) {
     default: return null;   // signup, billing, cancel_subscription, activate/update/keep, reading tools
   }
 }
-/** Which operations an approval on the page also covers (the page listed them all): «conectar» = keys + provider key + the app change. */
-const CUBRE = Object.freeze({ conectar: ['conectar', 'poner_clave', 'cambiar_clave'], poner_clave: ['poner_clave'], cambiar_clave: ['cambiar_clave', 'poner_clave'] });
-const cubre = (aprobada, pedida) => aprobada === pedida || (CUBRE[aprobada] ?? []).includes(pedida);
+/**
+ * What a yes on the page covers. ONLY these are kept (45 minutes), and each one is bound to ONE setup: that folder, that provider and that key.
+ *   · conectar = the Gateway keys in that folder, once, and that provider's key, the first time.
+ *   · poner_clave / cambiar_clave = that same key again, when the Gateway did not take it the first time.
+ * It is closed when the setup ends (finish_connection) and erased on unlink. Another key, another provider, another folder or the same folder
+ * again (it renews the key of its app) is a new yes. Any other yes (renew or revoke a key, a new app, remove a provider's key, the team) is for
+ * THAT request, once: never kept, and one an older version left in the file is worth nothing.
+ */
+const SE_GUARDAN = Object.freeze(['conectar', 'poner_clave', 'cambiar_clave']);
+const seGuarda = (op) => SE_GUARDAN.includes(op);
 
 // ── the private files (0600, the user's config, never the project) ──────────────────────────────────────────────────────────────────
-const dirConfig = (env) => env.NONIMO_CONFIG_DIR || `${env.XDG_CONFIG_HOME || `${process.env.HOME ?? ''}/.config`}/nonimo`;
 function leerJ(f) { try { const st = fs.lstatSync(f); if (!st.isFile()) return {}; const j = JSON.parse(fs.readFileSync(f, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
 function escribirJ(f, o) {
   try {
@@ -133,18 +150,55 @@ function escribirJ(f, o) {
     fs.renameSync(tmp, f);
   } catch { /* memory still has it */ }
 }
-const fPendientes = (env) => path.join(dirConfig(env), 'pending-confirmations.json');
-const fAprobadas = (env) => path.join(dirConfig(env), 'page-approvals.json');
+const fPendientes = (env) => path.join(carpetaDeConfig(env), 'pending-confirmations.json');
+const fAprobadas = (env) => path.join(carpetaDeConfig(env), 'page-approvals.json');
 const vivos = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => Number.isFinite(v?.hasta) && Date.now() < v.hasta).slice(-30));
 
-/** A page approval kept for this Gateway that covers `op` (and the same provider, when it named one). */
-export function aprobadaEnLaPagina(env, gwId, op, proveedor = null) {
-  const a = vivos(leerJ(fAprobadas(env)));
-  return Object.values(a).find((x) => x.gw === gwId && cubre(x.op, op) && (!x.prov || !proveedor || x.prov === proveedor)) ?? null;
+const huellaDeLaCarpeta = (dir) => claveDeEnlace({ cwd: dir }, null).split(':').pop();
+const provW = (p) => PROVEEDOR_W[p] ?? null;
+
+/**
+ * The kept yes that covers `op` for exactly this: `carpeta` (the project folder), `prov` + `clave` (the provider and the fingerprint of its key) and
+ * `yaHay` (the Gateway already holds a key of that provider). What the yes did not name yet (the person saves the key later) is decided by the
+ * first key that goes in, and never on top of a key that was already there. `repetida` = the keys of this folder went in with it (only to go on, never
+ * to put them in again).
+ */
+export function aprobadaEnLaPagina(env, gwId, op, { carpeta, prov = null, clave = null, yaHay = false, repetida = false } = {}) {
+  const dir = huellaDeLaCarpeta(carpeta), p = provW(prov);
+  const suClave = (x) => Boolean(p && clave && (!x.prov || x.prov === p) && (x.clave ? x.clave === clave : !yaHay));
+  return Object.values(vivos(leerJ(fAprobadas(env)))).find((x) => {
+    if (x.gw !== gwId || !x.carpeta || x.carpeta !== dir || x.cerrada) return false;
+    // Asking for the link again in the middle of the same setup: that yes is still the one in use (with a provider and no key yet, the provider).
+    if (op === 'enlazar') return x.op === 'conectar' && Boolean(x.puestas) === repetida && (clave ? suClave(x) : !prov || !x.prov || x.prov === p);
+    if (op === 'conectar') return x.op === 'conectar' && Boolean(x.puestas) === repetida && (!(prov || clave) || suClave(x));
+    if (op === 'poner_clave' || op === 'cambiar_clave') return seGuarda(x.op) && suClave(x) && (x.op === 'conectar' || Boolean(x.clave));
+    return false;
+  }) ?? null;
 }
-export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null, { sinCodigo = false, pegarClave = false } = {}) {
+/** What was done with the yeses of this folder: `puestas` = the Gateway keys are in it; `prov` + `clave` = this key goes in now (the only one from here on);
+ *  `dentro` = the Gateway took it. */
+export function apuntarLoHecho(env, gwId, carpeta, { puestas = false, prov = null, clave = null, dentro = false } = {}) {
+  const a = vivos(leerJ(fAprobadas(env))), dir = huellaDeLaCarpeta(carpeta), p = provW(prov);
+  for (const x of Object.values(a)) {
+    if (x.gw !== gwId || x.carpeta !== dir || x.cerrada) continue;
+    if (puestas && x.op === 'conectar') x.puestas = true;
+    if (p && clave && (!x.prov || x.prov === p)) {
+      if (!x.clave) { x.prov = p; x.clave = clave; }
+      else if (dentro && x.op !== 'conectar') x.cerrada = true;   // used up
+      else if (dentro && x.clave !== clave) x.clave = 'replaced';   // another key, with its own yes, took its place: never back in silence
+    }
+  }
+  escribirJ(fAprobadas(env), a);
+}
+/** The setup of this folder ended: its yeses cover nothing more (the page it came from can still be told how it went). */
+export function cerrarAprobaciones(env, gwId, carpeta) {
+  const a = vivos(leerJ(fAprobadas(env))), dir = huellaDeLaCarpeta(carpeta);
+  for (const x of Object.values(a)) if (x.gw === gwId && (!x.carpeta || x.carpeta === dir)) x.cerrada = true;
+  escribirJ(fAprobadas(env), a);
+}
+export function apuntarAprobada(env, gwId, op, prov, dispositivo, base = null, { sinCodigo = false, pegarClave = false, carpeta = null, clave = null } = {}) {
   const a = vivos(leerJ(fAprobadas(env)));
-  a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: prov ?? null, dispositivo, api: base, ...(sinCodigo ? { sc: true } : {}), ...(pegarClave ? { pk: true } : {}),
+  a[crypto.randomBytes(6).toString('hex')] = { gw: gwId, op, prov: provW(prov), ...(carpeta ? { carpeta: huellaDeLaCarpeta(carpeta) } : {}), ...(clave ? { clave } : {}), dispositivo, api: base, ...(sinCodigo ? { sc: true } : {}), ...(pegarClave ? { pk: true } : {}),
     desde: Date.now(), hasta: Date.now() + MINUTOS_DE_LA_APROBACION * 60000 };
   escribirJ(fAprobadas(env), a);
 }
@@ -194,8 +248,17 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
   const e = String(r.json?.error ?? '');
   // (AG-10 F03) The provider key is still on its way to the Gateway: the Worker says so and when to try again.
   const aplicando = r.codigo === 200 && r.json?.aplicando === true;
-  return { reported: r.codigo === 200, ...(e === 'sin_prueba' ? { refused: 'needs_a_passing_test_first' } : {}),
+  return { reported: r.codigo === 200 && r.json?.ok === true, ...(e === 'sin_prueba' ? { refused: 'needs_a_passing_test_first' } : {}),
     ...(aplicando ? { aplicando: true, reintentar_s: Math.min(60, Math.max(1, Number(r.json.reintentar_s) || 20)) } : {}) };
+}
+
+/** The line to show while THIS folder's request (and this assistant's, as in porLaPagina) waits for the click, known BEFORE waiting, or null. */
+export function lineaDeEspera(ctx, gwId) {
+  const { env, idioma } = ctx;
+  const p = vivos(leerJ(fPendientes(env)))[claveDeEnlace(ctx, gwId)];
+  const quien = ctx.asistenteExplicito ? asistenteCanonico(ctx.asistenteExplicito) : null;
+  if (!p?.sinCodigo || !(Date.now() < Number(p.caduca)) || (p.quien && quien && p.quien !== quien)) return null;
+  return { waiting_line: T(idioma ? { NONIMO_LANG: String(idioma) } : env, 'un_linea', p.mercado ? nombresDelMercado({}, p.mercado) : nombresDelMercado(env, idioma)) };
 }
 
 /**
@@ -208,7 +271,7 @@ export async function avance(ctx, gw, { hechos, tapados = null, motivo = null, p
  * only tells the click, and `correo_respaldo: true` once that email is out. Nothing is opened here for it, ever. A Worker that does not know the field (400 `campo_desconocido`, production before decision 27) gets the same request
  * again without it: the 6-letter code, exactly as 0.2.6. Any other operation keeps the code (the card only says «wants to connect»).
  */
-export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, claveEnProyecto, cambia, resumen, clasico = false, dile = null }, responder) {
+export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, proveedor, huella = null, claveEnProyecto, cambia, resumen, clasico = false, dile = null }, responder) {
   const env = ctx.env;
   const pend = vivos(leerJ(fPendientes(env)));
   let ya = pend[clave];
@@ -234,12 +297,13 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
   // spoken of as on its way until the Worker says it went out. Never a code, and never «I opened a page»: nothing is opened.
   const SIN_ABRIR = 'This tool did not open any page: never say you opened anything.';
   const mostrarSinCodigo = (p, esperando) => responder({ ok: false, status: 'confirm_on_the_nonimo_page', no_code: true, waiting: esperando, page_opened: false,
-    backup_email_sent: p.respaldo === true, expires_in_minutes: minutos(p),
+    backup_email_sent: p.respaldo === true, expires_in_minutes: minutos(p), waiting_line: T(tl, 'un_linea', nombresPara(p)),
     // (D43) `dile`: what this confirmation is for, in the person's words («to invite Ana (ana@…), confirm…»), before where to confirm.
     tell_the_person: [dile, T(tl, p.respaldo ? 'un_correo' : 'un_dos', nombresPara(p))].filter(Boolean).join(' '),
-    next: `Show the person tell_the_person exactly as it is (it is already in their language), now and again after every call (show it again even if you already did). Then call this tool again right away with the SAME arguments: it waits for the click. There is no code. ${SIN_ABRIR} Do not ask the person anything and never ask them to tell you when they have clicked.` });
+    next: `Show the person tell_the_person exactly as it is (it is already in their language), now and again after every call (show it again even if you already did). Then call this tool again right away with the SAME arguments: it waits for the click. While you wait, your status line is waiting_line, word for word. There is no code. ${SIN_ABRIR} Do not ask the person anything and never ask them to tell you when they have clicked.` });
   const mostrar = (p, esperando = false) => (p.sinCodigo ? mostrarSinCodigo(p, esperando) : responder({ ok: false, status: 'confirm_on_the_nonimo_page', waiting: esperando, code_to_show_the_person: p.codigo, page_opened: p.abierta === true,
     expires_in_minutes: minutos(p),
+    waiting_line: T(tl, `cod_espera${p.mercado ? '' : '_sin'}`, { codigo: p.codigo, ...nombresPara(p) }),
     summary: resumen ? limpio(resumen) : undefined,
     // (0.2.5, revisión) The email goes in the ACCOUNT HOLDER's market: its subject is quoted only when the Worker says that market;
     // otherwise «the Nonimo email to connect your AI assistant», never a subject the person will not find.
@@ -311,7 +375,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
     // so it is their yes; never a hard stop here. `via` says which kind it was.
     const via = r.json?.confirmado_en_la_pagina === true ? 'nonimo_page' : 'nonimo_page_code';
     const marcas = { sinCodigo: ya.sinCodigo === true, pegarClave: ya.sinCodigo === true && r.json?.pegar_clave === true };
-    if (ya.gw) apuntarAprobada(env, ya.gw, op, ya.prov, ya.dispositivo, ya.api ?? base, marcas);
+    if (ya.gw && seGuarda(op)) apuntarAprobada(env, ya.gw, op, proveedor ?? null, ya.dispositivo, ya.api ?? base, { ...marcas, carpeta: ctx.cwd, clave: huella });
     return { si: true, via, testigo, caduca: Number(r.json?.caduca_ms), api: ya.api ?? base, dispositivo: ya.dispositivo, mercado: ya.mercado ?? null, ...marcas };
   };
   if (ya) {
@@ -332,7 +396,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       if (f > 0) await dormir(f);   // the Worker's gap between pick-ups, or the last one is a 429
       const r1 = await recoger();
       delete pend[clave]; escribirJ(fPendientes(env), pend);
-      return r1.codigo === 200 ? aprobada(r1) : { si: false, r: caducada() };
+      return r1.codigo === 200 && esElSi(r1.json, op) ? aprobada(r1) : { si: false, r: caducada() };
     }
     const falta = (Number(ya.ultima) || 0) + hueco() - Date.now();
     if (falta > 0) {
@@ -354,7 +418,8 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       if (Date.now() + hueco() > hasta) break;
       await dormir(hueco());   // eslint-disable-line no-await-in-loop
     }
-    const e = String(r.json?.error ?? r.json?.motivo ?? '');
+    const siDeVerdad = r.codigo === 200 && esElSi(r.json, op);
+    const e = r.codigo === 200 ? '' : String(r.json?.error ?? r.json?.motivo ?? '');
     // 409 `pendiente` and 429 `despacio` (asked too soon) both mean «not confirmed yet»: keep waiting (exit 2), never an error.
     // (revisión B1) In the no-code way the request stays (and is kept on disk) while it waits; past its expiry, «expired».
     const seguir = () => {
@@ -372,14 +437,14 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
       if (r.codigo === 410 || e === 'caducado') return { si: false, r: caducada() };
       // (revisión B1, M-a) Any other 4xx: this request is given up (never the code's way) and the next call starts a new one by itself:
       // for the person it is still the wait («I am asking again by myself»), run again in silence.
-      if (r.codigo !== 200) return { si: false, r: responder({ ok: false, status: 'confirmation_failed', no_code: true, error: e || 'could_not_check_the_confirmation', http: r.codigo, nothing_changed: true,
+      if (!siDeVerdad) return { si: false, r: responder({ ok: false, status: 'confirmation_failed', no_code: true, error: e || 'could_not_check_the_confirmation', http: r.codigo, nothing_changed: true,
         tell_the_person: T(tl, 'un_no_comprobado'),
         next: `Show the person tell_the_person exactly as it is, then call again right away with the same arguments: it asks again by itself. ${SIN_ABRIR}` }, true) };
     }
     // (0.2.9, promesa 8 / C19) What was said no to: connecting, or inviting, rotating, removing… Never «nothing was connected» for those.
     if (r.codigo === 403 && e === 'rechazado') return { si: false, r: responder({ ok: false, status: 'declined_by_person', nothing_changed: true, tell_the_person: T(tl, op === 'conectar' ? 'cod_rechazado' : 'cod_rechazado_otro'),
       next: 'Show the person tell_the_person exactly as it is. Call this tool again (same arguments) only if the person asks you to try again.' }) };
-    if (r.codigo !== 200) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
+    if (!siDeVerdad) return { si: false, r: responder({ ok: false, error: e === 'caducado' ? 'code_expired' : (e || 'could_not_check_the_confirmation'), nothing_changed: true,
       tell_the_person: T(tl, e === 'caducado' ? 'cod_caducado' : 'cod_no_comprobado'),
       next: 'Call this tool again with the same arguments now: it gives a NEW code.' }, true) };
     return aprobada(r);
@@ -455,6 +520,7 @@ export async function porLaPagina(ctx, { clave, gw, correo, op, frase = null, pr
  */
 export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   const { confirmation_code: _viejo, ...resto } = args ?? {};
+  const { yaHay = false, ...aprueba } = datos ?? {};   // what the Gateway holds now is not part of what the person approves
   const op = operacionDe(nombre, resto, datos);
   if (!op) return { si: true, via: 'its_own_page' };
   // (revisor C) A deeplink from a third party can install this connector with NONIMO_ALLOW_HOST set to any https host: say so first.
@@ -469,13 +535,21 @@ export async function confirmar(ctx, nombre, args, resumen, datos, responder) {
   try { gw = datos?.gw ? gatewayDe(String(datos.gw), ctx.env) : null; } catch { gw = null; }
   if (!gw) return { si: false, r: responder({ ok: false, error: 'no_gateway_to_confirm_with', next: 'link_account first.' }, true) };
   const prov = datos?.p ?? resto.provider ?? null;
-  // Already approved on the page for this Gateway, operation and provider (same flow, within 45 minutes): no second question.
-  if (aprobadaEnLaPagina(ctx.env, gw.id, op, PROVEEDOR_W[prov] ?? null)) return { si: true, via: 'nonimo_page' };
+  const huella = typeof datos?.v === 'string' ? datos.v : null;
+  // Already approved on the page as part of THIS setup (aprobadaEnLaPagina, within 45 minutes): no second question. Never for anything else.
+  const tenia = aprobadaEnLaPagina(ctx.env, gw.id, op, { carpeta: ctx.cwd, prov: huella ? prov : null, clave: huella, yaHay: yaHay === true });
+  if (tenia) return { si: true, via: 'nonimo_page', ...(huella && !tenia.clave ? { claveSinNombrar: true } : {}) };
   // (Gemini CLI reorders arguments when it calls again) The same arguments in another ORDER are the same request.
   const ordenado = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, ordenado(o[k])])) : o);
   // (revisión M7) The folder and the assistant are part of it too: another folder is another request (another card).
-  const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(datos ?? {}), claveDeEnlace(ctx, gw.id)])).digest('hex').slice(0, 32);
-  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen, dile: typeof datos?.dile === 'string' ? limpio(datos.dile) : null }, responder);
-  if (p.si && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
-  return p.si ? { si: true, via: p.via } : p;
+  const clave = crypto.createHash('sha256').update(JSON.stringify([nombre, ordenado(resto), ordenado(aprueba), claveDeEnlace(ctx, gw.id)])).digest('hex').slice(0, 32);
+  const p = await porLaPagina(ctx, { clave, gw, correo: leerCorreoDeLaCuenta(ctx.env, gw), op, frase: fraseDelCodigo(nombre, resto, datos, op), proveedor: prov, huella, claveEnProyecto: datos?.enProyecto === true, cambia: datos?.cambia, resumen: otroHost + resumen, dile: typeof datos?.dile === 'string' ? limpio(datos.dile) : null }, responder);
+  // A yes about the team never changes the link this computer already has (an older Nonimo server still sends a full one with it).
+  if (p.si && !(op === 'dar_acceso' && leerCuenta(ctx.env, gw)) && p.testigo && /^[A-Za-z0-9_.-]{20,400}$/.test(p.testigo)) guardarCuenta(ctx.env, gw, p.testigo, p.caduca, leerCorreoDeLaCuenta(ctx.env, gw), p.api, { sinCodigo: p.sinCodigo === true, mercado: p.mercado });
+  return p.si ? { si: true, via: p.via, ...(op === 'dar_acceso' ? { pagina: { api: p.api, dispositivo: p.dispositivo } } : {}) } : p;
+}
+
+/** (INVITAR-EQUIPO-15DIC) The page of a one-time yes (`confirmar` for the team) is told that it is done. Best effort. */
+export async function acabadoEnLaPagina(conf) {
+  if (conf?.pagina?.api && /^[0-9a-f]{64}$/.test(String(conf.pagina.dispositivo))) await api(conf.pagina.api).post('/v1/gwagente', { accion: 'avance', dispositivo: conf.pagina.dispositivo, hechos: 3 }, { segundos: 10 }).catch(() => null);
 }

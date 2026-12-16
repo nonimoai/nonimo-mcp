@@ -32,6 +32,29 @@ const CAB_NOMBRE = conjunto(`
   servicio servicios service services dienstleistung dienst prestation servizio servizi servico servicos marca marcas brand brands marke
   marken marque marques marchio marchi
   nombre nombres name names nom noms nome nomi bezeichnung termino terminos term terms operacion operation`);
+/** (0.2.10, S4) What KIND of name a column holds, so the label says it (a project, a machine, a product) and not always «company». */
+const CAB_PROYECTO = conjunto(`obra obras proyecto proyectos project projects projekt projekte projet projets progetto progetti projeto projetos chantier
+  chantiers cantiere cantieri baustelle bauvorhaben expediente expedientes matter matters caso casos codename codenames deckname codinome operacion operation`);
+const CAB_MAQUINA = conjunto(`maquina maquinas machine machines maschine maschinen macchina macchine vehiculo vehiculos vehicle vehicles fahrzeug fahrzeuge vehicule
+  vehicules veicolo veicoli veiculo veiculos flota fleet flotte frota grua crane kran grue gru`);
+const CAB_PRODUCTO = conjunto(`producto productos product products produkt produkte produit produits prodotto prodotti produto produtos articulo articulos item items
+  article articles artikel articolo articoli artigo artigos servicio servicios service services dienstleistung prestation servizio servizi servico servicos
+  marca marcas brand brands marke marken marque marques marchio marchi`);
+const CAB_CLIENTE = conjunto(`cliente clientes client clients customer customers kunde kunden proveedor proveedores supplier suppliers vendor vendors lieferant
+  lieferanten fournisseur fournisseurs fornitore fornitori fornecedor fornecedores empresa empresas company companies`);
+const CAB_MOTE = conjunto('mote motes apodo apodos alias nickname nicknames spitzname surnom surnoms soprannome soprannomi alcunha apelido');
+const CAB_CLAVE = conjunto('clave code codice codigo');
+/** These say the table is a list of machines: then a nickname column holds machine nicknames. */
+const CAB_DE_MAQUINAS = conjunto(`matricula bastidor serie serial plate vin operario operator driver seriennummer kennzeichen fahrer immatriculation conducteur targa
+  autista motorista operador`);
+/** 'proyecto' | 'maquina' | 'producto' | null (a company, or nothing said) for a name column, given its whole header row. */
+export function tipoDeCabecera(celda, fila = []) {
+  const ps = plegar(celda).split(' ').filter(Boolean); const hay = (c) => ps.some((p) => c.has(p));
+  if (hay(CAB_GENERICA) && hay(CAB_CLAVE)) return 'proyecto'; // «Nombre en clave», «Code name», «Nom de code»
+  if (hay(CAB_MOTE)) return fila.some((c) => plegar(c).split(' ').some((p) => CAB_DE_MAQUINAS.has(p) || CAB_MAQUINA.has(p))) ? 'maquina' : null;
+  if (hay(CAB_CLIENTE)) return null;
+  return hay(CAB_MAQUINA) ? 'maquina' : hay(CAB_PROYECTO) ? 'proyecto' : hay(CAB_PRODUCTO) ? 'producto' : null;
+}
 /** Header words of a column of the company's own CODES (GT-40, VLZ-H30): kept only when the value mixes letters and digits. */
 const CAB_CODIGO = conjunto('codigo codigos code codes ref referencia referencias reference sku kennung codice codici cod');
 /** Header words that rule a column OUT, whatever else its header says (they win over the two lists above). */
@@ -55,6 +78,7 @@ const CAB_FUERA = conjunto(`
   tipo tipos type types categoria category kategorie typ
   descripcion description beschreibung descrizione descricao detalle detalles notas nota notes note comentario comentarios comments
   observaciones bemerkung remarque
+  contatto contatti kontakt bauleiter polier leiter chef conducteur capocantiere autista operatore encarregado motorista operador funcionario
   web url website sitio link enlace
   estado status cantidad quantity unidades units peso weight medida medidas`);
 
@@ -68,6 +92,7 @@ export function claseDeCabecera(celda, { sinGenericos = false } = {}) {
   const ps = plegar(celda).split(' ').filter(Boolean);
   if (!ps.length) return null;
   if (ps.some((p) => CAB_FUERA.has(p))) return 'fuera';
+  if (ps.some((p) => CAB_GENERICA.has(p)) && ps.some((p) => CAB_CLAVE.has(p))) return 'nombre'; // «Nom de code», «Nome in codice»
   if (ps.some((p) => CAB_NOMBRE.has(p) && !(sinGenericos && CAB_GENERICA.has(p)))) return 'nombre';
   if (ps.some((p) => CAB_CODIGO.has(p)) || ps.join(' ') === 'id interno') return 'codigo';
   return null;
@@ -193,7 +218,7 @@ export function deTabla(filas, { kind = 'company', estricto = false } = {}) {
     if (de_mas > 0) descuadradas += 1;
     for (const u of usar) {
       const i = de_mas > 0 && libre >= 0 && u.i > libre ? u.i + de_mas : u.i;
-      valores.push({ t: f[i] ?? '', codigo: u.codigo, cabeceras });
+      valores.push({ t: f[i] ?? '', codigo: u.codigo, cabeceras, f: cabecera && !u.codigo && kind !== 'person' ? tipoDeCabecera(rows[0][u.i], rows[0]) : null });
     }
   }
   const nombre = (i) => (rows[0][i] || `#${i + 1}`).slice(0, 40);
@@ -225,6 +250,75 @@ export function trozosDeMarkdown(texto) {
   return { tablas, sueltas };
 }
 
+// ── (0.2.10, S4) What an e-mail, a letter or a note says of the company's OWN names ────────────────────────────────────
+
+/** The trade before or after the name: «Instalaciones Riba», «Riba Plumbing» (private trades only: never a town hall or a hospital). */
+const OFICIO_DELANTE = conjunto(`construcciones instalaciones carpinteria fontaneria excavaciones talleres transportes reformas bodegas panaderia gruas asesoria
+  bauunternehmen tischlerei schreinerei spedition backerei zahnklinik metallbau tiefbau maconnerie menuiserie plomberie boulangerie charpente serrurerie transports
+  costruzioni falegnameria impianti panificio trasporti autofficina impresa construcoes carpintaria instalacoes padaria serralharia`);
+const OFICIO_DETRAS = conjunto('builders plumbing bakeries bakery constructions joinery haulage roofing scaffolding carpentry landscaping removals');
+const MAQUINAS = conjunto(`grua excavadora retroexcavadora carretilla hormigonera camion furgoneta tractor barco dumper crane excavator digger forklift truck van lorry
+  loader kran bagger gabelstapler lkw lieferwagen traktor schiff grue pelle pelleteuse chariot camionnette tracteur bateau gru escavatore muletto furgone trattore
+  escavadora empilhador camiao carrinha trator`);
+const NO_SE_NOMBRA = [
+  'no se nombra', 'no se menciona', 'no nombrar', 'no mencionar', 'nunca se nombra', 'never named', 'never be named', 'not be named', 'do not name', 'never mentioned',
+  'nie genannt', 'nicht genannt', 'nicht nennen', 'jamais nomme', 'jamais nommee', 'ne pas nommer', 'jamais cite', 'non si nomina', 'non nominare', 'mai nominato',
+  'nunca se nomeia', 'nao se nomeia', 'nao nomear'];
+/** The roots of those phrases: where none is near, a quote is not read any further. */
+const RAIZ_NO_SE_NOMBRA = /nom|nôm|name|men[ct]ion|genannt|nennen|cit/giu;
+const CERCA = 300; // how far a note reaches, on each side of the quote
+const TOPE_NOTAS = 5000; // quotes read in full in one file: thousands of them is not a note
+const MAYUSCULA = /^\p{Lu}/u;
+const esEmpresa = (t) => {
+  const ws = palabras(t); if (ws.length < 2 || ws.length > 5 || !ws.every((w) => MAYUSCULA.test(w) || /^(de|del|la|las|los|di|du|da|do|y|e|&)$/.test(w))) return false;
+  const propio = (xs) => xs.some((w) => MAYUSCULA.test(w) && w.length >= 3 && !ABREVIATURA.test(w) && !/^(the|unser|our|notre)$/i.test(w) && !COMUNES.has(plegar(w)) && !OFICIO_DELANTE.has(plegar(w)));
+  if (OFICIO_DELANTE.has(plegar(ws[0]))) return MAYUSCULA.test(ws[1]) && propio(ws.slice(1));
+  return OFICIO_DETRAS.has(plegar(ws[ws.length - 1])) && propio(ws.slice(0, 1));
+};
+/**
+ * The company's own names a text gives away by how they are written → [{ t, f, p }]. `p` tells the Gateway how sure it is:
+ * 'por_forma' (it waits UNTICKED: a nickname in quotes after a machine, a code like EX-19), 'columna' (a company alone in a title),
+ * 'no_se_nombra' (a note says it is never named: it waits ticked, with that reason). People are NOT listed here.
+ */
+export function pistasDelTexto(texto, { codigos = true } = {}) {
+  const s = String(texto ?? ''); const out = []; const vistos = new Set();
+  const mete = (t, f, p) => { const k = t.toLocaleLowerCase(); if (vistos.has(k) || porQueNo(t, { maxPalabras: 5, codigo: f === 'codigo' })) return; vistos.add(k); out.push({ t, f, p }); };
+  // The text can be as big as the connector takes (20 MB): every quote looks only at what is around it, never at the whole text.
+  const raices = Array.from(s.matchAll(RAIZ_NO_SE_NOMBRA), (m) => m.index); let r = 0; let notas = 0;
+  for (const m of s.matchAll(/[«“„"]\s?([^«»“”„"\n]{3,60}?)\s?[»”“"]/g)) {
+    const t = limpio(m[1]); if (!MAYUSCULA.test(t) || palabras(t).length > 5 || /[.,:;?!]/.test(t)) continue;
+    const fin = m.index + m[0].length;
+    while (r < raices.length && raices[r] < m.index - CERCA - 1) r += 1;
+    if (r < raices.length && raices[r] <= fin + CERCA && notas < TOPE_NOTAS) {
+      notas += 1;
+      const antes = s.slice(Math.max(0, m.index - CERCA - 1), m.index).split(/\n\s*\n|[.;]\s/).pop();
+      const tras = s.slice(fin, fin + CERCA + 1).split(/\n\s*\n|[.;]\s|\.$/)[0];
+      if (antes.length < CERCA && tras.length < CERCA && NO_SE_NOMBRA.some((x) => ` ${plegar(`${antes} ${tras}`)} `.includes(` ${x} `))) { mete(t, null, 'no_se_nombra'); continue; }
+    }
+    const junto = s.slice(Math.max(0, m.index - 48), m.index).split(/\n\s*\n|[.;]\s/).pop();
+    if (junto.split(/[^\p{L}\d-]+/u).filter(Boolean).slice(-2).some((w) => MAQUINAS.has(plegar(w)))) mete(t, 'maquina', 'por_forma');
+  }
+  for (const l of s.split(/\r?\n|\r/)) {
+    if (!/^#{1,6}\s/.test(l.trim())) continue;
+    for (const x of l.replace(/^\s*#+\s*/, '').split(/[·|–—():]/).map(limpio)) if (esEmpresa(x)) mete(x, null, 'columna');
+  }
+  // A company named in a sentence by its trade («subcontratamos a Instalaciones Riba»): unticked, the person decides.
+  for (const m of s.matchAll(/(?<![\p{L}&’'-])\p{Lu}[\p{L}&’'-]{1,40}(?:[ \t]{1,4}(?:(?:de|del|di|du|da|do)[ \t]{1,4})?\p{Lu}[\p{L}&’'-]{0,40}){1,4}/gu)) {
+    const ws = palabras(limpio(m[0]));
+    const i = ws.findIndex((w) => OFICIO_DELANTE.has(plegar(w))); const j = ws.findIndex((w) => OFICIO_DETRAS.has(plegar(w)));
+    const t = i >= 0 ? ws.slice(i).join(' ') : j > 0 ? [...ws.slice(0, j + 1), ...(ABREVIATURA.test(ws[j + 1] ?? '') ? [ws[j + 1]] : [])].join(' ') : '';
+    const u = t.replace(/ \p{Lu}$/u, ''); // «Construcciones Pérez S» (the «S» of «S.L.»)
+    if (u && esEmpresa(u.replace(/ (?:Ltd|Inc|Co)$/, ''))) mete(u, null, 'por_forma');
+  }
+  // A code: capitals and digits with a hyphen. Not a standard, a date or a postcode: the Gateway drops those.
+  // Many of them in one text is the numbering of a standard or a catalogue («BT-21», «BT-22»…), not a machine someone mentions.
+  if (codigos) {
+    const cs = new Set([...s.matchAll(/(?<![\p{L}\d@./_-])\p{Lu}{2,4}-\d{2,4}(?![\p{L}\d@/_-])/gu)].map((m) => m[0]));
+    if (cs.size <= 12) for (const c of cs) mete(c, 'codigo', 'por_forma');
+  }
+  return out;
+}
+
 /** Quoted names inside a sentence of a LIST file («Cliente Delta», “Plan Norte”): 1 to 5 words, starting with a capital. */
 const ENTRE_COMILLAS = /[«“"]([^«»“”"\n]{3,60})[»”"]/g;
 
@@ -236,7 +330,7 @@ const ENTRE_COMILLAS = /[«“"]([^«»“”"\n]{3,60})[»”"]/g;
  */
 export function terminosDeFichero(texto, ext, { kind = 'company', tablas = null, nombre = '' } = {}) {
   const motivos = {}; const no = (m) => { motivos[m] = (motivos[m] ?? 0) + 1; };
-  const vistos = new Set(); const terminos = []; let repetidos = 0;
+  const vistos = new Set(); const terminos = []; let repetidos = 0; const tipos = {};
   const columnas = []; const sinUsar = []; let descuadradas = 0;
   // A cell keeps its quotes (the CSV reader already took the real ones off: «Taller "El Rayo"»); a loose line loses them.
   const entra = (crudo, opts, celda = false) => {
@@ -245,6 +339,7 @@ export function terminosDeFichero(texto, ext, { kind = 'company', tablas = null,
     const m = porQueNo(t, opts);
     if (m) { no(m); return; }
     const k = t.toLocaleLowerCase();
+    if (opts.f && !tipos[k]) tipos[k] = opts.f;
     if (vistos.has(k)) { repetidos += 1; return; }
     vistos.add(k); terminos.push(t);
   };
@@ -253,7 +348,7 @@ export function terminosDeFichero(texto, ext, { kind = 'company', tablas = null,
     for (const c of r.columnas) if (!columnas.includes(c)) columnas.push(c);
     for (const c of r.sin_usar) if (!sinUsar.includes(c)) sinUsar.push(c);
     descuadradas += r.descuadradas ?? 0;
-    for (const v of r.valores) entra(v.t, { cabeceras: v.cabeceras, codigo: v.codigo }, true);
+    for (const v of r.valores) entra(v.t, { cabeceras: v.cabeceras, codigo: v.codigo, f: v.f }, true);
   };
   let forma = 'list';
   const sinBom = String(texto ?? '').replace(/^﻿/, '');
@@ -280,7 +375,7 @@ export function terminosDeFichero(texto, ext, { kind = 'company', tablas = null,
   }
   const descartados = Object.values(motivos).reduce((n, x) => n + x, 0);
   for (const k of Object.keys(motivos)) if (!motivos[k]) delete motivos[k];
-  return { terminos, repetidos, descartados, motivos, columnas, sin_usar: sinUsar, forma, filas_descuadradas: descuadradas };
+  return { terminos, repetidos, descartados, motivos, columnas, sin_usar: sinUsar, forma, filas_descuadradas: descuadradas, tipos };
 }
 
 // ── CSV (moved here from r1.mjs; the same, tested) ─────────────────────────────────────────────────────────────────
