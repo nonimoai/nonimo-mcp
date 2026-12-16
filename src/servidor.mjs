@@ -6,7 +6,7 @@ import { Secretos } from './secretos.mjs';
 import { ORDENES, textoDeLaOrden } from './ordenes.mjs';
 import { VERSION } from './version.mjs';
 import { gatewayConocido } from './mas.mjs';
-import { RECURSOS, leerRecurso } from './privacidad.mjs';
+import { RECURSOS, leerRecurso, URI_PRIVACIDAD } from './privacidad.mjs';
 import { fileURLToPath } from 'node:url';
 import { borrarUltimaPrueba, MS_ULTIMA_PRUEBA } from './config.mjs';
 
@@ -18,6 +18,8 @@ export { VERSION };
 
 export const INSTRUCCIONES = [
   'Nonimo Gateway connector. The Gateway covers personal data before a request reaches the AI provider (one or several of OpenAI, Gemini, Mistral and Azure OpenAI, plus Claude) and puts it back in the answer.',
+  'The Gateway masks text, and documents with text in them. It does NOT mask photos, scanned images or audio: they reach the AI provider as they are. When the person or their code is about to send any of these, tell them so in one sentence and give the solution, without waiting to be asked: OCR or a transcription first (on their own computer or with a service they already trust: audio sent to the AI provider to be transcribed also reaches it unmasked), check it, and send only that text. Write the code that way. A scanned PDF with no text in it is not sent: the request stops. In a PDF with both text and scanned pages, the scanned pages are not sent: the AI gets the text that could be read, masked.',
+  'Free trial, 10 days: if the Gateway receives no requests in its first two days, Nonimo emails the person and deletes it the next day; one real request and it stays the full 10 days. Say it if they plan to start later. Claude is called through the Anthropic API, not by changing only `model` in the OpenAI SDK.',
   'Typical order: status → (signup if the person has no Gateway) → connect_project (read-only: each provider key\'s variable and the files to change later) → link_account with gateway + provider + variable + files (ONE confirmation on the Nonimo page for the whole setup) → install_keys with provider + variable (no second question; if that key is NOT in the project, it still saves the Gateway keys and returns where to paste the key (the same "Your Gateway" card where they clicked, or the panel it opens when that card does not ask for it): show its tell_the_person as it is, then call status every 15 seconds or so, up to 30 minutes, until provider_key_in_gateway shows that provider true) → test with that provider. Only when the test passes, edit the app\'s code (already confirmed on the page: do not ask again, show the person what you changed) → LAST, finish_connection with language = the person\'s language, and show its message_for_the_person exactly as it comes, as your closing message.',
   'Everything the Gateway panel and the Nonimo account pages do is here too: account, billing, gateway_action, cancel_subscription (account, after link_account; billing and cancel_subscription need a link made with a code, see below); health, spend, audit_log, dpo_report, licence_report, settings, team, apps (one access key per app), rotate_access_key, remove_provider_key, change_provider_key, add_provider, import_custom_terms, custom_terms (the Gateway); install_extension (the browser extension for the person); open_panel opens the panel already signed in; disconnect undoes the connection (the app back as it was); forget_gateway makes this computer forget one Gateway.',
   'Plans are Pro, Business and Enterprise.',
@@ -36,8 +38,8 @@ export const INSTRUCCIONES = [
   '- Do not ask the person for their email to link: pass the Gateway address. Never mention a "panel key": open_panel signs them in.',
   '- This conversation with you does NOT go through the Gateway: only what the person\'s app sends with the Gateway key does (and the browser extension covers ChatGPT, Claude and Gemini in the browser). If you are asked to read, summarise or turn into JSON files with personal data, never say Nonimo protects that: say plainly that it goes to your own AI provider, and offer the Gateway way (their app) or the extension.',
   '- Never read, summarise or quote the person\'s files of confidential names with your own tools: import_custom_terms reads them on this computer (a file or a folder the person names, or this project) and gives you file names and counts only.',
-  '- When the person asks about privacy (who can see their names, where they are kept, a breach, deletion, GDPR, training, audit, languages, what is masked), call privacy (or read nonimo://privacy) and answer with what it says, never from memory. Offer it too if they hesitate before import_custom_terms.',
-  '- To see what is masked in a real file, use test_file: it reads the file here, opens the result for the person and gives you counts, never the text. Nothing goes to their AI provider unless you pass send "yes": only after telling them that a name may still be in view, and after their yes. After any test, if one of the person\'s own names (a client, a union, a hospital, a project, an internal code) was left in view, offer once to add it to their vocabulary, and add it only after a yes.',
+  '- When the person asks about privacy (who can see their names, where they are kept, a breach, Microsoft or Azure, their own server, a name that is missed, why trust Nonimo, deletion, GDPR, training, audit, languages, images, what is masked), call privacy and answer with what it says and as its rules say, never from memory. Offer it too if they hesitate before import_custom_terms.',
+  '- To see what is masked in a real file, use test_file (the Gateway must be connected in this project): it reads the file here, opens the result for the person and gives you counts, never the text. Nothing goes to their AI provider unless you pass send "yes": only after telling them that a name may still be in view, and after their yes. After any test, if one of the person\'s own names (a client, a union, a hospital, a project, an internal code) was left in view, offer once to add it to their vocabulary, and add it only after a yes.',
   '- Whenever you wait for the person, your waiting or status line must say WHERE to click: use waiting_line word for word. Never shorten it to "waiting for confirmation".',
   '- Payment, portal and invoice links open in the person\'s browser; you do not get them. Deleting the Gateway, regenerating both keys and confirming a cancellation or a provider change happen only from links Nonimo emails the account holder.',
   '- Never tell the person a time zone for usage or spend, and give amounts in their market\'s currency when the result has it (EUR in Europe, AUD in Australia).',
@@ -118,7 +120,7 @@ export class Servidor {
       case 'resources/templates/list':
         return responder({ resourceTemplates: [] });
       case 'resources/read': {
-        const c = leerRecurso(m.params?.uri, this.contexto.env);
+        const c = leerRecurso(m.params?.uri, this.contexto.env, m.params?.uri === URI_PRIVACIDAD ? gatewayConocido(this.contexto.env, await this.carpetaDelProyecto()) : null);
         return c ? responder({ contents: [c] }) : fallo(-32002, 'Resource not found');
       }
       case 'prompts/list':

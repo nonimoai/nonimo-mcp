@@ -7,7 +7,7 @@
 
 ## Do it from the terminal (nothing to install)
 Run in the project folder, with your own shell tool:
-`npx -y @nonimo/mcp@0.2.10 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
+`npx -y @nonimo/mcp@0.2.12 conectar --gateway https://<id>.gw.nonimo.ai` (add `--proyecto <folder>` if you are not in it).
 This is step 0 for every assistant with a shell (Claude Code, Codex, Cursor, VS Code, Antigravity, Gemini CLI, Mistral Vibe…): it runs at once, nothing to install first.
 It prints what to tell the person (no code: they click "Yes, connect" once on the "Your Gateway" page they already have open): show
 it in the chat EVERY time, then run the SAME command again right away, without asking the person anything (exit code 2 = still waiting;
@@ -22,34 +22,34 @@ asks you to add it, run the gateway_action add_provider line it prints (no code:
 60 minutes; nothing changes until it is opened, then the Gateway takes a few minutes), show its message, and run conectar again only when
 `status` shows the provider in providers_served. If it says the folder has no app
 code, do not create or change files: run `--terminar` as it prints. Only after "✓ Test" change the app as it prints (only base URL and key; already confirmed: do not ask again, show what you
-changed), then, LAST, run `npx -y @nonimo/mcp@0.2.10 conectar --terminar --idioma <the person's language>` and show the person the
+changed), then, LAST, run `npx -y @nonimo/mcp@0.2.12 conectar --terminar --idioma <the person's language>` and show the person the
 message it prints exactly as it is (see "The end" below).
-Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.10 tool <tool name> '{"argument":"value"}'`.
+Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.12 tool <tool name> '{"argument":"value"}'`.
 
 ## Do it (with the connector)
 1. Install the connector in YOUR assistant (pick one line):
-   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2.10`
-   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2.10`
-     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.10"]`)
-   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2.10` (in the project folder; Gemini asks to trust the folder)
-   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.10"]}}}`, or the person clicks
+   - Claude Code: `claude mcp add nonimo -- npx -y @nonimo/mcp@0.2.12`
+   - Codex CLI: `codex mcp add nonimo -- npx -y @nonimo/mcp@0.2.12`
+     (or ~/.codex/config.toml: `[mcp_servers.nonimo]` / `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.12"]`)
+   - Gemini CLI: `gemini mcp add nonimo npx -y @nonimo/mcp@0.2.12` (in the project folder; Gemini asks to trust the folder)
+   - Cursor: `.cursor/mcp.json` → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.12"]}}}`, or the person clicks
      "Add to Cursor" on https://nonimo.ai/conectar/cursor (Australia: https://nonimo.com.au/connect/cursor)
-   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2.10"]}}}`,
+   - VS Code with GitHub Copilot (agent mode): `.vscode/mcp.json` → `{"servers":{"nonimo":{"type":"stdio","command":"npx","args":["-y","@nonimo/mcp@0.2.12"]}}}`,
      or "Install in VS Code" on https://nonimo.ai/conectar/vscode (Australia: …/connect/vscode)
-   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.10"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
-   - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2.10`, or for one project `.agents/mcp_config.json` →
-     `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.10"]}}}`
+   - Windsurf: ~/.codeium/windsurf/mcp_config.json → `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.12"],"env":{"NONIMO_PROJECT_DIR":"/path/to/project"}}}}`
+   - Google Antigravity: `agy mcp add nonimo -- npx -y @nonimo/mcp@0.2.12`, or for one project `.agents/mcp_config.json` →
+     `{"mcpServers":{"nonimo":{"command":"npx","args":["-y","@nonimo/mcp@0.2.12"]}}}`
    - Mistral Vibe: `.vibe/config.toml` (or ~/.vibe/config.toml) → `[[mcp_servers]]` / `name = "nonimo"` / `transport = "stdio"` /
-     `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.10"]`
-   - Any other assistant that runs local (stdio) MCP servers: command `npx`, arguments `-y @nonimo/mcp@0.2.10`.
-   - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/tag/v0.2.10 (double-click it)
+     `command = "npx"` / `args = ["-y", "@nonimo/mcp@0.2.12"]`
+   - Any other assistant that runs local (stdio) MCP servers: command `npx`, arguments `-y @nonimo/mcp@0.2.12`.
+   - Claude Desktop: the extension (.mcpb) from https://github.com/nonimoai/nonimo-mcp/releases/tag/v0.2.12 (double-click it)
    If `status` shows the wrong `project_folder`, add `"env": {"NONIMO_PROJECT_DIR": "/path/to/your/project"}` to that config.
 2. Run the connector's command "connect" with the Gateway (Claude Code: `/mcp__nonimo__connect gateway=https://<id>.gw.nonimo.ai`;
    Gemini CLI: `/connect --gateway=https://<id>.gw.nonimo.ai`; VS Code: `/mcp.nonimo.connect`, which asks for it).
    If your assistant has no commands, call the tools in this order:
    `status` → no Gateway yet? `signup` (ask the person for a WORK email and their country: never guess; plan `pro` or `business`) →
    the person opens the email from Nonimo and its button takes them straight to Nonimo's payment page (nothing charged today, 10 days
-   free; card on Paddle's page; in the Americas, no card: the link opens "Your Gateway") → `connect_project` (every AI client, the NAME
+   free; card on Paddle's page; in Latin America, no card: the link opens "Your Gateway") → `connect_project` (every AI client, the NAME
    of the variable holding each provider key, the files to change) → `link_account` with `gateway` (the address in the text the person
    pasted; do NOT ask for an email) plus `provider`, `variable` and `files`: it returns no_code and a tell_the_person (the account
    holder clicks "Yes, connect" once on their open "Your Gateway" page; an older Nonimo server returns a 6-letter code instead); show
@@ -84,8 +84,8 @@ Any other tool works the same way from the terminal: `npx -y @nonimo/mcp@0.2.10 
    Never tell the person a time zone for usage or spend; give amounts in their market's currency (EUR in Europe, AUD in Australia).
 
 5. Privacy questions (who can see their names, deletion, GDPR, training, audit, languages): call `privacy` (or read the resource
-   `nonimo://privacy`; from the terminal, `npx -y @nonimo/mcp@0.2.10 tool privacy`) and answer with what it says, never from memory.
-6. "What does it mask in my file?": `test_file` with `path` (from the terminal, `npx -y @nonimo/mcp@0.2.10 probar --fichero <path>`; one
+   `nonimo://privacy`; from the terminal, `npx -y @nonimo/mcp@0.2.12 tool privacy`) and answer with what it says, never from memory.
+6. "What does it mask in my file?": `test_file` with `path` (from the terminal, `npx -y @nonimo/mcp@0.2.12 probar --fichero <path>`; one
    text file, about 4 KB). You get counts, never the text, and the result opens for the person. Nothing goes to their AI provider.
    To see its answer too, `send` "yes" / `--enviar`: first say that the masked text goes to their AI provider and that a name may still be
    in view, and only after a yes. If names

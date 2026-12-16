@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { PREGUNTAS, REGLAS, privacidad, privacidadEnMarkdown, leerRecurso, URI_PRIVACIDAD } from '../src/privacidad.mjs';
+import { PREGUNTAS, REGLAS, DEF_PRIVACIDAD, privacidad, privacidadEnMarkdown, leerRecurso, URI_PRIVACIDAD } from '../src/privacidad.mjs';
+import { INSTRUCCIONES } from '../src/servidor.mjs';
 import { IDIOMAS } from '../src/textos.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/nonimo-mcp.mjs', import.meta.url));
@@ -47,7 +48,6 @@ test('who sees the names: what is not said, because it would not be exact, and t
   const n = PREGUNTAS[0];
   for (const l of IDIOMAS) assert.doesNotMatch(n[l][1], /imposib|impossib|impossív|unmöglich|no tenemos acceso|no access to|keinen Zugriff|aucun accès|nessun accesso|não temos acesso|ni nosotros|not even we|\b(solo|only|seulement|soltanto|apenas)\b/i, l);
   for (const l of IDIOMAS) assert.match(privacidad(l).answers[0].do_not, /"impossible", "we have no access" or "not even we can"/);
-  assert.match(privacidadEnMarkdown('es'), /For the assistant: Give this answer as it is/);
 });
 
 test('what the connector tells Nonimo when it asks for a permission is in that answer: if a field is added there, the answer changes too', () => {
@@ -56,18 +56,19 @@ test('what the connector tells Nonimo when it asks for a permission is in that a
   const trozo = cuerpo.slice(0, cuerpo.indexOf('};') + 1);
   const campos = [...new Set([...trozo.matchAll(/(?:^|[{,]\s*)([a-z_]+)(?=\s*[:,}])/g)].map((m) => m[1]))].sort();
   assert.deepEqual(campos, ['accion', 'cambia', 'carpeta', 'clave_en_proyecto', 'cliente', 'correo', 'gateway', 'lengua', 'operacion', 'proveedor']);
-  const es = PREGUNTAS[1].es[1];
+  const es = `${PREGUNTAS[1].es[1]}\n${PREGUNTAS[1].detail.es}`;
   for (const x of [/asistente/, /proveedor de IA/, /carpeta/, /archivos/, /cuenta/]) assert.match(es, x);
 });
 
 test('no absolutes, no internals, no other product, no promise about the person\'s country; the same answers in both languages', () => {
-  const todo = [...PREGUNTAS.flatMap((p) => Object.values(p).filter(Array.isArray).flat()), ...['es', 'en'].flatMap((l) => [null, 'eu', 'au', 'us'].map((r) => privacidad(l, r).where))];
+  const todo = [...PREGUNTAS.flatMap((p) => [...Object.values(p).filter(Array.isArray).flat(), ...Object.values(p.detail ?? {})]), ...['es', 'en'].flatMap((l) => [null, 'eu', 'au', 'us'].map((r) => privacidad(l, r).where))];
   for (const t of todo) {
     assert.doesNotMatch(t, /\b(nadie|jamás|imposible|infalible|100\s?%|garantiza|nobody|never ever|impossible|guarantee|tamper|inalterable|todo lo)\b/i, t);
     assert.doesNotMatch(t, /\b(BERT|NER|regex|modelo propio|umbral|threshold|transformer|checksum|Nitro|enclave|AWS|KMS)\b/i, t);
     assert.doesNotMatch(t, /Nonimo App|región de (tu|su) país|region of your country|[—–]/i, t);
   }
-  for (const p of PREGUNTAS) assert.equal(Boolean(p.es[1]), Boolean(p.en[1]), p.id);
+  for (const p of PREGUNTAS) { assert.equal(Boolean(p.es[1]), Boolean(p.en[1]), p.id); assert.equal(Boolean(p.detail?.es), Boolean(p.detail?.en), p.id); }
+  for (const l of ['es', 'en']) for (const a of privacidad(l, 'eu', 'eu', true).answers) assert.equal(a.detail, PREGUNTAS.find((p) => p.id === a.id).detail?.[l], a.id);
   assert.equal(new Set(PREGUNTAS.map((p) => p.id)).size, PREGUNTAS.length);
   assert.ok(REGLAS.some((r) => /hosted/.test(r)));
 });
@@ -86,6 +87,7 @@ test('by MCP: the resource is announced, read, and says the same as the tool; an
   assert.ok(r[1].result.capabilities.resources && r[1].result.capabilities.tools && r[1].result.capabilities.prompts);
   assert.deepEqual(r[2].result.resources.map((x) => x.uri), [URI_PRIVACIDAD]);
   assert.equal(r[3].result.contents[0].text, privacidadEnMarkdown('es'));
+  assert.ok(JSON.parse(r[5].result.content[0].text).rules.length > 10);   // the rules go with the tool
   assert.equal(r[4].error.code, -32002); assert.equal(r[8].error.code, -32002);
   const t = JSON.parse(r[5].result.content[0].text);
   assert.equal(t.language, 'es'); assert.equal(t.translate, undefined);
@@ -97,8 +99,10 @@ test('by MCP: the resource is announced, read, and says the same as the tool; an
   assert.deepEqual(r[7].result.resourceTemplates, []);
 });
 
-test('images and audio, only if they ask; amounts are not brought up', () => {
-  assert.ok(REGLAS.some((r) => /images and audio only if they ask/.test(r)));
+test('a photo reaches the AI as it is: the answer says so, with the solution, and the assistant says it when it is about to happen; amounts are not brought up', () => {
+  const im = PREGUNTAS.find((p) => p.id === 'images');
+  assert.match(im.es[1], /llegan a tu IA tal cual, sin tapar/); assert.match(im.en[1], /reaches your AI as it is, unmasked/);
+  assert.ok(REGLAS.some((r) => /about to send something the Gateway does not mask/.test(r))); assert.ok(REGLAS.some((r) => /Never deny or hide/.test(r)));
   for (const p of PREGUNTAS) assert.doesNotMatch(`${p.es[1]} ${p.en[1]}`, /importes|amounts/i, p.id);
 });
 
@@ -127,4 +131,27 @@ test('the tool asks the account for its region (with the saved token), and a Wor
     modo = 'mal';
     assert.match((await herramientaPrivacidad(ctx, {}, h)).where, /Su región aparece en tu cuenta/);
   } finally { s.close(); }
+});
+
+test('the resource, which the person may open, has no rule for the assistant; the tool has them', () => {
+  for (const l of ['es', 'en', 'de']) for (const x of [null, 'eu', 'au', 'us']) {
+    const t = privacidadEnMarkdown(l, x);
+    assert.doesNotMatch(t, /for the assistant|only if they ask|do not (say|offer|open|quote|describe)|\brules?\b/i, `${l} ${x}`);
+    for (const q of [...REGLAS, ...PREGUNTAS.map((p) => p.do_not).filter(Boolean)]) assert.ok(!t.includes(q), q);
+    for (const a of privacidad(l, x).answers) assert.ok(t.includes(a.answer) && (!a.detail || t.includes(a.detail)), a.id);
+  }
+});
+test('photos, scans and audio about to be sent: said in the instructions and in the description of the tool, with the solution', () => {
+  const linea = INSTRUCCIONES.split('\n')[1];   // near the beginning: some clients cut long instructions
+  for (const x of [/does NOT mask photos, scanned images or audio/, /without waiting to be asked/, /OCR or a transcription/]) assert.match(linea, x);
+  assert.match(linea, /the scanned pages are not sent/); assert.match(INSTRUCCIONES.split('\n')[2], /no requests in its first two days[\s\S]*Anthropic API/);
+  assert.match(DEF_PRIVACIDAD.description, /about to send photos, scans or audio, even if they do not ask/);
+});
+test('a PDF that mixes text and scans, when a trial is deleted, Claude with its own API, and the test with a connected Gateway', () => {
+  const p = Object.fromEntries(PREGUNTAS.map((x) => [x.id, x]));
+  assert.match(p.unreadable.detail.en, /only the text that could be read/); assert.match(p.unreadable.detail.es, /solo el texto que se ha podido leer/);
+  for (const x of [null, 'au', 'us']) assert.match(privacidad('en', x).answers.find((a) => a.id === 'deletion').detail, /cancel during the trial[\s\S]*first two days/, x);
+  assert.match(p.deletion.detail.es, /Si cancelas durante la prueba[\s\S]*dos primeros días/);
+  assert.match(p.models.en[1], /use the Anthropic API, not the OpenAI one/); assert.match(p.models.es[1], /usa la API de Anthropic, no la de OpenAI/);
+  for (const id of ['names', 'misses', 'why_nonimo']) { assert.match(p[id].en[1], /Gateway (is )?connected/, id); assert.match(p[id].es[1], /Gateway (esté )?conectado/, id); }
 });

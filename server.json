@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://nonimo.ai",
-  "version": "0.2.10",
+  "version": "0.2.12",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@nonimo/mcp",
-      "version": "0.2.10",
+      "version": "0.2.12",
       "transport": {
         "type": "stdio"
       },

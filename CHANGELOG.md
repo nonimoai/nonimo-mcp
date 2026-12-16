@@ -1,5 +1,23 @@
 # Changelog · @nonimo/mcp
 
+## 0.2.12
+
+- `privacy` answers more of what people ask: whether Microsoft can read it, installing it on their own server, what happens if a name is missed,
+  why Nonimo, who receives what, where the Gateway runs and what it stores, documents it cannot read, and where to save the data sheet in PDF.
+  What the dashboard also says is said with the same words.
+- About photos and audio, it says that they reach the AI as they are, and how to send them as text instead.
+- `privacy`: shorter answers. Each one opens with what protects the person; the longer text (`detail`) is only for whoever asks for more.
+- Australia: `privacy` and `nonimo://privacy` speak of the Privacy Act 1988, the Australian Privacy Principles and the privacy officer, and link to
+  nonimo.com.au. `signup` says Australia whenever the account is created there.
+- United States: the same answers in the words of the dashboard there.
+- The country of the words is the one of the linked account, when it has one, whatever the computer says.
+- `privacy` names the Privacy page of the dashboard only when the Gateway has it (from 0.1.15 on); otherwise, the monthly report.
+- The security page and the white paper are given in the language of whoever asks.
+- `nonimo://privacy` has only questions and answers.
+- `signup` says that the United States also goes to the payment page (nothing charged today).
+- The assistant says by itself that photos, scans and audio are not masked, and how to send them as text, when they are about to be sent.
+- `privacy` also tells what happens with a PDF that mixes text and scanned pages, when a trial is deleted, and that Claude uses its own API.
+
 ## 0.2.10
 
 - While it waits for the person, the connector says WHERE to click: `waiting_line` in every answer that waits, and in `conectar` the
@@ -184,7 +202,7 @@
   extension); a yes = options 1 and 2. The 7 options stay.
 - The assistant is named on the card from its shell's variables when the copied text has no `--asistente` (Claude Code, Cursor,
   Gemini CLI, Codex, Antigravity, GitHub Copilot, or `AI_AGENT`: only variables checked in code).
-- Install lines pin the exact version, `@nonimo/mcp@0.2.10`, everywhere (the «Your Gateway» page copies that same pin).
+- Install lines pin the exact version everywhere (the «Your Gateway» page copies that same pin).
 
 ## 0.2.6
 

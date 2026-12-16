@@ -371,10 +371,11 @@ test('signup sends the market the person chose (en-au → Australia; EU markets 
     assert.equal(e.mercado, m); assert.equal(e.idioma, idioma);
   }
   assert.equal((await llamar('signup', { email: 'x@empresa.eu', market: 'xx' })).error, 'market_required');
-  // (D1, NOCHE-1) Card markets: straight to payment; the Americas: "Your Gateway" with no card.
+  // Card markets: straight to payment, the United States and the root `en` too; Latin America: "Your Gateway" with no card.
   assert.match((await llamar('signup', { email: 'p@empresa.eu', market: 'es' })).next, /straight to the payment page/);
   assert.match((await llamar('signup', { email: 'p@empresa.com.au', market: 'en-au' })).next, /straight to the payment page/);
-  for (const m of ['es-mx', 'en-us', 'pt-br', 'en']) { const r = await llamar('signup', { email: `p${m}@empresa.com`, market: m }); assert.match(r.next, /opens "Your Gateway"/); assert.doesNotMatch(r.next, /payment page/); }
+  for (const m of ['en-us', 'en']) assert.match((await llamar('signup', { email: `p${m}@empresa.com`, market: m })).next, /straight to the payment page/);
+  for (const m of ['es-mx', 'pt-br']) { const r = await llamar('signup', { email: `p${m}@empresa.com`, market: m }); assert.match(r.next, /opens "Your Gateway"/); assert.doesNotMatch(r.next, /payment page/); }
   // Already a customer / the company already has a Gateway: nothing new, and it says so.
   const ac = await llamar('signup', { email: 'cliente@empresa.eu', market: 'es' });
   assert.equal(ac.already_a_customer, true); assert.equal(ac.new_trial, false); assert.match(ac.next, /Do not sign up again/);

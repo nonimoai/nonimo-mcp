@@ -41,21 +41,25 @@ const LISTA_PROV = Object.keys(PROVEEDORES);
 
 /** The 22 markets the Worker accepts in /v1/gwprueba (nonimo-web `reportes/src/gw-mercados.js · MERCADOS_GW`, b046c5d2). */
 export const MERCADOS = ['en', 'en-gb', 'en-us', 'en-au', 'en-ie', 'es', 'es-mx', 'es-ar', 'es-cl', 'es-co', 'es-pe', 'es-uy', 'es-pa', 'de', 'de-ch', 'de-lu', 'fr', 'fr-ch', 'fr-lu', 'it', 'pt', 'pt-br'];
-/** (NOCHE-1, rec1-noche) Markets where the trial starts WITHOUT a card (the Americas, and the root `en`): the email opens "Your Gateway" as
- * before. Everywhere else (EU, UK, Switzerland, Australia) the email button goes straight to the payment page (D1). nonimo-web gw-mercados.js. */
-export const MERCADOS_SIN_TARJETA = ['en', 'en-us', 'es-mx', 'es-ar', 'es-cl', 'es-co', 'es-pe', 'es-uy', 'es-pa', 'pt-br'];
+/** Markets where the trial starts WITHOUT a card (Latin America): the email opens "Your Gateway". Everywhere else, `en-us` and the root `en`
+ * too, the email button goes straight to the payment page. */
+export const MERCADOS_SIN_TARJETA = ['es-mx', 'es-ar', 'es-cl', 'es-co', 'es-pe', 'es-uy', 'es-pa', 'pt-br'];
 /**
  * (AG13-03, 9-dic-2026) The API where a NEW record (sign-up) is created. en-au → the Australian Worker (api.nonimo.com.au), where its
  * payment link lives; every other market → apiDe (api.nonimo.ai by default). NONIMO_API / NONIMO_REGION set by the human always win.
  * signup is the only tool that creates a record; every other tool works on an existing one, through the API it was linked with.
  */
+/** Their record is created in api.nonimo.ai whatever the computer says (with or without a card). */
+const MERCADOS_AI_ALTA = new Set(['en', 'en-us', ...MERCADOS_SIN_TARJETA]);
 const MERCADOS_EU_ALTA = new Set(['es', 'de', 'de-ch', 'de-lu', 'fr', 'fr-ch', 'fr-lu', 'it', 'pt', 'en-gb', 'en-ie']);
 export function apiDelAlta(env, mercado) {
   if (mercado === 'en-au' && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.au;
   if (MERCADOS_EU_ALTA.has(mercado) && !env.NONIMO_API && !env.NONIMO_REGION) return API_DE_LA_REGION.eu;
-  if (MERCADOS_SIN_TARJETA.includes(mercado) && !env.NONIMO_API && !env.NONIMO_REGION) return 'https://api.nonimo.ai';
+  if (MERCADOS_AI_ALTA.has(mercado) && !env.NONIMO_API && !env.NONIMO_REGION) return 'https://api.nonimo.ai';
   return apiDe(env);
 }
+/** Where the person is told their Gateway will run: Australia for its market, and whenever the record is created in its API. */
+export const dondeDelAlta = (base, mercado) => (mercado === 'en-au' || base === API_DE_LA_REGION.au ? 'donde_au' : 'donde_eu');
 /** (F16) The countries the Gateway's DPO report knows (Gateway 0.1.11 `panel_mas.rs · PAISES`). */
 export const PAISES_DEL_INFORME = Object.freeze(['AU', 'NZ', 'GB', 'IE', 'ES', 'DE', 'AT', 'FR', 'BE', 'LU', 'IT', 'PT', 'NL', 'CH', 'BR', 'MX', 'AR', 'CL', 'CO', 'PE', 'UY', 'PA', 'CA', 'US']);
 /** Two letters (any case; UK → GB, as people say it) → the code, or null when the report does not know that country. */
@@ -154,8 +158,8 @@ const DEFS = [
     description: 'Is a Nonimo Gateway set up for this project, is it up, which plan and trial days left, which AI providers it serves and which have a key in the Gateway. Call this first.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'signup', title: 'Nonimo Gateway: start the free trial', annotations: SENSIBLE,
-    description: 'Start the 10-day Nonimo Gateway trial for a work email. Nonimo emails that address a button that goes straight to Nonimo\'s payment page (nothing charged today, 10 days free; the card is typed by the person on Paddle\'s page, never in the assistant; in the Americas there is no card for the trial and the link opens "Your Gateway"). If the email already has a Gateway, or someone else at the company has one, nothing new starts and the result says so. After paying, the Gateway is created and the page tells the person to come back to the assistant. Asks the person to confirm first.',
-    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; Europe = Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (15 seats) · business = Business (30 seats). Enterprise is arranged with Nonimo, not here. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
+    description: 'Start the 10-day Nonimo Gateway trial for a work email. Nonimo emails that address a button that goes straight to Nonimo\'s payment page (nothing charged today, 10 days free; the card is typed by the person on Paddle\'s page, never in the assistant; in Latin America there is no card for the trial and the link opens "Your Gateway"). If the email already has a Gateway, or someone else at the company has one, nothing new starts and the result says so. After paying, the Gateway is created and the page tells the person to come back to the assistant. Asks the person to confirm first.',
+    inputSchema: { type: 'object', properties: { email: { type: 'string', description: 'Work email of the person (not gmail/outlook).' }, market: { type: 'string', enum: MERCADOS, description: 'Where the person\'s company is. ASK the person; never guess. It decides where the Gateway runs (en-au = Australia; all the others, en-us too = the EU, Ireland) and the language. en-au Australia · en-gb UK · en-ie Ireland · en-us USA · en other English · es Spain · es-mx/es-ar/es-cl/es-co/es-pe/es-uy/es-pa Latin America · de Germany/Austria · de-ch/fr-ch Switzerland · de-lu/fr-lu Luxembourg · fr France/Belgium · it Italy · pt Portugal · pt-br Brazil.' }, plan: { type: 'string', enum: PLANES_DE_LA_PRUEBA_ACEPTADOS, description: 'pro = Pro (15 seats) · business = Business (30 seats). Enterprise is arranged with Nonimo, not here. Default: pro.' }, provider: { type: 'string', enum: LISTA_PROV, description: 'The AI provider the Gateway forwards to. Use the one this project already calls (connect_project finds it); if unsure, ASK the person. Default: openai.' }, azure_resource: { type: 'string', description: 'Only for azure-openai: the Azure OpenAI resource name (the part before .openai.azure.com). Nonimo emails the person a one-time link to confirm it.' }, ...CODIGO_ARG }, required: ['email', 'market'], additionalProperties: false } },
   { name: 'activate', title: 'Nonimo Gateway: activate (payment by the person)', annotations: LEER,
     description: 'How to start paying for the Gateway (the payment page from the Nonimo email: nothing charged today, 10 days free). Card details are always entered by the person on Paddle\'s page in their browser, never through the assistant.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -280,7 +284,7 @@ const H = {
     const idioma = idiomaDelMercado(mercado);
     const d = destinoDelAlta(args.provider ?? 'openai', args.azure_resource);
     if (d.error) return mal(ctx, d.error, d.mas);
-    const donde = T(ctx.env, mercado === 'en-au' ? 'donde_au' : 'donde_eu');
+    const donde = T(ctx.env, dondeDelAlta(base, mercado));
     const notas = d.nota ? T(ctx.env, d.nota) : '';
     const c = await confirmar(ctx, 'signup', args,
       T(ctx.env, 'signup', { plan: nombrePlan, mercado, donde, correo, prov: `${PROVEEDORES[d.proveedor].nombre}${d.recurso ? ` (https://${d.recurso}.openai.azure.com)` : ''}` }) + (notas ? ' ' + notas : ''),
