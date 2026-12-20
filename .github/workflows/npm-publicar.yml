@@ -1,0 +1,114 @@
+# Publishes @nonimo/mcp to npm when a release tag vX.Y.Z is pushed: npm trusted publishing (OIDC, no token) with provenance,
+# the Claude Desktop extension (.mcpb) with a signed build attestation, and the entry in the official MCP Registry.
+name: Publish @nonimo/mcp to npm
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Existing tag to publish (vX.Y.Z)', required: true }
+      only_registry: { description: 'Only the MCP Registry job (npm and .mcpb already done for this tag)', type: boolean, default: false }
+permissions:
+  contents: read
+concurrency: { group: npm-publish, cancel-in-progress: false }
+jobs:
+  publish:
+    if: ${{ !inputs.only_registry }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: The tag is a release tag
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a release tag - $TAG"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: '24', registry-url: 'https://registry.npmjs.org' }
+      - name: npm with trusted publishing (11.5.1 or newer)
+        run: npm install -g npm@11.6.2 && npm -v
+      - name: Tag, package.json and the code say the same version
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          test "v$V" = "$TAG" || { echo "tag $TAG != package.json $V"; exit 1; }
+          grep -q "export const VERSION = '$V';" src/version.mjs || { echo "src/version.mjs VERSION != $V"; exit 1; }
+          grep -q "nonimo-mcp/$V'" src/red.mjs || { echo "src/red.mjs user-agent != $V"; exit 1; }
+          for f in server.json mcpb/manifest.json plugin/.claude-plugin/plugin.json .claude-plugin/marketplace.json; do
+            node -e "const j=require('./'+process.argv[1]);const v=j.version??j.plugins?.[0]?.version;if(v!==process.argv[2]){console.error(process.argv[1],v);process.exit(1)}" "$f" "$V"
+          done
+          grep -q "\"@nonimo/mcp@${V}\"" plugin/.mcp.json || { echo "plugin/.mcp.json != the pinned version ${V}"; exit 1; }
+      - run: npm test
+      - name: Take the comments out of what is published (same syntax tree, or it stops)
+        run: node publicar/sin-comentarios.mjs . && node publicar/sin-comentarios.mjs --check .
+      - run: npm pack --dry-run
+      - name: Publish with provenance, no token (OIDC)
+        run: npm publish --provenance --access public
+        env: { NPM_CONFIG_PROVENANCE: 'true' }
+
+  mcpb:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: '24' }
+      - name: Take the comments out, as in the npm package
+        run: node publicar/sin-comentarios.mjs . && node publicar/sin-comentarios.mjs --check .
+      - name: Build nonimo-<version>.mcpb (a zip with manifest.json at its root; no dependencies to vendor)
+        run: |
+          V="${TAG#v}"
+          mkdir -p out/b && cp -R bin src LICENSE README.md package.json out/b/ && cp mcpb/manifest.json out/b/manifest.json
+          (cd out/b && find . -exec touch -d '2000-01-01T00:00:00Z' {} + && zip -X -q -r "../nonimo-$V.mcpb" .)
+          (cd out && cp "nonimo-$V.mcpb" nonimo.mcpb && sha256sum "nonimo-$V.mcpb" nonimo.mcpb > "nonimo-$V.mcpb.sha256" && cat "nonimo-$V.mcpb.sha256")
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with: { subject-path: 'out/*.mcpb' }
+      - name: Attach to the release of this tag (created here if missing; existing assets are never replaced)
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes "@nonimo/mcp $TAG. The .mcpb and its sha256 are built from this tag by GitHub Actions, with a signed build provenance (gh attestation verify)."
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" out/*.mcpb out/*.mcpb.sha256
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  registry:
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || (inputs.only_registry && needs.publish.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      MCP_PUBLISHER: '1.8.21'
+      MCP_PUBLISHER_SHA256: 'ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: 'refs/tags/${{ env.TAG }}', persist-credentials: false }
+      - name: mcp-publisher (pinned release, checked)
+        run: |
+          curl -fsSL -o mp.tgz "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mp.tgz" | sha256sum -c -
+          tar xzf mp.tgz mcp-publisher
+      - name: Wait until npm serves this version with its mcpName
+        run: |
+          V="${TAG#v}"; N="$(node -p "require('./server.json').name")"
+          for i in $(seq 1 60); do
+            M="$(curl -fsS "https://registry.npmjs.org/@nonimo/mcp/$V" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).mcpName||'')}catch{console.log('')}})" || true)"
+            [ "$M" = "$N" ] && { echo "npm serves @nonimo/mcp@$V with mcpName $M"; exit 0; }
+            echo "not yet ($i/60)"; sleep 10
+          done
+          echo "npm does not serve @nonimo/mcp@$V with mcpName $N after 10 min"; exit 1
+      - run: ./mcp-publisher login github-oidc
+      - name: Publish to the MCP Registry (one retry after 60 s)
+        run: ./mcp-publisher publish || { sleep 60; ./mcp-publisher publish; }
